@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "note": "Areas to import, as rectangles in the game frame (metres; x east, -z uptown). Which areas to import is a design choice; the data inside them is not. A region is fetched and built tile by tile, so regions may overlap and grow freely.",
+  "regions": {
+    "midtown_west": {
+      "name": "Midtown West: the current playable map",
+      "bounds": {
+        "minX": -1792,
+        "maxX": 330,
+        "minZ": -330,
+        "maxZ": 340
+      },
+      "legacyCheck": true,
+      "source": "src/data/city.js BOUND (41st to 48th Street, east edge past Sixth Avenue) extended west over the river to cover playable.minX (-1672) and the piers",
+      "knownDifferences": {
+        "traffic:11 AVE": "CSCL TRAFDIR has 11th Avenue one-way southbound through this region; src/data/city.js leaves it two-way (oneway undefined). The data is authoritative; the level is corrected when its streets are generated from these tiles."
+      }
+    }
+  }
+}

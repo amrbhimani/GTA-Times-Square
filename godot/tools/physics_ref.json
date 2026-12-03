@@ -1,0 +1,94 @@
+{
+  "straight_sedan": {
+    "zeroTo100": 6.83,
+    "speedAt10s": 35.19,
+    "topSpeed": 46.68,
+    "brakeTime": 3.38,
+    "brakeDist": 76.63,
+    "reverseSpeed": -10.11
+  },
+  "brake100_sedan": {
+    "dist": 27.61,
+    "time": 2.02
+  },
+  "straight_hatch": {
+    "zeroTo100": 7.15,
+    "speedAt10s": 33.98,
+    "topSpeed": 44.45,
+    "brakeTime": 3.28,
+    "brakeDist": 71.39,
+    "reverseSpeed": -10.11
+  },
+  "brake100_hatch": {
+    "dist": 28.26,
+    "time": 2.07
+  },
+  "straight_suv": {
+    "zeroTo100": 7.28,
+    "speedAt10s": 34.15,
+    "topSpeed": 43.16,
+    "brakeTime": 3.3,
+    "brakeDist": 69.74,
+    "reverseSpeed": -10.1
+  },
+  "brake100_suv": {
+    "dist": 29.25,
+    "time": 2.14
+  },
+  "straight_pickup": {
+    "zeroTo100": 7.63,
+    "speedAt10s": 33.33,
+    "topSpeed": 41.88,
+    "brakeTime": 3.09,
+    "brakeDist": 63.58,
+    "reverseSpeed": -10.1
+  },
+  "brake100_pickup": {
+    "dist": 28.31,
+    "time": 2.08
+  },
+  "straight_cruiser": {
+    "zeroTo100": 5.44,
+    "speedAt10s": 40.39,
+    "topSpeed": 51.75,
+    "brakeTime": 3.7,
+    "brakeDist": 93.74,
+    "reverseSpeed": -10.11
+  },
+  "brake100_cruiser": {
+    "dist": 27.66,
+    "time": 2.09
+  },
+  "straight_supercar": {
+    "zeroTo100": 3.07,
+    "speedAt10s": 65.19,
+    "topSpeed": 82.27,
+    "brakeTime": 4.45,
+    "brakeDist": 177.79,
+    "reverseSpeed": -10.13
+  },
+  "brake100_supercar": {
+    "dist": 21.84,
+    "time": 1.58
+  },
+  "corner": {
+    "entry": 18.12,
+    "exit": 19.66,
+    "headingChange": 1.71,
+    "maxSlipDeg": 1.14,
+    "maxYawRate": 0.64,
+    "maxLatG": 1.15
+  },
+  "handbrake": {
+    "maxSlipDeg": 89.89,
+    "headingChange": 2.07,
+    "slipAfterRecoveryDeg": 0,
+    "speedAfter": 5.59
+  },
+  "wall": {
+    "noseMaxZ": 80,
+    "onHitCalls": 2,
+    "hitSpeed": 25.18,
+    "speedAfter": 0
+  }
+}

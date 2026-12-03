@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/env/time_of_day.gd" id="1_tod"]
+[ext_resource type="Script" path="res://scripts/main.gd" id="2_main"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("2_main")
+
+[node name="TimeOfDay" type="Node" parent="."]
+script = ExtResource("1_tod")

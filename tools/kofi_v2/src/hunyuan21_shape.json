@@ -1,0 +1,9 @@
+{
+  "file": "hunyuan21_shape.glb",
+  "generator": "Tencent Hunyuan3D 2.1 (shape: hunyuan3d-dit-v2-1), Hugging Face Space tencent/Hunyuan3D-2.1, endpoint /shape_generation",
+  "licence": "Tencent Hunyuan 3D 2.1 Community License Agreement (not licensed for use in the EU, the UK or South Korea)",
+  "input": "concept-art/lead-v2/views/kofi_front.png (cut from 02_turnaround.png by prep_views.py)",
+  "params": {"steps": 30, "guidance_scale": 5.0, "seed": 20261202, "octree_resolution": 256, "check_box_rembg": true, "num_chunks": 8000},
+  "generated": "2026-12-02",
+  "note": "untextured; 147,974 faces. The Space's texture stage (/generation_all) needs 270 s of GPU, over the free ZeroGPU limit. The Space accepts one image: its multi-view inputs are ignored."
+}

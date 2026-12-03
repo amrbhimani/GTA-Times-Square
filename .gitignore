@@ -4,3 +4,17 @@ dist/
 .scratch/
 .vite/
 *.log
+godot/.godot/
+godot/data/
+godot/assets/
+
+# city data pipeline (tools/citydata): raw API cache and generated tiles
+/citydata/raw/
+/citydata/build/
+
+# mocap pipeline (tools/mocap): raw CMU ASF/AMC cache, pinned by tools/mocap/lock.json
+/tools/mocap/cache/
+
+# Godot benchmark/screenshot captures and Kofi v2 build outputs (regenerable, large)
+godot/shots/
+/tools/kofi_v2/build/

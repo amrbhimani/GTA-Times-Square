@@ -7,12 +7,32 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "godot:assets": "node tools/godot-sync-assets.mjs",
+    "godot:shot": "godot --path godot --script res://tools/shot.gd --",
+    "godot:run": "godot --path godot",
+    "godot:edit": "godot --path godot -e",
+    "godot:export": "node tools/godot-export/run.mjs",
+    "godot:build": "godot --headless --path godot --script res://tools/build_world.gd",
+    "godot:export:check": "node tools/godot-export/check.mjs",
+    "mocap:fetch": "node tools/mocap/fetch.mjs",
+    "mocap:bake": "node tools/mocap/bake.mjs",
+    "mocap:survey": "node tools/mocap/survey.mjs",
+    "test": "node --test \"tools/citydata/test/*.test.mjs\"",
+    "city": "node tools/citydata/cli.mjs all",
+    "city:calibrate": "node tools/citydata/cli.mjs calibrate",
+    "city:fetch": "node tools/citydata/cli.mjs fetch",
+    "city:build": "node tools/citydata/cli.mjs build",
+    "city:validate": "node tools/citydata/cli.mjs validate",
+    "city:preview": "node tools/citydata/cli.mjs preview"
   },
   "dependencies": {
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "playwright-core": "^1.65.1",
+    "polyclip-ts": "0.16.8",
+    "proj4": "^2.23.0",
     "qrcode": "^1.5.4",
     "socket.io": "^4.8.4",
     "vite": "^8.3.8"

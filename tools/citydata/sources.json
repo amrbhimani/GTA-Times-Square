@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "note": "Registry of every real-world dataset the city pipeline reads. Field meanings and code tables come from the publisher's data dictionaries linked in `dictionary`. Changing `select` or `where` changes the request and invalidates the cache for that source.",
+  "terms": {
+    "nyc-open-data": {
+      "name": "NYC Open Data Terms of Use",
+      "url": "https://www.nyc.gov/main/terms-of-use",
+      "attribution": "Contains data from NYC Open Data (City of New York)."
+    }
+  },
+  "sources": {
+    "buildings": {
+      "title": "Building Footprints (BUILDING)",
+      "publisher": "NYC Office of Technology and Innovation",
+      "domain": "data.cityofnewyork.us",
+      "dataset": "5zhs-2jue",
+      "page": "https://data.cityofnewyork.us/d/5zhs-2jue",
+      "dictionary": "https://github.com/CityOfNewYork/nyc-geo-metadata/blob/main/Metadata/Metadata_BuildingFootprints.md",
+      "terms": "nyc-open-data",
+      "format": "geojson",
+      "spatial": {
+        "type": "geometry",
+        "column": "the_geom"
+      },
+      "id": "doitt_id",
+      "select": [
+        "the_geom",
+        "doitt_id",
+        "bin",
+        "base_bbl",
+        "mappluto_bbl",
+        "name",
+        "height_roof",
+        "ground_elevation",
+        "construction_year",
+        "feature_code",
+        "last_status_type",
+        "geom_source"
+      ],
+      "units": {
+        "height_roof": "US survey foot, above ground",
+        "ground_elevation": "US survey foot, NAVD88"
+      }
+    },
+    "pluto": {
+      "title": "Primary Land Use Tax Lot Output (PLUTO)",
+      "publisher": "NYC Department of City Planning",
+      "domain": "data.cityofnewyork.us",
+      "dataset": "64uk-42ks",
+      "page": "https://data.cityofnewyork.us/d/64uk-42ks",
+      "dictionary": "https://www.nyc.gov/assets/planning/download/pdf/data-maps/open-data/pluto_datadictionary.pdf",
+      "terms": "nyc-open-data",
+      "format": "json",
+      "spatial": {
+        "type": "join",
+        "on": "bbl",
+        "from": "buildings.mappluto_bbl"
+      },
+      "id": "bbl",
+      "select": [
+        "bbl",
+        "address",
+        "numfloors",
+        "bldgclass",
+        "landuse",
+        "yearbuilt",
+        "landmark",
+        "histdist",
+        "version"
+      ]
+    },
+    "streets": {
+      "title": "Street Centerline (CSCL)",
+      "publisher": "NYC Office of Technology and Innovation",
+      "domain": "data.cityofnewyork.us",
+      "dataset": "inkn-q76z",
+      "page": "https://data.cityofnewyork.us/d/inkn-q76z",
+      "dictionary": "https://github.com/CityOfNewYork/nyc-geo-metadata/blob/main/Metadata/Metadata_StreetCenterline.md",
+      "terms": "nyc-open-data",
+      "format": "geojson",
+      "spatial": {
+        "type": "geometry",
+        "column": "the_geom"
+      },
+      "id": "physicalid",
+      "select": [
+        "the_geom",
+        "physicalid",
+        "full_street_name",
+        "stname_label",
+        "status",
+        "rw_type",
+        "trafdir",
+        "streetwidth",
+        "number_travel_lanes",
+        "number_park_lanes",
+        "posted_speed",
+        "bike_lane",
+        "bike_trafdir",
+        "from_level_code",
+        "to_level_code"
+      ],
+      "units": {
+        "streetwidth": "US survey foot (paved width)",
+        "posted_speed": "mph"
+      }
+    },
+    "curbs": {
+      "title": "NYC Planimetric Database: Curbs",
+      "publisher": "NYC Office of Technology and Innovation",
+      "domain": "data.cityofnewyork.us",
+      "dataset": "5xvt-8cbk",
+      "page": "https://data.cityofnewyork.us/d/5xvt-8cbk",
+      "dictionary": "https://github.com/CityOfNewYork/nyc-planimetrics/blob/main/Capture_Rules.md",
+      "terms": "nyc-open-data",
+      "format": "geojson",
+      "spatial": {
+        "type": "geometry",
+        "column": "the_geom"
+      },
+      "id": "source_id",
+      "select": [
+        "the_geom",
+        "source_id",
+        "feat_code",
+        "sub_code",
+        "status"
+      ]
+    },
+    "sidewalks": {
+      "title": "NYC Planimetric Database: Sidewalk",
+      "publisher": "NYC Office of Technology and Innovation",
+      "domain": "data.cityofnewyork.us",
+      "dataset": "52n9-sdep",
+      "page": "https://data.cityofnewyork.us/d/52n9-sdep",
+      "dictionary": "https://github.com/CityOfNewYork/nyc-planimetrics/blob/main/Capture_Rules.md",
+      "terms": "nyc-open-data",
+      "format": "geojson",
+      "spatial": {
+        "type": "geometry",
+        "column": "the_geom"
+      },
+      "id": "source_id",
+      "select": [
+        "the_geom",
+        "source_id",
+        "feat_code",
+        "sub_code",
+        "status"
+      ]
+    },
+    "roadbed": {
+      "title": "NYC Planimetric Database: Roadbed",
+      "publisher": "NYC Office of Technology and Innovation",
+      "domain": "data.cityofnewyork.us",
+      "dataset": "i36f-5ih7",
+      "page": "https://data.cityofnewyork.us/d/i36f-5ih7",
+      "dictionary": "https://github.com/CityOfNewYork/nyc-planimetrics/blob/main/Capture_Rules.md",
+      "terms": "nyc-open-data",
+      "format": "geojson",
+      "spatial": {
+        "type": "geometry",
+        "column": "the_geom"
+      },
+      "id": "source_id",
+      "select": [
+        "the_geom",
+        "source_id",
+        "feat_code",
+        "sub_code",
+        "status"
+      ]
+    },
+    "shoreline": {
+      "title": "NYC Planimetric Database: Shoreline",
+      "publisher": "NYC Office of Technology and Innovation",
+      "domain": "data.cityofnewyork.us",
+      "dataset": "59xk-wagz",
+      "page": "https://data.cityofnewyork.us/d/59xk-wagz",
+      "dictionary": "https://github.com/CityOfNewYork/nyc-planimetrics/blob/main/Capture_Rules.md",
+      "terms": "nyc-open-data",
+      "format": "geojson",
+      "spatial": {
+        "type": "geometry",
+        "column": "the_geom"
+      },
+      "id": "source_id",
+      "select": [
+        "the_geom",
+        "source_id",
+        "feat_code",
+        "sub_code",
+        "status"
+      ]
+    },
+    "water": {
+      "title": "NYC Planimetric Database: Hydrography",
+      "publisher": "NYC Office of Technology and Innovation",
+      "domain": "data.cityofnewyork.us",
+      "dataset": "pjs3-c3z5",
+      "page": "https://data.cityofnewyork.us/d/pjs3-c3z5",
+      "dictionary": "https://github.com/CityOfNewYork/nyc-planimetrics/blob/main/Capture_Rules.md",
+      "terms": "nyc-open-data",
+      "format": "geojson",
+      "spatial": {
+        "type": "geometry",
+        "column": "the_geom"
+      },
+      "id": "source_id",
+      "select": [
+        "the_geom",
+        "source_id",
+        "name",
+        "feat_code",
+        "sub_code",
+        "status"
+      ]
+    },
+    "parks": {
+      "title": "NYC Planimetric Database: Open Space (Parks)",
+      "publisher": "NYC Office of Technology and Innovation",
+      "domain": "data.cityofnewyork.us",
+      "dataset": "y6ja-fw4f",
+      "page": "https://data.cityofnewyork.us/d/y6ja-fw4f",
+      "dictionary": "https://github.com/CityOfNewYork/nyc-planimetrics/blob/main/Capture_Rules.md",
+      "terms": "nyc-open-data",
+      "format": "geojson",
+      "spatial": {
+        "type": "geometry",
+        "column": "the_geom"
+      },
+      "id": "source_id",
+      "select": [
+        "the_geom",
+        "source_id",
+        "park_name",
+        "landuse",
+        "parknum",
+        "system",
+        "feat_code",
+        "sub_code",
+        "status"
+      ]
+    },
+    "trees": {
+      "title": "2015 Street Tree Census - Tree Data",
+      "publisher": "NYC Department of Parks and Recreation",
+      "domain": "data.cityofnewyork.us",
+      "dataset": "uvpi-gqnh",
+      "page": "https://data.cityofnewyork.us/d/uvpi-gqnh",
+      "dictionary": "https://data.cityofnewyork.us/api/views/uvpi-gqnh/files/8705bfd6-993c-40c5-8620-0c81191c7e25",
+      "terms": "nyc-open-data",
+      "format": "json",
+      "spatial": {
+        "type": "latlon",
+        "lat": "latitude",
+        "lon": "longitude"
+      },
+      "id": "tree_id",
+      "select": [
+        "tree_id",
+        "latitude",
+        "longitude",
+        "tree_dbh",
+        "status",
+        "health",
+        "spc_latin",
+        "spc_common",
+        "curb_loc"
+      ],
+      "units": {
+        "tree_dbh": "inch (trunk diameter at breast height)"
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "free_roam",
+  "title": "Free roam",
+  "cast": [],
+  "steps": [],
+  "failOn": {},
+  "complete": { "title": "", "sub": "" }
+}

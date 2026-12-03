@@ -1,0 +1,67 @@
+{
+ "kofi": {
+  "lod": [
+   {
+    "head": 6500,
+    "body": 7398,
+    "cloth": 15443,
+    "hair": 808,
+    "eyes": 960,
+    "fur": 624,
+    "jacket": 5229,
+    "total": 31733
+   },
+   {
+    "head": 1039,
+    "body": 1035,
+    "cloth": 4631,
+    "hair": 282,
+    "eyes": 383,
+    "jacket": 1307,
+    "total": 7370
+   },
+   {
+    "head": 226,
+    "body": 294,
+    "cloth": 2021,
+    "hair": 80,
+    "eyes": 114,
+    "jacket": 418,
+    "total": 2735
+   }
+  ],
+  "bytes": 2179904,
+  "tex": {
+   "head_albedo": "kofi_head_albedo.jpg",
+   "head_normal": "kofi_head_normal.jpg",
+   "body_albedo": "kofi_body_albedo.jpg",
+   "body_normal": "kofi_body_normal.jpg",
+   "cloth_albedo": "kofi_cloth_albedo.jpg",
+   "cloth_normal": "kofi_cloth_normal.jpg",
+   "jacket_albedo": "kofi_jacket_albedo.jpg",
+   "jacket_normal": "kofi_jacket_normal.jpg",
+   "hair": "kofi_hair.png",
+   "fur": "kofi_fur.jpg",
+   "eye": "kofi_eye.jpg",
+   "head_rough": "kofi_head_rough.jpg",
+   "body_rough": "kofi_body_rough.jpg",
+   "cloth_orm": "kofi_cloth_orm.jpg",
+   "jacket_orm": "kofi_jacket_orm.jpg"
+  },
+  "seconds": 39.4,
+  "eye_r": 0.013761870763453065,
+  "eyes": [
+   [
+    0.030206736669513526,
+    1.6293372887955766,
+    0.1339265574292011
+   ],
+   [
+    -0.030206736669513526,
+    1.6293372887955766,
+    0.1339265574292011
+   ]
+  ],
+  "always_jacket": false
+ }
+}

@@ -1,0 +1,123 @@
+// Vehicle exporter (godot/PORT.md "vehicles/<type>.json"). Spawns one driven car of each type, takes the game's own
+// built models (src/vehicles/index.js sys.model(type): body geometry per material slot, doors split off, wheels,
+// extras, lower levels of detail) and writes them in the car's LOCAL frame: origin on the ground at the footprint
+// centre, car faces +Z, heading 0, chassis at rest.
+import { SPECS, COLORS } from '/src/vehicles/specs.js';
+
+// emissive intensities applyLights() (src/vehicles/vehicle.js) sets on the lamp materials, per state
+const LAMP_STATES = {
+  lamp_head: { head: 36 }, lamp_drl: { head: 4.5, driving_day: 2.2, driving_night: 4.5, park: 3 }, lamp_tail: { tail_or_head_or_park: 5.5 },
+  lamp_brake: { brake: 30, tail_or_head_or_park: 1.3 }, lamp_rev: { reverse: 26 }, lamp_plate: { tail_or_head_or_park: 8, plate_material: 0.8 },
+  lamp_ind: { hazard_blink_on: 14, blink_period_s: 0.9, blink_on_s: 0.45 }, taxi_sign: { awake_night: 2.2 },
+  lb_red: { siren_a: 70 }, lb_red2: { siren_b: 70 }, lb_blue: { siren_a: 90 }, lb_blue2: { siren_b: 90 }, lb_white: { takedown_strobe: 50 },
+  glow: { color_awake_night: 0.3, color_off: 0.02 }, hot: { note: 'heat 0..1 under hard throttle at speed; emissiveIntensity = heat * (see vehicle.js)' },
+};
+// light handles ensureHandles() creates (positions are car-local; head / tail positions come from anchors.head / anchors.tail)
+const LIGHTS = {
+  headSpots: { count: 2, type: 'spot', color: 0xfff0dc, defaultBeam: { intensity: 3000, angle: 0.55, penumbra: 0.7 }, distance: 70, halo: true, haloSize: 0.4, posFromAnchor: 'head[i] * (x 0.9, z + 0.05)' },
+  parkHalo: { count: 2, type: 'point', color: 0xf4f0ff, intensity: 10, distance: 3, haloOnly: true, haloSize: 0.4, posFromAnchor: 'head[i] (y + 0.04)' },
+  tailHalo: { count: 2, type: 'point', color: 0xff2410, intensity: 6, brakeIntensity: 60, distance: 3, haloOnly: true, haloSize: 0.6, posFromAnchor: 'tail[i]' },
+  tailSpot: { type: 'spot', color: 0xff1c0c, intensity: 7, brakeIntensity: 45, distance: 7, angle: 0.95, penumbra: 0.9, dirLocal: [0, -1.1, -1], pos: 'x 0, y tail[0].y, z zR - 0.12' },
+  reverseSpot: { type: 'spot', color: 0xf2f4ff, intensity: 90, distance: 11, angle: 0.9, penumbra: 0.85, dirLocal: [0, -0.75, -1], pos: 'x 0, y tail[0].y, z zR - 0.15' },
+  cabin: { type: 'point', color: 0xffd9a8, intensity: 5, distance: 2.4, pos: 'x 0, y 1.12, z zBp' },
+  bay: { type: 'point', color: 0xffc9a0, intensity: 9, distance: 1.7, pos: [0, 0.98, -1.55], onlyIfSpec: 'bay' },
+  lightBarRed: { type: 'point', color: 0xff1408, intensity: 520, distance: 38, halo: true, haloSize: 2.0, pos: 'x 0.45, y bar.y + 0.09, z bar.z', onlyIfSpec: 'police' },
+  lightBarBlue: { type: 'point', color: 0x1438ff, intensity: 700, distance: 38, halo: true, haloSize: 2.0, pos: 'x -0.45, y bar.y + 0.09, z bar.z', onlyIfSpec: 'police' },
+  glare: { head: { color: 0xfff2e0, size: 1.5 }, tail: { color: 0xff2a12, size: 0.9 }, bar: { red: 0xff1818, blue: 0x2040ff, size: 2.2 } },
+};
+
+export async function exportVehicles(ctx) {
+  const { G, THREE, log, stats, plain, materialId, packGeometry, layout, sendText, write, r6 } = ctx;
+  const V = G.vehicles;
+  if (!V) { log('[export] no vehicles module'); return; }
+  const types = V.types.filter((t) => SPECS[t] && !SPECS[t].meshy);
+  const index = { version: 1, types: [], colors: plain(COLORS), lampStates: LAMP_STATES, lights: LIGHTS };
+  for (const type of types) {
+    const v = V.spawn(type, { x: 0, z: 0, heading: 0, color: 1, parked: false });
+    try {
+      const sys = v.sys, M = sys.mats, mdl = sys.model(type), spec = v.spec;
+      const sp = mdl.split();
+      const meshes = [], secs = [], span = [];
+      const addMesh = (info, geo, range) => {
+        if (!geo || !geo.attributes?.position) return;
+        const pk = packGeometry([{ geo, range: range || null }], false);
+        const start = secs.length;
+        secs.push(...pk.blobs, { array: pk.index });
+        span.push({ start, n: pk.blobs.length, pk });
+        meshes.push({ ...info, vertexCount: pk.vertexCount, indexCount: pk.indexCount, bbox: pk.bbox.map(r6) });
+      };
+      const mid = (mat, hint) => (mat ? materialId(mat, hint) : null);
+      const hiMat = (name) => v.hi.children.find((m) => m.isMesh && m.name === name)?.material;
+
+      // ---- body: one mesh per material slot, doors cut out (they come separately below)
+      for (const slot of Object.keys(mdl.hiParts)) addMesh({ role: 'body', slot, material: mid(hiMat(slot) || M[slot] || M.matte, 'veh_' + slot) }, sp.body[slot] || mdl.hiParts[slot]);
+      // ---- doors (hinge data in anchors.door)
+      for (const side of ['L', 'R']) for (const slot of Object.keys(sp[side])) addMesh({ role: 'door', door: side, slot, material: mid(hiMat(slot) || M[slot] || M.matte, 'veh_' + slot) }, sp[side][slot]);
+      // ---- wheels: one model for the front axle, one for the rear (supercar: staggered); placements below
+      const wheelModels = { front: mdl.wheel, rear: mdl.wheelR || mdl.wheel };
+      const wheelMeshes = {};
+      const w0 = v.wheels[0].pivot.children;
+      const caliperMat = w0.find((c) => c.name === 'caliper')?.material || null;
+      const tyreMat = w0[0].children[0].material, rimMat = w0[0].children[1].material;
+      for (const [axle, wm] of Object.entries(wheelModels)) {
+        if (axle === 'rear' && !mdl.wheelR) continue;
+        wheelMeshes[axle] = {};
+        for (const [part, geo, mat] of [['tyre', wm.tyre, tyreMat], ['rim', wm.rim, rimMat], ['caliper', wm.fixed, caliperMat || hiMat('paint')]]) {
+          if (!geo) continue;
+          wheelMeshes[axle][part] = meshes.length;
+          addMesh({ role: 'wheel', axle, part, material: mid(mat, 'veh_wheel_' + part) }, geo);
+        }
+      }
+      // ---- parts that move on their own (the supercar's engine and wing): geometry is in the car frame, pivot in anchors of the entry
+      const extras = [];
+      for (const ex of mdl.extras || []) {
+        const grp = v.ex[ex.name], e = { name: ex.name, pivot: ex.pivot, meshes: [] };
+        for (const name of Object.keys(ex.geoms)) { e.meshes.push(meshes.length); addMesh({ role: 'extra', extra: ex.name, slot: name, material: mid(grp.children.find((m) => m.name === name)?.material || M[name] || M.matte, 'veh_' + name) }, ex.geoms[name]); }
+        extras.push(e);
+      }
+      // ---- lower levels of detail: mid = what a driven car shows beyond 38 m (wheels merged in), far = the parked-car far model
+      const lods = [];
+      const lodMeshes = (key, info, matOf) => {
+        const idx = [];
+        info.slots.forEach((slot, gi) => {
+          const g = info.geometry.groups[gi]; if (!g) return;
+          idx.push(meshes.length);
+          addMesh({ role: key, slot, material: mid(matOf(slot, gi), 'veh_' + key + '_' + slot) }, info.geometry, { start: g.start, count: g.count });
+        });
+        lods.push({ name: key, meshes: idx, tris: info.tris });
+      };
+      lodMeshes('lod_mid', mdl.dynLo, (slot, gi) => (Array.isArray(v.lo.material) ? v.lo.material[gi] : v.lo.material));
+      const instMat = (slot) => (slot === 'paint' ? M.paintInstanced : slot === 'plate' ? M.plateInstanced : slot === 'glass' ? M.glass : M[slot] || M.matte);
+      lodMeshes('lod_far', mdl.instLo, instMat);
+
+      // ---- bin
+      const L = layout(secs);
+      for (const sp2 of span) {
+        const m = meshes[span.indexOf(sp2)];
+        m.attributes = sp2.pk.blobs.map((b, i) => ({ name: b.name, itemSize: b.itemSize, type: b.type, offset: L.pos[sp2.start + i], normalized: b.normalized }));
+        m.index = { type: sp2.pk.itype, offset: L.pos[sp2.start + sp2.n] };
+      }
+      await write(`vehicles/${type}.bin`, L.buf);
+      stats.bytes += L.buf.byteLength;
+
+      const A = mdl.anchors;
+      const out = {
+        version: 1, type, file: `vehicles/${type}.bin`,
+        frame: 'local: origin on the ground at the footprint centre, car faces +Z, +X is the car\'s left, chassis at rest, doors shut',
+        dims: plain(v.dims), spec: plain(spec), physics: plain(v.ph), isPolice: !!v.isPolice,
+        colorIndex: v.colorIndex, fixedColor: spec.fixedColor ?? null,
+        paint: { palette: 'index.json colors; the paint material of this export is colour ' + COLORS[v.colorIndex].name, material: mid(hiMat('paint'), 'veh_paint'), instancedMaterial: mid(M.paintInstanced, 'veh_paint_instanced') },
+        plate: { atlas: '8x8 plates; the plate meshes carry 0..1 uv for one plate, a car uses cell (plateIndex % 8, plateIndex / 8 % 8)', litMaterial: mid(v.plateMat, 'veh_plate_lit') },
+        anchors: plain(A), wheelPlacements: A.wheels.map((a) => ({ x: a.x, z: a.z, front: !!a.front, radius: a.r || spec.wr, axle: a.front || !mdl.wheelR ? 'front' : 'rear', baseYaw: a.x < 0 ? Math.PI : 0, spinSign: a.x < 0 ? -1 : 1 })),
+        wheelMeshes, steer: { visLock: spec.visLock ?? 1 },
+        lampMaterials: Object.fromEntries(Object.entries(v.lampMats).filter(([, m]) => m && m.isMaterial).map(([k, m]) => [k, mid(m, 'veh_lamp_' + k)])),
+        extras, lods, meshes,
+      };
+      await sendText(`vehicles/${type}.json`, out);
+      index.types.push({ type, json: `vehicles/${type}.json`, bin: `vehicles/${type}.bin`, meshes: meshes.length, tris: (meshes.filter((m) => m.role === 'body' || m.role === 'wheel').reduce((a, m) => a + m.indexCount, 0) / 3) | 0, police: !!v.isPolice });
+      log(`[export] vehicle ${type}: ${meshes.length} meshes, ${(L.buf.byteLength / 1024).toFixed(0)} KB`);
+    } finally { V.remove(v); }
+  }
+  await sendText('vehicles/index.json', index);
+  stats.vehicles = index.types.length;
+}

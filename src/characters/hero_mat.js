@@ -14,6 +14,20 @@ import * as THREE from 'three';
 import { CH_FILL } from './mats.js';
 
 const DIFF_KNEE = 0.42, DIFF_MAX = 1.0, SPEC_KNEE = 0.55, SPEC_MAX = 1.4;   // a softer ceiling than the retro one: the shading of a white top survives
+// The cloth maps' B marks leather inside one outfit texture (tools/kofi_v2/cloth_maps.py; the old outfit's maps have
+// B = 0): it gets LEATHER_COAT and no cloth sheen there, as in ch_hero_cloth.gdshader. (B is not metalness: the
+// outfit has no metal.)
+const LEATHER_COAT = 0.05;   // DESIGN: a faint finish on worn leather (the old jacket's 0.15 read as satin)
+const CLOTH_LEATHER = `#ifdef USE_ROUGHNESSMAP
+  { float hLeather = texture2D( roughnessMap, vRoughnessMapUv ).b;
+  #ifdef USE_CLEARCOAT
+    material.clearcoat *= hLeather;
+  #endif
+  #ifdef USE_SHEEN
+    material.sheenColor *= 1.0 - hLeather;
+  #endif
+  }
+#endif`;
 const f3 = (v) => v.toFixed(3);
 // The lead3 skin (an earlier lead model, not shipped here), set by measurement against its source model with its own glTF material standing in
 // the same place in the same light (tools/lead_motion.mjs face --ref: per skin pixel, lit colour over albedo colour;
@@ -100,6 +114,7 @@ function hook(m, kind, extra = {}) {
     fs = fs.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + (extra.frag || '') + COMMON);
     if (extra.fragPars) fs = fs.replace('void main() {', extra.fragPars + '\nvoid main() {');
     if (extra.fragMap) fs = fs.replace('#include <map_fragment>', '#include <map_fragment>\n' + extra.fragMap);
+    if (extra.fragPhysical) fs = fs.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + extra.fragPhysical);
     sh.fragmentShader = fs;
     let vert = extra.vert || '', vertPars = extra.vertPars || '';
     if (extra.breath) {   // breathing: the chest and upper back rise and widen (bind-space position = the character's rest frame)
@@ -134,9 +149,9 @@ export function heroMaterials(T, key, info = {}) {
   }), { name })), 'skin', lead3 ? { breath, env: LEAD3_ENV, sss: [LEAD3_SSS, LEAD3_SSS, LEAD3_SSS], amb: LEAD3_AMB, sat: 1.0, jawDiffusion: !info.lead4 && (name === 'head' || name === 'body'), chroma: LEAD3_CHROMA, fill: LEAD3_FILL, knee: LEAD3_KNEE }
     : { breath, env: dark ? 0.28 : 0.45, sss: lead2 ? [0.22, 0.07, 0.03] : sss, amb: lead2 ? 1.5 : dark ? 2.3 : 1.5, lightSat: lead2 });
   const cloth = (a, n, orm, name, leather) => hook(N(Object.assign(new THREE.MeshPhysicalMaterial({
-    map: tex(a, true), normalMap: tex(n), normalScale: new THREE.Vector2(1, -1), roughnessMap: tex(orm), metalnessMap: orm, aoMap: orm, aoMapIntensity: 1, roughness: 1, metalness: 1,
-    side: THREE.DoubleSide, sheen: leather ? 0 : 0.12, sheenRoughness: 0.85, sheenColor: new THREE.Color(0.3, 0.3, 0.31), clearcoat: leather ? 0.15 : 0, clearcoatRoughness: 0.5,
-  }), { name })), leather ? 'leather' : 'cloth', { breath, env: leather ? 0.45 : 0.25 });
+    map: tex(a, true), normalMap: tex(n), normalScale: new THREE.Vector2(1, -1), roughnessMap: tex(orm), aoMap: orm, aoMapIntensity: 1, roughness: 1, metalness: 0,
+    side: THREE.DoubleSide, sheen: leather ? 0 : 0.12, sheenRoughness: 0.85, sheenColor: new THREE.Color(0.3, 0.3, 0.31), clearcoat: leather ? 0.15 : LEATHER_COAT, clearcoatRoughness: 0.5,
+  }), { name })), leather ? 'leather' : 'cloth', { breath, env: leather ? 0.45 : 0.25, fragPhysical: leather ? '' : CLOTH_LEATHER });
   const mats = {
     head: skin(T.head_albedo, T.head_normal, T.head_rough, 'head'),
     body: skin(T.body_albedo, T.body_normal, T.body_rough, 'body'),

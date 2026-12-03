@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "note": "The game frame (see lib/frame.mjs). origin and gridBearingDeg are written by `pnpm city:calibrate --write`; do not edit them by hand. tileSize is a design choice: the unit of fetching, caching and building.",
+  "origin": {
+    "lat": 40.757662609,
+    "lon": -73.985780139
+  },
+  "gridBearingDeg": 28.979274,
+  "tileSize": 256,
+  "elevation": {
+    "navd88AtY0M": 15.39,
+    "sidewalkNavd88M": 15.54,
+    "samples": 63
+  },
+  "calibration": {
+    "intersections": 56,
+    "usedInFit": 48,
+    "rmsM": 1.24,
+    "maxM": 4.09,
+    "similarityScale": 0.999127,
+    "avenueOffsetM": {
+      "eighth": 0.4,
+      "seventh": 0.91,
+      "sixth": 0.4,
+      "ninth": 0.1,
+      "tenth": -0.26,
+      "eleventh": -1.53,
+      "twelfth": -27.82
+    },
+    "streetOffsetM": {
+      "41": -1.24,
+      "42": -0.03,
+      "43": 0.37,
+      "44": -0.39,
+      "45": 0.15,
+      "46": 0.47,
+      "47": 0.78,
+      "48": 0
+    },
+    "straightnessRmsM": {
+      "41": 5.9,
+      "42": 0.19,
+      "43": 0.2,
+      "44": 0.96,
+      "45": 0.67,
+      "46": 0.46,
+      "47": 0.41,
+      "48": 0.25,
+      "eighth": 0.21,
+      "seventh": 1.28,
+      "sixth": 0.24,
+      "ninth": 0.19,
+      "tenth": 0.26,
+      "eleventh": 0.55,
+      "twelfth": 18.01
+    },
+    "data": {
+      "streets": {
+        "dataset": "inkn-q76z",
+        "sha256": "afc166dece9b1fb6755074a48bec327048e1155f8e4d55ff9ea9515ab600e3a4",
+        "fetchedAt": "2026-12-02T03:36:26.319Z"
+      }
+    }
+  }
+}
