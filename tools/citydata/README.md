@@ -281,7 +281,10 @@ shipped data.
   40 m across rather than a walled cut. Piers more than 100 m from a street spot have no terrain at all.
 - The bare-earth survey reflects 2017 conditions and contains interpolated values beneath buildings.
   Filters preserve the general shape of open ground. Small features and grade-separated surfaces need dedicated meshes.
-- Streets and collision use the same terrain in the browser and Godot. Procedural buildings use their lot centre
-  heights and foundations that reach below the lowest sampled edge. Piers extend the shoreline grade and the water
+- Streets and collision use the same terrain in the browser and Godot. A procedural building's floor
+  datum is the highest pavement on its lot's perimeter. Each ground-floor unit (shopfront, lobby, garage, wall
+  section) is level and seated at the pavement under its middle, its foot follows the pavement exactly, and the wall
+  band below the first floor takes up the difference (`src/world/buildings/batch.js`, `Frame.my`). Landmarks keep
+  their lot-centre height. Foundations reach below the lowest sampled edge. Piers extend the shoreline grade and the water
   plane is provisionally at 0 m NAVD88. Surveyed entrances, pier elevations and tides remain separate work.
   See [Terrain in the Godot port](../../godot/PORT.md#terrain-scriptsworldterraingd) for the export and verification commands.

@@ -47,6 +47,18 @@ export function makeGround(ctx) {
   const I = atl.interior;
   const light = (o) => { const h = G.render?.addLight ? G.render.addLight(o) : null; if (h) state.lights.push(h); return h; };
 
+  // A strip lying on the street outside the wall, y above the real grade there rather than on the building's
+  // floor datum. Cut along the wall so it follows the same half-cell drape as the pavement.
+  function lay(F, key, y, u0, u1, d0, d1, v0, v1, each) {
+    const R = F.raw(), n = G.terrain ? Math.ceil((u1 - u0) / (G.terrain.cellM / 2)) : 1;
+    const point = (u, d) => [u, y + G.gradeY(F.wx(u, d), F.wz(u, d)) - F.B.grade, d];
+    for (let i = 0; i < n; i++) {
+      const lo = u0 + (u1 - u0) * i / n, hi = u0 + (u1 - u0) * (i + 1) / n;
+      R.quad(key, point(lo, d1), point(hi, d1), point(hi, d0), point(lo, d0), [0, 1, 0], [i / n, v0, (i + 1) / n, v1]);
+      each?.();
+    }
+  }
+
   // Light thrown out through the glass onto the pavement and the road beyond the kerb (additive decal; costs no light slot).
   const _sc = new THREE.Color(), _sg = new THREE.Color();
   function spill(F, a, b, hex, k, glow) {
@@ -54,16 +66,7 @@ export function makeGround(ctx) {
     const swk = Math.abs(Math.abs(F.oz) - 14) < 0.01 && F.rz === 0 ? 5 : 4, tot = swk + 4.2;
     _sc.set(hex); if (glow) { _sg.set(glow); _sc.lerp(_sg, 0.28); }
     const cr = _sc.r * k, cg = _sc.g * k, cb = _sc.b * k;
-    // The light falls on the street, independent of the building's floor datum.
-    const strip = (y, d0, d1, v0, v1, gain) => {
-      const n = G.terrain ? Math.ceil((b - a + 1) / (G.terrain.cellM / 2)) : 1;
-      const point = (u, d) => [u, y + G.gradeY(F.wx(u, d), F.wz(u, d)) - F.B.grade, d];
-      for (let i = 0; i < n; i++) {
-        const lo = a - 0.5 + (b - a + 1) * i / n, hi = a - 0.5 + (b - a + 1) * (i + 1) / n;
-        F.quad('@spill', point(lo, d1), point(hi, d1), point(hi, d0), point(lo, d0), [0, 1, 0], [i / n, v0, (i + 1) / n, v1]);
-        F.tint('@spill', cr * gain, cg * gain, cb * gain);
-      }
-    };
+    const strip = (y, d0, d1, v0, v1, gain) => lay(F, '@spill', y, a - 0.5, b + 0.5, d0, d1, v0, v1, () => F.tint('@spill', cr * gain, cg * gain, cb * gain));
     strip(F.gy + 0.016, 0.03, swk - 0.03, swk / tot, 0, 1);
     strip(0.022, swk + 0.03, tot, 1, swk / tot, 0.75);
   }
@@ -377,7 +380,7 @@ export function makeGround(ctx) {
     const sg = atl.fascia(gText, r, { type: 'lit', small: lod === 1, pal: [['#184f8a', '#ffffff'], ['#101010', '#ffd23a'], ['#0d5a34', '#ffffff']][gPi], cacheKey: lot.neonP !== undefined ? 'garage|' + gText + '|' + gPi + (lod === 1 ? '|s' : '') : undefined });
     F.faceD('@sign', 0.045, c - 1.7, c + 1.7, gy + h + 0.32, gy + h + 0.745, 1, sg.uv); F.tint('@sign', 2.2, 2.2, 2.2);
     const swk = Math.abs(Math.abs(F.oz) - 14) < 0.01 && F.rz === 0 ? 5 : 4;
-    F.faceY('alley_concrete', gy + 0.014, u0 - 0.25, u1 + 0.25, 0, swk - 0.05, 1);
+    lay(F, 'alley_concrete', gy + 0.014, u0 - 0.25, u1 + 0.25, 0, swk - 0.05, 0, 1);
     light({ type: 'spot', pos: F.world(c, gy + h + 0.2, 0.3), dir: [F.nx * 0.4, -0.9, F.nz * 0.4], color: 0xdfeaff, intensity: 200, distance: 12, angle: 1.0, penumbra: 0.9 });
   }
 
@@ -425,14 +428,16 @@ export function makeGround(ctx) {
       signGain: 3.3, spillK: 3.3,
       theme: { back: 'fridge', floor: 'tile', ceil: 'tube', gondola: true, counter: true, T: [1.2, 1.27, 1.32], light: 0xe8f0ff } };
     if (opt.isMain) {
+      F = F.unit(0, L);
       shop(F, 0, L, { ...common, name: lot.sign, depth: D, doorU: lot.door.x - lot.minX, doorW: 2.0, neon: ['OPEN', 'ATM', 'LOTTO', 'DELI'], openR: true, intensity: 1000 });
       F.faceD(P.wall, 0, 0, L, 4.32, GROUND_H);
     } else {
-      const gEnd = D + 0.3;
+      const gEnd = D + 0.3, W = F.unit(gEnd, L);
+      F = F.unit(0, gEnd);
       shop(F, 0, gEnd, { ...common, name: lot.subSign || lot.sign, door: false, noRoom: true, neon: ['24 HRS', 'COLD BEER', 'COFFEE'], intensity: 850 });
       F.faceD(P.wall, 0, 0, gEnd, 4.32, GROUND_H);
-      wallUnit(F, gEnd, L, { door: gEnd + 3.2, skip: gEnd + 3.2, lit: true });
-      F.faceD(P.wall, 0, gEnd, L, FAS, GROUND_H);
+      wallUnit(W, gEnd, L, { door: gEnd + 3.2, skip: gEnd + 3.2, lit: true });
+      W.faceD(P.wall, 0, gEnd, L, FAS, GROUND_H);
     }
   }
 
@@ -451,8 +456,8 @@ export function makeGround(ctx) {
       let a = 0, b = L;
       if (!opt.isMain) {
         const adj = adjoinEnd(F, opt.mainFrame), res = Math.min(L * 0.5, Math.min(6.5, L * 0.42) + 0.5);
-        if (adj === 'L') { wallUnit(F, 0, res, { windows: false }); F.faceD(P.wall, 0, 0, res, FAS, GROUND_H); a = res; }
-        else if (adj === 'R') { wallUnit(F, L - res, L, { windows: false }); F.faceD(P.wall, 0, L - res, L, FAS, GROUND_H); b = L - res; }
+        if (adj === 'L') { const U = F.unit(0, res); wallUnit(U, 0, res, { windows: false }); U.faceD(P.wall, 0, 0, res, FAS, GROUND_H); a = res; }
+        else if (adj === 'R') { const U = F.unit(L - res, L); wallUnit(U, L - res, L, { windows: false }); U.faceD(P.wall, 0, L - res, L, FAS, GROUND_H); b = L - res; }
       }
       const span = b - a, k = Math.max(1, Math.round(span / 10)), w = span / k, mainIdx = opt.isMain ? Math.floor(k / 2) : -1;
       for (let i = 0; i < k; i++) {
@@ -461,11 +466,12 @@ export function makeGround(ctx) {
         else if (lot.groundFloor === 'garage') type = r.chance(0.35) ? 'retail' : 'wall';
         else if (lot.groundFloor === 'lobby') type = r.chance(0.6) ? 'retail' : 'office';
         else type = opt.isMain ? 'retail' : (r.chance(0.65) ? 'retail' : 'wall');
-        if (type === 'retail') shop(F, u0, u1, { name: i === mainIdx && lot.sign ? lot.sign : EXTRA_NAMES[extraI++ % EXTRA_NAMES.length], depth });
-        else if (type === 'lobby') lobby(F, u0, u1, { depth });
-        else if (type === 'garage') garage(F, u0, u1);
-        else wallUnit(F, u0, u1, { windows: true, lit: type === 'office' });
-        F.faceD(P.wall, 0, u0, u1, FAS, GROUND_H);
+        const U = F.unit(u0, u1);
+        if (type === 'retail') shop(U, u0, u1, { name: i === mainIdx && lot.sign ? lot.sign : EXTRA_NAMES[extraI++ % EXTRA_NAMES.length], depth });
+        else if (type === 'lobby') lobby(U, u0, u1, { depth });
+        else if (type === 'garage') garage(U, u0, u1);
+        else wallUnit(U, u0, u1, { windows: true, lit: type === 'office' });
+        U.faceD(P.wall, 0, u0, u1, FAS, GROUND_H);
       }
     },
     // Alley side: plain wall, steel doors, roll-up doors, vents, meter boxes, pipes, caged lights.

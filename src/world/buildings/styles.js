@@ -1,6 +1,8 @@
 // Facade styles. Each reads differently in rhythm (bay width, window proportion) and silhouette
 // (cornice / parapet type). All material names are G.mats names from the contract.
 export const GROUND_H = 4.6, FLOOR_H = 3.5, PARAPET = 1.1;
+// Top of the tallest shopfront fascia (the hero store's). Up to here a ground-floor unit keeps its shape on a slope.
+export const SEAT_H = 4.32;
 
 export const STYLES = {
   brick_tenement: {

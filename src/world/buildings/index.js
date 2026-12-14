@@ -41,7 +41,7 @@ export async function create(G) {
   const advertCandidates = [];
   for (const lot of level.lots) {
     if (lot.custom) continue;                     // built by src/world/landmarks (a one-off, not a facade from the kit)
-    const B = new Batch(bCore.map, lot.grade), W0 = worldFrame(B);
+    const B = new Batch(bCore.map, lot.grade, G.gradeY), W0 = worldFrame(B);
     const lod = lot.outer || (G.params.wslod && lot.district === 'west_side') ? 1 : 0;
     const r = G.rng.fork('bld_' + lot.id + '_' + lot.seed);
     const S0 = STYLES[lot.style] || STYLES.brick_commercial, S1 = level.variety ? varyStyle(S0, G.rng.fork('vary_' + lot.id + '_' + lot.seed)) : S0;
@@ -73,7 +73,12 @@ export async function create(G) {
     const info = {};
     for (let i = 0; i < 4; i++) {
       const f = FACES[i], F = frames[f], kind = kinds[f];
-      if (lot.footing != null) F.faceD('concrete_dirty', 0, 0, F.len, lot.footing - B.grade, 0);
+      // Foundation from the lot's lowest ground up to the grade under the wall, cut to the pavement's
+      // half-cell drape. It shows only where the ground dips below a wall's straight foot.
+      if (lot.footing != null) {
+        const R = F.raw(), n = Math.ceil(F.len / (G.terrain.cellM / 2)), lo = lot.footing - B.grade;
+        for (let j = 0; j < n; j++) { const u0 = F.len * j / n, u1 = F.len * (j + 1) / n; R.quad('concrete_dirty', [u0, lo, 0], [u1, lo, 0], [u1, F.drop(u1), 0], [u0, F.drop(u0), 0], [0, 0, 1]); }
+      }
       // Seen from outside, the face to the left of this one is the next in S,E,N,W order reversed.
       const left = FACES[(i + 3) % 4], right = FACES[(i + 1) % 4];
       const opt = { lod, extL: exposed(left), extR: exposed(right), kind, isMain: f === main, face: f, mainFrame: frames[main], main };

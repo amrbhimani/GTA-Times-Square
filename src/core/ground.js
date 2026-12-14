@@ -74,17 +74,19 @@ export function makeGround(level, terrain, surfaceAt, flatY) {
     const p = spawn[id];
     if (p) spawn[id] = { ...p, y: groundY(p.x, p.z) };
   }
-  // The current procedural lots do not correspond 1:1 to surveyed footprints.
-  // Keep each floor level at its lot centre, with a plinth down past the lowest
-  // perimeter sample. Both detail meshes and distant stand-ins use these datums.
+  // The current procedural lots do not correspond 1:1 to surveyed footprints. A kit building's floor
+  // datum is the highest pavement on its perimeter, so no doorway is ever below the street; each
+  // ground-floor unit then seats itself down to its own stretch of pavement (buildings/batch.js).
+  // A landmark places its own entrances and keeps the grade at its centre. Both get a plinth down
+  // past the lowest perimeter sample. Detail meshes and distant stand-ins use these datums.
   const lots = level.lots.map(lot => {
     const { minX, maxX, minZ, maxZ } = lot;
-    const grade = gradeY((minX + maxX) / 2, (minZ + maxZ) / 2);
-    let low = grade;
-    const step = terrain.cellM / 2;
-    for (let x = minX; x < maxX; x += step) low = Math.min(low, gradeY(x, minZ), gradeY(x, maxZ));
-    for (let z = minZ; z < maxZ; z += step) low = Math.min(low, gradeY(minX, z), gradeY(maxX, z));
-    return { ...lot, grade, footing: Math.min(low, gradeY(maxX, maxZ)) - level.curbH };
+    const centre = gradeY((minX + maxX) / 2, (minZ + maxZ) / 2);
+    let low = Math.min(centre, gradeY(maxX, maxZ)), high = Math.max(centre, gradeY(maxX, maxZ));
+    const step = terrain.cellM / 2, edge = (x, z) => { const y = gradeY(x, z); low = Math.min(low, y); high = Math.max(high, y); };
+    for (let x = minX; x < maxX; x += step) { edge(x, minZ); edge(x, maxZ); }
+    for (let z = minZ; z < maxZ; z += step) { edge(minX, z); edge(maxX, z); }
+    return { ...lot, grade: lot.custom ? centre : high, footing: low - level.curbH };
   });
   const anchors = { ...level.anchors };
   for (const [id, a] of Object.entries(anchors)) {

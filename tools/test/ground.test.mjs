@@ -48,7 +48,11 @@ test('terrain placement is repeatable, keeps buildings upright and leaves flat l
   assert.equal(cam[1], G.gradeY(cam[0], cam[2]) + level.shots.west_44.cam[1]);
   for (const l of G.level.lots) {
     assert.ok(l.footing < l.grade);
-    for (const x of [l.minX, l.maxX]) for (const z of [l.minZ, l.maxZ]) assert.ok(l.footing <= G.gradeY(x, z));
+    for (const x of [l.minX, l.maxX]) for (const z of [l.minZ, l.maxZ]) {
+      assert.ok(l.footing <= G.gradeY(x, z));
+      // A kit building's floor is never below the street at its corners.
+      if (!l.custom) assert.ok(l.grade >= G.gradeY(x, z));
+    }
   }
   const flat = makeGround(level, null, surfaceAt, groundY);
   assert.equal(flat.level, level);

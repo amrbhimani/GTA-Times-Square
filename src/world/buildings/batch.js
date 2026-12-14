@@ -3,9 +3,15 @@
 // A Frame maps facade-local coordinates (u along the wall left-to-right as seen from outside,
 // y up, d out of the wall) to world space, so facade code never thinks about N/S/E/W.
 import * as THREE from 'three';
+import { GROUND_H, SEAT_H } from './styles.js';
+
+// Design choice: the height above the pavement over which a wall's foot bends from the true
+// ground line to its unit's level seat. It is below every ground-floor feature edge except door bottoms.
+const FOOT = 0.15;
 
 export class Batch {
-  constructor(map = new Map(), grade = 0) { this.map = map; this.grade = grade; }
+  // grade is the building's floor datum. gradeY(x, z), when given, is the street grade its walls stand on.
+  constructor(map = new Map(), grade = 0, gradeY = null) { this.map = map; this.grade = grade; this.gradeY = gradeY; }
   buf(key) {
     let b = this.map.get(key);
     if (!b) { b = { pos: [], nor: [], uv: [], idx: [], c1: [], c2: [], c3: [], col: [], n: 0 }; this.map.set(key, b); }
@@ -37,13 +43,31 @@ export class Frame {
   }
   wx(u, d) { return this.ox + u * this.rx + d * this.nx; }
   wz(u, d) { return this.oz + u * this.rz + d * this.nz; }
-  world(u, y, d) { return [this.wx(u, d), y + this.B.grade, this.wz(u, d)]; }
+  // Pavement height where the wall meets it at u, relative to the floor datum.
+  drop(u) { const g = this.B.gradeY; return g && !this.flat ? g(this.wx(u, 0), this.wz(u, 0)) - this.B.grade : 0; }
+  // Seat the ground floor on a sloping street. The storey above GROUND_H stays on the datum. Below SEAT_H
+  // everything moves with the pavement: by a unit's one level seat when this frame is a unit, otherwise
+  // continuously along the wall. The band between stretches. The foot always lands on the true ground line,
+  // and nothing above the pavement is pushed under it.
+  my(u, y) {
+    if (y >= GROUND_H || this.flat || !this.B.gradeY) return y;
+    const p = this.drop(u), s = this.seat ?? p;
+    if (y <= this.gy) return y + p;
+    const body = y + (y <= SEAT_H ? s : s * (GROUND_H - y) / (GROUND_H - SEAT_H));
+    const t = (y - this.gy) / FOOT;
+    return Math.max(this.gy + p, t < 1 ? (1 - t) * (y + p) + t * body : body);
+  }
+  // One level shopfront, lobby or wall section from u0 to u1, seated at the pavement under its middle.
+  unit(u0, u1) { const U = Object.create(this); U.seat = this.drop((u0 + u1) / 2); return U; }
+  // The same wall with heights taken as given (for things that work out their own ground height).
+  raw() { const R = Object.create(this); R.flat = true; return R; }
+  world(u, y, d) { return [this.wx(u, d), this.my(u, y) + this.B.grade, this.wz(u, d)]; }
   // p0..p3 counter-clockwise seen from the side the local normal nl = [nu, ny, nd] points to.
   // uv = [s0, t0, s1, t1] is mapped p0=(s0,t0) p1=(s1,t0) p2=(s1,t1) p3=(s0,t1). Returns the buffer.
   quad(key, p0, p1, p2, p3, nl, uv = UV0) {
     const b = this.B.buf(key), i = b.n;
     const nx = nl[0] * this.rx + nl[2] * this.nx, ny = nl[1], nz = nl[0] * this.rz + nl[2] * this.nz;
-    for (const p of [p0, p1, p2, p3]) { b.pos.push(this.wx(p[0], p[2]), p[1] + this.B.grade, this.wz(p[0], p[2])); b.nor.push(nx, ny, nz); }
+    for (const p of [p0, p1, p2, p3]) { b.pos.push(this.wx(p[0], p[2]), this.my(p[0], p[1]) + this.B.grade, this.wz(p[0], p[2])); b.nor.push(nx, ny, nz); }
     b.uv.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
     b.idx.push(i, i + 1, i + 2, i, i + 2, i + 3); b.n += 4;
     return b;
@@ -92,8 +116,6 @@ export class Frame {
     const b = this.faceD('@card', d, u0, u1, y0, y1, 1);
     for (let i = 0; i < 4; i++) { b.c1.push(c1[0], c1[1], c1[2], c1[3]); b.c2.push(c2[0], c2[1], c2[2], c2[3]); b.c3.push(c3[0], c3[1], c3[2], c3[3]); }
   }
-  // A sub-frame shifted along the wall (so unit builders can work from u = 0).
-  sub(u0, len) { return new Frame(this.B, this.wx(u0, 0), this.wz(u0, 0), this.rx, this.rz, this.nx, this.nz, len, this.gy); }
 }
 
 // Frames for the four faces of a footprint. right x up = outward normal.
@@ -113,7 +135,7 @@ export function faceFrame(B, lot, f, gy = 0) {
 // The same four faces as plain data (no batch): { ox, oz, rx, rz, nx, nz, len }.
 export function faceLine(lot, f) { const F = faceFrame(null, lot, f); return { ox: F.ox, oz: F.oz, rx: F.rx, rz: F.rz, nx: F.nx, nz: F.nz, len: F.len }; }
 // A frame whose (u, y, d) are plain world (x, y, z): for roofs and free-standing things.
-export function worldFrame(B) { return new Frame(B, 0, 0, 1, 0, 0, 1, 0, 0); }
+export function worldFrame(B) { const W = new Frame(B, 0, 0, 1, 0, 0, 1, 0, 0); W.flat = true; return W; }
 
 // Turn a batch into meshes. resolve(key) -> { material, cast, receive, attrs: ['c1',...], order }.
 export function buildMeshes(batch, resolve, group, label) {
