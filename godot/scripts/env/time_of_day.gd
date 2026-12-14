@@ -39,6 +39,9 @@ var preset: Dictionary = {}
 var order: Array = TodData.ORDER.duplicate()
 var env: Environment
 var post: PostFX
+var screen_lights: ScreenLights
+var lead_light: LeadLight
+var rain_fx: RainFx
 var sun_dir: Vector3 = Vector3(0, 1, 0)       # unit vector toward the sun
 var wetness_override: float = -1.0            # >= 0: rain / weather decides wetness instead of the preset
 
@@ -47,12 +50,16 @@ var _hdri: Dictionary = {}                    # path -> {img, tex, u, v, elevati
 var _time: float = 0.0
 
 func _ready() -> void:
+	add_to_group("time_of_day")
 	_table = TodData.TABLES.get(level_id, TodData.TABLES["base"])
 	_setup_nodes()
 	var name := start_preset if start_preset != "" else TodData.DEFAULT
 	if TodData.ALIAS.has(name):
 		name = TodData.ALIAS[name]["tod"]
 	set_preset(name)
+	screen_lights.setup(self)
+	lead_light.setup(self, screen_lights)
+	set_quality(Graphics.startup())
 
 func _process(dt: float) -> void:
 	_time += dt
@@ -61,6 +68,10 @@ func _process(dt: float) -> void:
 # ---------------------------------------------------------------------------------------------------------
 # public API (G.tod)
 # ---------------------------------------------------------------------------------------------------------
+
+## The shader clock rf_time (seconds): the billboard adverts cycle on it.
+func clock() -> float:
+	return _time
 
 ## Switch preset by name ("night", "sunset", "midday"; aliases "dusk" -> night, "day" -> midday). Returns false if unknown.
 func set_preset(name: String) -> bool:
@@ -71,6 +82,7 @@ func set_preset(name: String) -> bool:
 		return false
 	current = name
 	preset = (_table[name] as Dictionary).duplicate(true)
+	preset["look"] = TodLook.for_preset(name).duplicate(true)
 	_apply()
 	changed.emit(current, preset)
 	return true
@@ -94,6 +106,10 @@ func light_gain(cat: String) -> float:
 func headlights_on() -> bool:
 	return bool(preset.get("headlights", false))
 
+## preset.look[key] (TodLook: the Godot-side additions), or `def` when the preset has none.
+func look(key: String, def: Variant = 0.0) -> Variant:
+	return (preset.get("look", {}) as Dictionary).get(key, def)
+
 ## Ground mist, steam and drizzle in the air (0..1).
 func mist() -> float:
 	return float(preset.get("mist", 0.0))
@@ -105,11 +121,32 @@ func glass_sky() -> float:
 ## Wetness the weather wants (>= 0), or -1 to follow the preset again.
 func set_wetness_override(v: float) -> void:
 	wetness_override = v
-	MaterialLibrary.set_wetness(v if v >= 0.0 else float(preset.get("wetness", 0.85)))
+	MaterialLibrary.set_wetness(v if v >= 0.0 else _preset_wetness())
+
+## The dry-weather wetness: the look's override (TodLook "wetness") or the JS preset's.
+func _preset_wetness() -> float:
+	return float(look("wetness", preset.get("wetness", 0.85)))
 
 ## Set the cycle order (level.tod.order), e.g. ["night", "sunset", "midday"].
 func set_order(o: Array) -> void:
 	order = o.filter(func(n): return _table.has(n))
+
+## Graphics preset switches (Graphics.PRESETS): the paid effects on or off. They hold across time-of-day changes.
+func set_quality(q: Dictionary) -> void:
+	env.ssr_enabled = bool(q.get("ssr", true))
+	env.ssao_enabled = bool(q.get("ssao", true))
+	env.ssil_enabled = bool(q.get("ssil", false))
+	env.volumetric_fog_enabled = bool(q.get("volumetric", false))
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(q.get("shadow_cascades", 4)) >= 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	screen_lights.pool_size = int(q.get("screen_lights", 12))
+	screen_lights.enabled = screen_lights.pool_size > 0
+	screen_lights.reflect_signs = env.ssr_enabled
+	screen_lights.mirror_height = 640 if q.get("native", false) else 360
+	env.ssr_max_steps = 144 if q.get("native", false) else 96
+	env.ssil_radius = 2.6
+	env.ssil_intensity = 0.65
+	lead_light.enabled = bool(q.get("lead_light", true))
+	rain_fx.enabled = bool(q.get("rain", true))
 
 ## Adjust one Environment / PostFX knob of the current look without a preset change (debug / tuning).
 func apply_post(k: Dictionary) -> void:
@@ -155,10 +192,12 @@ func _setup_nodes() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	# SSAO: stands in for post.js's aoMat
 	env.ssao_enabled = true
-	env.ssao_radius = 1.4
-	env.ssao_intensity = 2.2
-	env.ssao_power = 1.6
-	env.ssao_detail = 0.6
+	# (render overhaul: a little tighter and stronger, so feet, wheels and kerbs sit on the ground; at night most light is
+	# direct, so the look's "ssao_light" lets the AO darken direct light too)
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 2.8
+	env.ssao_power = 1.7
+	env.ssao_detail = 0.8
 	env.ssao_light_affect = 0.0
 	# SSR replaces the planar mirror (render/planar.js, RF_PLANAR) on wet roads: the shader keeps roughness low where it is wet,
 	# SSR reflects what is on screen, the sky radiance cubemap fills in the rest.
@@ -172,7 +211,7 @@ func _setup_nodes() -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.glow_bloom = 0.0
 	env.glow_hdr_scale = 1.0
-	env.glow_hdr_luminance_cap = 12.0
+	env.glow_hdr_luminance_cap = 8.0            # (render overhaul: 12 made car lamps and lamp heads bloom into blobs)
 	for i in 7:
 		env.set_glow_level(i, BLOOM_W[i] if i < BLOOM_W.size() else 0.0)
 	env.fog_enabled = true
@@ -181,6 +220,12 @@ func _setup_nodes() -> void:
 	if create_post_fx and post == null:
 		post = PostFX.new()
 		add_child(post)
+	screen_lights = ScreenLights.new()
+	add_child(screen_lights)
+	lead_light = LeadLight.new()
+	add_child(lead_light)
+	rain_fx = RainFx.new()
+	add_child(rain_fx)
 
 # ---------------------------------------------------------------------------------------------------------
 # apply a preset
@@ -223,6 +268,14 @@ func _apply() -> void:
 	m.set_shader_parameter("ground_col", _v3(cool_raw * float(sk["envGround"]) + warm_raw * float(sk.get("envGroundWarm", 0.0))))
 	m.set_shader_parameter("env_floor", float(sk["envFloor"]))
 	m.set_shader_parameter("sun_clamp", float(sk["sunClamp"]))
+	var night := float(look("night_mix", 0.0))
+	m.set_shader_parameter("night_mix", night)
+	if night > 0.0:
+		for k in ["night_zenith", "night_glow", "cloud_lit"]:
+			m.set_shader_parameter(k, _v3(look(k, Color.BLACK)))
+		for k in ["cloud_cover", "star_k", "moon_k", "night_env"]:
+			m.set_shader_parameter(k, float(look(k, 0.0)))
+		m.set_shader_parameter("moon_dir", sun_dir)        # the night preset's "sun" is the moon
 	var sky := Sky.new()
 	sky.sky_material = m
 	sky.radiance_size = Sky.RADIANCE_SIZE_512
@@ -244,17 +297,26 @@ func _apply() -> void:
 	# warm in-scatter toward the sun: Godot tints fog toward the sun's colour near the sun direction, scaled by its energy
 	env.fog_sun_scatter = clampf(warm.get_luminance() / maxf(sun.light_energy, 0.01) * 0.6, 0.0, 0.6) if p["sun"].get("intensity", 0) > 1.0 else 0.0
 
+	env.ssao_light_affect = float(look("ssao_light", 0.0))
+	env.ambient_light_energy = float(look("ambient_k", 1.0))
+	env.fog_height = float(look("fog_height", 0.0))
+	env.fog_height_density = float(look("fog_height_density", 0.0))
+	env.fog_aerial_perspective = float(look("fog_aerial", 0.0))
+
 	# -- exposure, tone map, bloom
-	var expo := float(po["exposure"])
+	env.tonemap_agx_contrast = float(look("agx_contrast", 1.25))
+	var expo := float(po["exposure"]) * float(look("exposure_k", 1.0))
 	env.tonemap_exposure = expo * PRE_EXPOSURE
-	env.glow_intensity = float(po["bloom"])
+	env.glow_intensity = float(po["bloom"]) * float(look("bloom_gain", 1.0))
 	# post.js thresholds the HDR scene colour before the exposure; Godot thresholds after it
 	env.glow_hdr_threshold = float(po["bloomThresh"]) * expo * PRE_EXPOSURE
 	if post:
 		post.set_look(po)
+		var wb: Color = look("wb", Color.WHITE)
+		post.set_param("wb", Vector3(wb.r, wb.g, wb.b))
 
 	# -- materials follow the hour
-	MaterialLibrary.set_wetness(wetness_override if wetness_override >= 0.0 else float(p.get("wetness", 0.85)))
+	MaterialLibrary.set_wetness(wetness_override if wetness_override >= 0.0 else _preset_wetness())
 	MaterialLibrary.set_fixture_gain(glow("fixtures"))
 
 # ---------------------------------------------------------------------------------------------------------

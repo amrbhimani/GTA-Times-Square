@@ -26,9 +26,25 @@ var ph: VehiclePhysics.Ph
 var health: float = 100.0
 var color_index: int = 0
 var on_hit: Callable = Callable()   # ({speed, normal, other})
-var driver: Object = null
-## lamps: head, brake, reverse, siren, hazard, park, cabin (set with lights())
-var light_state: Dictionary = {"head": false, "brake": false, "reverse": false, "siren": false, "hazard": false, "park": false, "cabin": false}
+## who drives it (null: nobody). Setting it swings the driver's door: someone getting in pulls it shut after him, someone
+## getting out opens it and shuts it behind him (play_door "enter_late" / "exit"), unless a door motion is already running.
+var driver: Object:
+	get:
+		return _driver
+	set(d):
+		var was := _driver
+		_driver = d
+		if was == null and d != null and not door_busy("L"):
+			play_door("L", "enter_late")
+		elif was != null and d == null and not door_busy("L"):
+			play_door("L", "exit")
+var _driver: Object = null
+## lamps: head, brake, reverse, siren, hazard, park, cabin, left / right (turn signals) (set with lights())
+var light_state: Dictionary = {"head": false, "brake": false, "reverse": false, "siren": false, "hazard": false, "park": false, "cabin": false,
+	"left": false, "right": false}
+## nobody drives it but it moves (traffic, which moves its cars on rails as "parked" ones): the turn signals follow the
+## steering through a turn (_auto_indicate)
+var auto_indicate: bool = true
 ## the lamps as drawn this frame (brake and reverse follow the controls and the motion, like applyLights in the JS)
 var lit: Dictionary = {"head": false, "brake": false, "reverse": false, "tail": false}
 
@@ -49,6 +65,20 @@ var shove: Vector3 = Vector3.ZERO   # a shoved parked car's slide: (vx, yaw rate
 var shoving: bool = false
 
 var door_a: Dictionary = {"L": 0.0, "R": 0.0}
+## Door motions (play_door). Each is a list of [time s, angle rad] keys, eased between (smoothstep); the character side times
+## its get-in / get-out animation against these:
+##   enter       the door opens (0..0.45 s), stays open while he climbs in, swings shut 1.6..2.0 s (the JS doors.js sequence
+##               is 2.6..2.9 s in all, the rest is the walk to the door)
+##   enter_late  he is already in the seat: reach out, pull it shut (0.3 s open to 0.8 rad, shut by 0.75 s)
+##   exit        open 0..0.4 s, he steps out, shut 1.3..1.7 s
+## A door that shuts gives the body a small rock (the slam).
+const DOOR_MOTIONS := {
+	"enter": [[0.0, 0.0], [0.45, 1.05], [1.6, 1.05], [2.0, 0.0]],
+	"enter_late": [[0.0, 0.0], [0.3, 0.8], [0.4, 0.8], [0.75, 0.0]],
+	"exit": [[0.0, 0.0], [0.4, 1.05], [1.3, 1.05], [1.7, 0.0]],
+}
+var _door_anim: Dictionary = {}      # side -> {keys, t}
+var _ind_hold: float = 0.0
 var visual: Node3D
 var box: CollisionWorld.Solid = null
 var target: CollisionWorld.Target = null
@@ -187,6 +217,52 @@ func set_door(side: String, angle: float) -> void:
 func door_angle(side: String) -> float:
 	return door_a[side]
 
+## run a door motion (DOOR_MOTIONS key) on the front door of `side`; returns its length in seconds
+func play_door(side: String, kind: String) -> float:
+	var keys: Array = DOOR_MOTIONS[kind]
+	_door_anim[side] = {"keys": keys, "t": 0.0}
+	return float(keys[keys.size() - 1][0])
+
+func door_busy(side: String) -> bool:
+	return _door_anim.has(side)
+
+func _step_doors(dt: float) -> void:
+	for side in _door_anim.keys():
+		var a: Dictionary = _door_anim[side]
+		a.t += dt
+		var keys: Array = a.keys
+		var t: float = a.t
+		var ang: float = keys[keys.size() - 1][1]
+		for i in range(1, keys.size()):
+			if t <= float(keys[i][0]):
+				var k0: Array = keys[i - 1]
+				var k1: Array = keys[i]
+				var u := clampf((t - float(k0[0])) / maxf(1e-3, float(k1[0]) - float(k0[0])), 0.0, 1.0)
+				ang = lerpf(float(k0[1]), float(k1[1]), u * u * (3.0 - 2.0 * u))
+				break
+		var before: float = door_a[side]
+		set_door(side, ang)
+		if before > 0.05 and ang <= 0.0:
+			rock_v += (1.0 if side == "L" else -1.0) * 0.35     # the slam
+			bob_v -= 0.12
+		if t >= float(keys[keys.size() - 1][0]):
+			_door_anim.erase(side)
+
+## turn signals of a car nobody drives: on while it steers into a turn at town speed, held a little after it straightens
+func _auto_indicate(dt: float) -> void:
+	if not auto_indicate or _driver != null:
+		return
+	var st := ph.steer
+	if absf(st) > 0.12 and absf(ph.vx) > 0.3 and absf(ph.vx) < 11.0:
+		_ind_hold = 1.2
+		light_state.left = st > 0.0
+		light_state.right = st < 0.0
+	elif _ind_hold > 0.0:
+		_ind_hold -= dt
+		if _ind_hold <= 0.0:
+			light_state.left = false
+			light_state.right = false
+
 func damage(amount: float, _point: Vector3 = Vector3.ZERO) -> void:
 	health = maxf(0.0, health - amount)
 	if visual != null:
@@ -231,8 +307,15 @@ func update(dt: float) -> void:
 			steps += 1
 			VehiclePhysics.step_vehicle(self, VehiclePhysics.H_STEP, sys)
 	update_crash_decay(dt)
+	update_anim(dt)
 	update_box()
 	update_visual(dt)
+
+## doors and turn signals (VehicleSys.update and update() call it once per frame)
+func update_anim(dt: float) -> void:
+	if not _door_anim.is_empty():
+		_step_doors(dt)
+	_auto_indicate(dt)
 
 ## dt: frame time. Follows the ground (kerbs), leans the body, turns the wheels, runs the lamps (updateVisual in the JS).
 func update_visual(dt: float) -> void:

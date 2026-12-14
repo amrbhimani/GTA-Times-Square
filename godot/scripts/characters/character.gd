@@ -47,7 +47,7 @@ var variant: int = 0
 var heading: float = 0.0
 var body_yaw: float = 0.0
 var state: String = "normal"
-var jump: Variant = null            # {phase, t, dur, vy, run, gy, drop, fall, from} while jumping, else null
+var jump: Variant = null            # {phase, kind, t, dur, u, vy, run, gy, drop, fall, from} while jumping (Player._jump), else null
 var motion: Dictionary = {}
 var height: float = 1.8
 var radius: float = 0.35
@@ -80,6 +80,7 @@ var bend_side: float = 0.0
 var reach: Variant = null           # {L: {w, x, y, z}, R: {...}} hands sent to world points
 var feet_t: Variant = null          # {L: {w, x, y, z, p, yaw | wyaw, out, up}, R: ...}
 var move_intent: float = -1.0
+var foot_support: Callable
 var stop_remain: float = NAN
 var face_yaw: float = NAN
 var wheel_w: float = 1.0
@@ -109,6 +110,8 @@ var _frame: int = 0
 var _yaw_init: bool = false
 var _model_key: String = ""
 var _hero: bool = false
+var _head_wear: Node3D
+var _hood: Node3D
 var _hero_lods: Array = [{}, {}, {}]
 var _hero_mats: Dictionary = {}
 var _eye_mat: ShaderMaterial
@@ -331,7 +334,24 @@ func _hero_mat(part: String) -> Material:
 	_fill_mats.append(m)
 	return m
 
+func _attach_wardrobe() -> void:
+	var hat_path := HERO_DIR + "head_wear.glb"
+	var hood_path := HERO_DIR + "spine3_wear.glb"
+	if not ResourceLoader.exists(hat_path) or not ResourceLoader.exists(hood_path):
+		return
+	_head_wear = (load(hat_path) as PackedScene).instantiate()
+	_hood = (load(hood_path) as PackedScene).instantiate()
+	model.add_child(_head_wear)
+	model.add_child(_hood)
+	for piece: Node3D in [_head_wear, _hood]:
+		for mesh: MeshInstance3D in piece.find_children("*", "MeshInstance3D", true, false):
+			var material := mesh.get_active_material(0) as StandardMaterial3D
+			if material and (mesh.mesh as ArrayMesh).surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR:
+				material.vertex_color_use_as_albedo = true
+				material.vertex_color_is_srgb = false
+
 func _dress_hero() -> void:
+	_attach_wardrobe()
 	var re := RegEx.new()
 	re.compile("^kofi_([a-z0-9]+)(?:_(\\d))?")
 	_eye_mat = ShaderMaterial.new()
@@ -380,7 +400,8 @@ static var _clean: Dictionary = {}
 
 func _clean_mesh(mi: MeshInstance3D) -> void:
 	var src: Mesh = mi.mesh
-	if src == null or src.get_aabb().size.length() < 20.0:
+	var cloth := String(mi.name).begins_with("kofi_cloth")
+	if src == null or (not cloth and src.get_aabb().size.length() < 20.0):
 		return
 	var key := src.get_rid()
 	if not _clean.has(key):
@@ -396,6 +417,13 @@ func _clean_mesh(mi: MeshInstance3D) -> void:
 		for i in v.size():
 			if v[i].length() >= 5.0:
 				v[i] = Vector3.ZERO
+		# Preserve the garment's cut across skinning. Shader VERTEX is already posed.
+		if cloth:
+			var pattern := PackedVector2Array()
+			pattern.resize(v.size())
+			for i in v.size():
+				pattern[i] = Vector2(v[i].x, v[i].y)
+			a[Mesh.ARRAY_TEX_UV2] = pattern
 		a[Mesh.ARRAY_VERTEX] = v
 		a[Mesh.ARRAY_INDEX] = out
 		var nm := ArrayMesh.new()
@@ -460,7 +488,7 @@ static func update_fill_for(tod_name: String, cam: Vector3) -> void:
 	elif tod_name == "dusk":
 		k = 0.8
 	k *= (1.0 - smoothstep(60.0, 150.0, absf(cam.x))) * (1.0 - smoothstep(250.0, 320.0, absf(cam.z)))
-	set_fill(k)
+	set_fill(maxf(k, 0.32 if tod_name == "night" else (0.14 if tod_name == "sunset" else 0.0)))
 
 # ---- state and one-shots --------------------------------------------------------------------------------------
 func set_motion(m: Dictionary) -> void:
@@ -688,7 +716,7 @@ func update(dt: float) -> void:
 		body_yaw = heading
 		_yaw_init = true
 	var d := CharMath.wrap_pi(heading - body_yaw)
-	var turn_by := d * (1.0 - exp(-dt * 12.0))
+	var turn_by := d * (1.0 - exp(-dt * (19.0 if is_lead else 12.0)))
 	if is_lead:
 		var mx := (7.5 if anim.aiming else (7.0 if absf(anim.speed) + absf(anim.strafe) > 0.5 else 5.5)) * dt
 		turn_by = clampf(turn_by, -mx, mx)
@@ -723,6 +751,11 @@ func _apply_pose() -> void:
 		if si >= 0:
 			skeleton.set_bone_pose_rotation(si, rig.q[i])
 	skeleton.set_bone_pose_position(_skel_idx[0], rig.pos[CharData.HIPS])
+	if _head_wear != null:
+		rig.fk(CharData.HEAD)
+		_head_wear.transform = Transform3D(Basis(rig.fq), rig.fp)
+		rig.fk(CharData.SPINE3)
+		_hood.transform = Transform3D(Basis(rig.fq), rig.fp)
 	if held != null:
 		rig.fk(CharData.HAND_R)
 		held.transform = Transform3D(Basis(rig.fq), rig.fp) * CharHolds.HAND_M

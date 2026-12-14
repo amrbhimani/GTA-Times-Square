@@ -13,21 +13,21 @@
    {
     "head": 1039,
     "body": 1411,
-    "cloth": 5999,
+    "cloth": 6000,
     "hair": 282,
     "eyes": 383,
-    "total": 9114
+    "total": 9115
    },
    {
     "head": 226,
     "body": 268,
-    "cloth": 2400,
+    "cloth": 2399,
     "hair": 80,
     "eyes": 114,
-    "total": 3088
+    "total": 3087
    }
   ],
-  "bytes": 2226144,
+  "bytes": 2227904,
   "tex": {
    "head_albedo": "kofi_head_albedo.jpg",
    "head_normal": "kofi_head_normal.jpg",

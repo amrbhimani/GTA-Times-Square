@@ -6,7 +6,15 @@ import { SPECS } from './specs.js';
 import { initPhysics } from './physics.js';
 import { buildMeshy, meshyLod, meshyLamps } from './meshy.js';
 
-const _v = new THREE.Vector3(), _e = new THREE.Euler();
+function roadHeight(x, z, yaw, axle) {
+  const u = x + Math.sin(yaw) * axle, v = z + Math.cos(yaw) * axle;
+  return 0.009 * Math.sin(u * 0.69 + v * 0.83) + 0.005 * Math.sin(u * 1.36 - v * 1.18);
+}
+function sstepRoad(speed) {
+  return THREE.MathUtils.smoothstep(speed, 1, 9) * (1 - 0.7 * THREE.MathUtils.smoothstep(speed, 23, 50));
+}
+
+const _v = new THREE.Vector3(), _e = new THREE.Euler(), _steerAxis = new THREE.Vector3();
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 let glareTex = null;
 function getGlareTex() {
@@ -115,7 +123,7 @@ export class Vehicle {
       const t = new THREE.Mesh(wm.tyre, M.matte), r = new THREE.Mesh(wm.rim, M.metal);
       t.castShadow = r.castShadow = true; t.receiveShadow = r.receiveShadow = true;
       spin.add(t, r); pivot.add(spin); pivot.position.set(a.x, wr, a.z);
-      if (wm.fixed) { const c = new THREE.Mesh(wm.fixed, M.caliper || matOf('paint')); c.name = 'caliper'; c.castShadow = false; pivot.add(c); }   // brake caliper: steers with the wheel, does not spin
+      if (wm.fixed) { const c = new THREE.Mesh(wm.fixed, M[wm.fixedMat] || M.caliper || matOf('paint')); c.name = 'caliper'; c.castShadow = false; pivot.add(c); }   // brake caliper: steers with the wheel, does not spin
       const base = a.x < 0 ? Math.PI : 0; pivot.rotation.y = base;
       this.wheels.push({ pivot, spin, base, front: a.front, sign: a.x < 0 ? -1 : 1, x: a.x, z: a.z, r: wr });
       this.group.add(pivot);
@@ -315,15 +323,32 @@ export class Vehicle {
     }
     this.bobV += (-this.bob * 90 - this.bobV * 11) * dt; this.bob += this.bobV * dt;
     this.bob = Math.max(this.spec.bobMin ?? -0.07, Math.min(0.09, this.bob));   // (bobMin: a stiff supercar sinks less, so its tyres stay under the wings)
-    this.chassis.rotation.z = this.roll + (this.rock || 0); this.chassis.rotation.x = this.pitch; this.chassis.position.y = this.bob * 0.55;
+    // Road undulations sampled in metres. Rear axle follows front through the
+    // same patch. Only the sprung body moves, contact patches stay grounded.
+    const travel = (p.spin - (this.lastSpin ?? 0)) * s.wr;
+    this.lastSpin = p.spin;
+    const tanSteer = Math.tan(p.steer * (s.visLock ?? 1));
+    const flex = sstepRoad(Math.abs(p.vx));
+    const frontRide = roadHeight(this.pos.x, this.pos.z, this.heading, this.wheels[0].z) * flex;
+    const rearRide = roadHeight(this.pos.x, this.pos.z, this.heading, this.wheels[2].z) * flex;
+    this.chassis.rotation.z = this.roll + (this.rock || 0); this.chassis.rotation.x = this.pitch + (rearRide - frontRide) / s.wb;
+    this.chassis.position.y = this.bob * 0.55 + (frontRide + rearRide) * 0.5;
     if (this.ex.engine) { const run = !this._parked && !!(this.driver || Math.abs(p.vx) > 0.2), t = sys.G.time.t, rev = 1 + Math.min(1, Math.abs(p.vx) / 30); this.ex.engine.position.y = run ? 0.0013 * Math.sin(t * 88 * rev) : 0; this.ex.engine.rotation.z = run ? 0.0028 * Math.sin(t * 61 * rev + 1) : 0; }
+    // the steering wheel turns about its raked column, about 15:1 to the road wheels (+steer = left: anticlockwise to the driver)
+    if (this.ex.steer) { const a = this.sys.model(this.type).anchors.steer, rk = a ? a[3] : 0.42; this.ex.steer.quaternion.setFromAxisAngle(_steerAxis.set(0, Math.sin(rk), Math.cos(rk)), -p.steer * 15); }
     if (this.ex.wing) { const up = this._braking && !this.controls.handbrake && p.vx > 12 ? 1 : 0; this.wingA = (this.wingA || 0) + (up - (this.wingA || 0)) * (1 - Math.exp(-dt * 7)); this.ex.wing.rotation.x = this.wingA * 0.5; }
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
       w.pivot.position.y = w.r + (this.gy[i] - this.pos.y);
-      w.pivot.rotation.y = w.base + (w.front ? p.steer * (this.spec.visLock ?? 1) : 0);
-      const locked = !w.front && this.controls.handbrake;
-      if (!locked) w.spin.rotation.x = w.sign * (p.spin + (w.front ? 0 : p.wheelspin * sys.G.time.t * 20));
+      // Ackermann geometry. Inside wheels describe smaller circles. Integrate
+      // each angle so neither unlocking nor dropping wheelspin resets the tread.
+      const radiusRatio = Math.max(0.4, 1 - w.x * tanSteer / s.wb);
+      const turn = w.front ? Math.atan2(tanSteer, radiusRatio) : 0;
+      w.pivot.rotation.y = w.base + turn;
+      if (w.front || !this.controls.handbrake) {
+        const step = travel * radiusRatio / (Math.cos(turn) * w.r);
+        w.spin.rotation.x += w.sign * (step + (w.front ? 0 : p.wheelspin * dt * 60));
+      }
     }
     // level of detail
     const d2 = cam ? cam.position.distanceToSquared(this.pos) : 0;

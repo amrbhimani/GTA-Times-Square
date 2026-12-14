@@ -140,6 +140,9 @@ export function prepareShadowTarget(renderer, light) {
   depth.compareFunction = renderer.capabilities.reversedDepthBuffer ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
   depth.minFilter = depth.magFilter = THREE.LinearFilter;
   light.shadow.map = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, depthTexture: depth });
+  // The wide cascade pass can sample the other PCF maps before their first draw.
+  // Allocate comparison textures up front so the sampler never sees a colour fallback.
+  renderer.initRenderTarget(light.shadow.map);
 }
 
 export function createCascades(G, scene, sunDir, { count, mapSize, color, intensity }) {

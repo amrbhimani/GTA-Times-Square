@@ -13,15 +13,21 @@ outfit's textures are written by cloth_maps.py.
 
 Steps:
 1. Scale the shape to Kofi's height (the top of his hair in kofi_base) with the soles on the ground.
-2. Find its joints. The shape stands in a loose A pose: the arms and legs are found as the separate parts of
-   horizontal slices, and a straight line is fitted through the middle of each limb. Joints are placed on those lines
-   at the rig's own bone lengths (the lengths in kofi_base), measured from the fingertips (arms) and the ankle height
-   (legs). The shoulder joints and the base of the neck are measured against kofi_base's jacket (shoulder_joint,
-   neck_base_dz); the spine is the rig's, stretched to the shape's hips and the base of its neck.
+2. Find its joints. The shape stands in a loose A pose. Each forearm's line runs through the middles of the
+   sleeve's own closed loop in horizontal sections (loops of the mesh's cut, so a sleeve that touches the body is
+   still told apart), from just above the cuff to where the sleeve joins the body; the legs' lines through the middles
+   of horizontal slices. Joints are placed on those lines at the rig's own bone lengths (the lengths in kofi_base),
+   measured from the fingertips (arms) and the ankle height (legs). The shoulder joints and the base of the neck are
+   measured against kofi_base's jacket (shoulder_joint, neck_base_dz); the spine is the rig's, stretched to the shape's
+   hips and the base of its neck. The two arms' joints must mirror each other (ARM_MIRROR_TOL); each side keeps its
+   own, so posing takes each sleeve to the rig round its own bones.
 3. Skin the shape to a skeleton at those joints (Blender's automatic weights), then pose that skeleton so every bone
    lies on the rig's rest bone (each bone moved to the rig joint and turned and stretched to the next one) and apply
    the pose. The shape is then in the rig's rest pose and carries weights named after the rig's bones.
 3b. Reshape it to the lead's build (SHOULDERS, HIPS): spread the shoulders sideways and draw the hips in.
+3c. Set the arms' share of the weights again from the top of the shoulder to the wrist (arm_weights): a share along
+   the arm (the top of the shoulder stays with the clavicle, the upper arm's share rises over the deltoid) times a
+   share across from the body to the sleeve by distance over the surface; at most 4 bones per vertex.
 4. Cut the shape's own hands, head and neck away (Kofi's hands and head stay; the neck wherever the drawing shows
    skin above NECK_FROM), smooth the neck opening's edge and draw the collar in round his neck (fit_opening), and make
    the two lower levels of detail. Of kofi_body only
@@ -29,9 +35,12 @@ Steps:
    edge down into the outfit's neck opening (build_neck).
 5. Write kofi.glb: the rig, kofi_head, kofi_hair, kofi_eyes, kofi_fur unchanged; kofi_body cut; kofi_cloth the new
    outfit. The old kofi_cloth and kofi_jacket are left out (the new outfit has the jacket on). Write hero.json.
+   Before writing, every level of the outfit is measured against the rig (fit_checks: the sleeves mirror each other,
+   every arm bone lies in its sleeve's middle, the top of the shoulder and the body beside the arm are not bound to
+   the arm); the stage fails if one is not met.
 
 Deterministic: no random choices; Blender's automatic weights and decimation are deterministic for the same input.
-Fails loudly when a limb cannot be found or when vertices are left without weights.
+Fails loudly when a limb cannot be found, when vertices are left without weights or when a fit check is not met.
 """
 import heapq
 import json
@@ -60,11 +69,17 @@ HAND_BONES = {"handL", "handR"} | {f"{f}{s}{i}{j}" for f, s in (("f", "L"), ("f"
     | {f"t{s}{j}" for s in "LR" for j in range(3)}
 
 SLAB = 0.008          # half height of a horizontal slice (m)
-X_GAP = 0.025         # a gap this wide in x separates two parts of a slice (the shape has about 1 cm between vertices)
-ARM_OUT = 0.22        # |x| beyond which a separate part of a slice is an arm (the hips are 0.20 wide each side)
+ARM_OUT = 0.22        # |x| beyond which the shape's lowest point on a side is a fingertip (the hips are 0.20 wide each
+                      # side; the boots, which reach 0.25, are below LEG_FIT[1])
 LEG_FIT = (0.15, 0.60)  # heights where the legs are separate and straight (above the boots, below the crotch)
-ARM_FIT_ABOVE_TIP = 0.16  # the arm line is fitted from this far above the fingertips (above the hand) ...
-ARM_FIT_BELOW_PIT = 0.03  # ... to this far below the armpit (where the sleeve joins the body)
+SLICE_STEP = 0.01     # m between the horizontal sections the arm's middle line is measured on
+ARM_FIT_ABOVE_WRIST = 0.04  # the forearm line is fitted from this far above the wrist (the cuff flares out round the
+                      # wrist: the sections' middles stand still from the wrist to 4 cm above it, measured 2026-12-13) to
+                      # the highest section where the sleeve is still its own closed loop, just under the elbow
+ARM_MIRROR_TOL = 0.03  # m: the shape is symmetric (90 % of its vertices lie within 1.2 cm of the mirror image of
+                      # another, the mesh's own spacing; the sleeves' sections at one height are up to 1.5 cm apart from
+                      # side to side, measured 2026-12-13, and the wrist is extrapolated below them), so the joints found
+                      # on its two sides must be mirror images within this
 WRIST_CUT = 0.015     # DESIGN: the cuff reaches 1.5 cm past the wrist joint, over the base of Kofi's own hand
 NECK_FROM = 1.40      # the neck: above this height and ...
 NECK_R = 0.09         # ... within this distance of the neck joint's vertical line (DESIGN: Kofi's neck is about 6 cm across
@@ -76,6 +91,9 @@ COLLAR_R = 0.11       # line: Kofi's chin is at 1.52 and his jaw a little higher
                       # the collar's radius from that line: 0.09-0.10 in front and at the sides at 1.48)
 OPENING_R = 0.16      # the neck opening: the outfit's open edge above NECK_FROM - OPENING_BELOW within this of the neck
 OPENING_BELOW = 0.05  # joint's vertical line (the cuts leave it 2-4 cm off his neck at the back and sides)
+EDGE_FOLD = 3.0       # degrees: the lower levels of detail's decimation can leave the opening's edge folding back on
+                      # itself round its middle by a degree or two where two of its vertices line up with the middle
+                      # (0.0 and 1.3 degrees, measured 2026-12-13); build_neck passes over such vertices, and fails on more
 EDGE_RELAX = 6        # DESIGN: smoothing passes over the opening's edge (the cuts left it jagged, ~1 cm zigzags)
 NECK_SIDE = 0.062     # m: Kofi's neck to each side of the neck joint's vertical line, at the head's lower edge (head_rim)
 COLLAR_FIT = 0.086    # m from the neck joint's vertical line: the opening's edge is drawn in to this where it lies further
@@ -120,6 +138,43 @@ DELTOID_BAND = (1.30, 1.38, 1.44, 1.56)   # the sleeves' own band (arm vertices)
                       # sleeve from 0.129 to 0.160 m across at 1.22 (measured 2026-12-02)
 HIP_BAND = (0.65, 0.85, 1.05, 1.15)       # the hips and the jacket's hem, fading out to mid-thigh and the waist
 ARM_BONES = ("upperarmL", "upperarmR", "forearmL", "forearmR", "handL", "handR")
+# Shoulder skinning (step 3c, arm_weights). Blender's automatic weights, taken in the shape's A pose where the upper arm
+# is joined to the body down to the elbow, bound the top of the shoulder 57 % to the upper arm and the chest 15-30 % to
+# it as far in as 5 cm from the middle (measured 2026-12-13): a raised arm lifted the shoulder into a hump above the
+# neck and pulled the chest out; and the body kept 10-40 % on the arm down to below the elbow. From the shoulder to the
+# wrist the arm's share is set again, in the rig's rest pose, as the product of a share along the arm and a share
+# across from the body to the arm.
+SHOULDER_RAMP = (-0.10, 0.16)  # DESIGN: m along the upper arm from the shoulder joint (down the arm positive) over which
+                      # the arm's share rises from 0 to 1 (smoothstep). The top of the shoulder (the outfit's surface is
+                      # 6-7 cm above the joint, measured 2026-12-13) keeps under a tenth on the arm and stays with the
+                      # clavicle, as a garment's yoke does; the share is full a little past the middle of the upper arm,
+                      # where the deltoid ends (it inserts near the middle of the upper arm bone). Starting the rise at
+                      # the top of the shoulder, (-0.06, 0.12), stretched the shoulder's surface 1.6 times (95th
+                      # percentile of its edges) with the arms overhead (jump_stand), against 1.3 with the automatic
+                      # weights; this ramp: 1.3 (measured 2026-12-13)
+ARM_CORE_U = 0.02     # DESIGN, m: vertices less than this inside the bones' line (seen from the front, between the
+                      # shoulder and the wrist) are the arm's, ...
+BODY_CORE_U = 0.12    # DESIGN, m: ... and vertices more than this inside it the body's. Between the two the arm's
+                      # share is the geodesic distance (over the surface) to the body's part over the sum of the
+                      # distances to both. The sleeve reaches 6.5 cm in from the bone and meets the body there along a
+                      # crease (the shape's arm is joined to its body down to the elbow, measured 2026-12-13), so the
+                      # share must change across that join, and the join stretches when the arm rises. Narrower (0.035,
+                      # 0.085) kept the body beside the arm stiller but stretched the join more than the automatic
+                      # weights did, arms overhead (jump_stand: 95th percentile edge stretch 3.8 against 3.3) and opened
+                      # it into pale gaps under the arms; with these it is 2.9, and the chest within 12 cm of the bone
+                      # line, which the automatic weights had 15-40 % on the arm, carries none (measured 2026-12-13)
+MAX_INFLUENCES = 4    # bones per vertex, as the game's glTF skin carries (JOINTS_0 / WEIGHTS_0)
+# What the fit must deliver (fit_checks, on every level of detail; the stage fails otherwise):
+CHECK_MIRROR = 0.006  # m: the left and right upper sleeves' outer reach agree within this at each height
+CHECK_MIRROR_FOREARM = 0.015  # m: the forearm sleeves' widths agree within this: the shape's own left forearm is 5-8 mm
+                      # wider than its right (its sections in the A pose, measured 2026-12-13), and the lowest level of
+                      # detail adds up to 4 mm
+CHECK_CENTRE = 0.012  # m: each arm bone lies within this of its sleeve's middle (x and front to back) in every section
+                      # (the aim is 1 cm: kofi_cloth's sections are within 0.9 cm, single sections of the lower levels of
+                      # detail scatter by a few mm more, measured 2026-12-13)
+CHECK_CAP_ARM = 0.15  # the top of the shoulder (more than 3 cm above the shoulder joint) carries at most this share on
+                      # the upper arm, on average ...
+CHECK_SIDE_ARM = 0.10  # ... and the body's side under the arm (more than BODY_CORE_U inside the bone's line) at most this
 MIN_ISLAND = 40       # loose pieces left by the cuts with fewer faces than this are removed
 LOD_TRIS = (20000, 6000, 2400)  # DESIGN: the outfit's triangle budget per level (the old cloth + jacket: 20.7k, 5.9k, 2.4k)
 
@@ -146,14 +201,54 @@ def apply_transforms(o):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
 
-def slice_parts(V, z):
-    """The parts of the horizontal slice at height z, left to right, as arrays of points."""
-    P = V[np.abs(V[:, 2] - z) < SLAB]
-    if len(P) == 0:
-        return []
-    P = P[np.argsort(P[:, 0], kind="stable")]
-    cut = np.where(np.diff(P[:, 0]) > X_GAP)[0] + 1
-    return np.split(P, cut)
+def triangles(o):
+    o.data.calc_loop_triangles()
+    T = np.empty(len(o.data.loop_triangles) * 3, np.int64)
+    o.data.loop_triangles.foreach_get("vertices", T)
+    return T.reshape(-1, 3)
+
+
+def sections(V, T, z):
+    """The closed loops in which the plane at height z cuts the triangle mesh (V, T), as arrays of points (where the
+    mesh's edges cross the plane). Two crossings are in one loop when they are on one triangle; so a sleeve that only
+    touches the body is still its own loop, which a gap between points cannot tell."""
+    E = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), axis=1)
+    tri = np.tile(np.arange(len(T)), 3)
+    a, b = V[E[:, 0], 2] - z, V[E[:, 1], 2] - z
+    x = (a < 0.0) != (b < 0.0)
+    keys, idx = np.unique(E[x, 0] * len(V) + E[x, 1], return_inverse=True)
+    t = a[x] / (a[x] - b[x])
+    pts = np.empty((len(keys), 3))
+    pts[idx] = V[E[x, 0]] + (V[E[x, 1]] - V[E[x, 0]]) * t[:, None]
+    parent = list(range(len(keys)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    order = np.argsort(tri[x], kind="stable")
+    for i, j in zip(order[:-1], order[1:]):
+        if tri[x][i] == tri[x][j]:
+            ri, rj_ = root(idx[i]), root(idx[j])
+            parent[max(ri, rj_)] = min(ri, rj_)
+    roots = np.array([root(i) for i in range(len(keys))])
+    return [pts[roots == r] for r in np.unique(roots)]
+
+
+def arm_section(V, T, z, sgn):
+    """The sleeve's own loop at height z on the side sgn (the outermost loop, when it lies wholly on that side), or
+    None where the sleeve has joined the body."""
+    loops = sections(V, T, z)
+    if len(loops) < 2:
+        return None
+    outer = max(loops, key=lambda p: sgn * p[:, 0].mean())
+    return outer if (sgn * outer[:, 0]).min() > 0.0 else None
+
+
+def middle_of(p):
+    """The middle of a section, x and y: the centre of its bounding box (a vertex mean leans to the denser side)."""
+    return 0.5 * (p[:, :2].min(0) + p[:, :2].max(0))
 
 
 def fit_line(zs, xy):
@@ -268,28 +363,29 @@ def neck_base_dz(V, BV, JV, rj):
     return line(V, ny_s, "shape") - line(JV, rj["neck"].y, "kofi_jacket")
 
 
-def find_joints(V, BV, JV, rj, hand_len):
+def find_joints(V, T, BV, JV, rj, hand_len):
     J = {}
     bl = {b: (rj[TAIL_OF[b]] - rj[b]).length for b in TAIL_OF}
     report = {}
     for side, sgn in (("L", 1.0), ("R", -1.0)):
-        # arm: the outermost part of each slice on this side, where it is separate from the body
+        # arm: the sleeve's own loop in each section, from the wrist up to where the sleeve joins the body
+        out = V[(sgn * V[:, 0] > ARM_OUT) & (V[:, 2] > LEG_FIT[1])]
+        if len(out) == 0:
+            fail(f"arm {side}: nothing of the shape beyond |x| {ARM_OUT}; is the shape in an A pose?")
+        tip = float(out[:, 2].min())
+        wrist_z = tip + hand_len
         rows = []
-        for z in np.arange(0.5, 1.4, 0.01):
-            parts = slice_parts(V, z)
-            if len(parts) < 2:
-                continue
-            outer = parts[-1] if sgn > 0 else parts[0]
-            inner_edge = outer[:, 0].min() if sgn > 0 else -outer[:, 0].max()
-            if inner_edge > ARM_OUT:
-                rows.append((z, outer))
+        for z in np.arange(wrist_z + ARM_FIT_ABOVE_WRIST, rj["upperarm" + side].z, SLICE_STEP):
+            p = arm_section(V, T, z, sgn)
+            if p is None:
+                break
+            rows.append((z, middle_of(p)))
         if len(rows) < 10:
-            fail(f"arm {side}: found in only {len(rows)} slices; is the shape in an A pose?")
-        tip = min(r[1][:, 2].min() for r in rows)
-        pit = max(r[0] for r in rows)
-        fit = [(z, p[:, :2].mean(0)) for z, p in rows if tip + ARM_FIT_ABOVE_TIP <= z <= pit - ARM_FIT_BELOW_PIT]
-        p0, d = fit_line([f[0] for f in fit], np.array([f[1] for f in fit]))  # the forearm: the elbow is bent
-        wrist = point_at_z(p0, d, tip + hand_len)
+            fail(f"arm {side}: the sleeve is its own loop in only {len(rows)} sections above the wrist (at least 10 "
+                 f"are needed for its line); is the shape in an A pose?")
+        pit = rows[-1][0]
+        p0, d = fit_line([r[0] for r in rows], np.array([r[1] for r in rows]))  # the forearm: the elbow is bent
+        wrist = point_at_z(p0, d, wrist_z)
         sh = shoulder_joint(V, BV, JV, rj, side, sgn)
         # the elbow is on the forearm line, where it splits shoulder to wrist in the rig's proportion:
         # |sh - (wrist + d t)| = r t, a quadratic in t
@@ -300,10 +396,10 @@ def find_joints(V, BV, JV, rj, hand_len):
         J["hand" + side] = wrist
         J["forearm" + side] = wrist + d * t
         J["upperarm" + side] = sh
-        report["arm" + side] = {"fingertips_z": round(float(tip), 3), "armpit_z": round(float(pit), 3),
-                                "slices_fitted": len(fit), "forearm_from_vertical_deg": round(math.degrees(math.acos(d.z)), 1),
-                                "upperarm_len": round((J["forearm" + side] - sh).length, 3),
-                                "forearm_len": round(t, 3)}
+        off = max((Vector((m[0], m[1], z)) - point_at_z(p0, d, z)).length for z, m in rows)
+        report["arm" + side] = {"fingertips_z": round(tip, 3), "sleeve_own_loop_to_z": round(float(pit), 3),
+                                "sections_fitted": len(rows), "forearm_from_vertical_deg": round(math.degrees(math.acos(d.z)), 1),
+                                "sections_off_line_m": round(off, 4)}
         # leg: the slice's points on this side, between the boots and the crotch
         rows = []
         for z in np.arange(LEG_FIT[0], LEG_FIT[1], 0.01):
@@ -317,6 +413,23 @@ def find_joints(V, BV, JV, rj, hand_len):
         J["thigh" + side] = J["shin" + side] + d * bl["thigh" + side]
         J["toe" + side] = ankle + (rj["toe" + side] - rj["foot" + side])
         report["leg" + side] = {"angle_from_vertical_deg": round(math.degrees(math.acos(d.z)), 1)}
+    report["arm_mirror_m"] = {}
+    for b in ("upperarm", "forearm", "hand"):
+        # the shape is near symmetric, so the two sides' joints must nearly mirror each other. Each side keeps its own:
+        # each is found on its own sleeve, and posing takes each sleeve to the rig's symmetric joints round its own
+        # (the shape's left shoulder stands 1-1.5 cm wider than its right, measured 2026-12-13)
+        lft, rgt = J[b + "L"], J[b + "R"]
+        mirrored = Vector((-rgt.x, rgt.y, rgt.z))
+        gap = (lft - mirrored).length
+        report["arm_mirror_m"][b] = round(gap, 4)
+        if gap > ARM_MIRROR_TOL:
+            fail(f"{b}: the joints found on the left {tuple(round(c, 3) for c in lft)} and the right "
+                 f"{tuple(round(c, 3) for c in rgt)} are {gap:.3f} m from mirror images (at most {ARM_MIRROR_TOL}): "
+                 f"the shape's arms differ, or the sections missed a sleeve; see fit_joints.png")
+    for side in "LR":
+        a = report["arm" + side]
+        a["upperarm_len"] = round((J["forearm" + side] - J["upperarm" + side]).length, 3)
+        a["forearm_len"] = round((J["hand" + side] - J["forearm" + side]).length, 3)
     hip_mid_r = (rj["thighL"] + rj["thighR"]) / 2
     J["hips"] = (J["thighL"] + J["thighR"]) / 2 + (rj["hips"] - hip_mid_r)
     dz = neck_base_dz(V, BV, JV, rj)
@@ -454,6 +567,210 @@ def reshape(o):
     return {"shoulders_m": [round(before[0], 3), round(width(P[:, 0], in_sh), 3)],
             "hips_m": [round(before[1], 3), round(width(P[:, 0], in_hip), 3)],
             "shoulder_spread": round(k, 4), "hip_narrowing": round(h, 4)}
+
+
+# ---- 3c. shoulder skinning ----------------------------------------------------------------------------------------
+def smoothstep(x, a, b):
+    t = np.clip((x - a) / (b - a), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def read_weights(o):
+    """(names, W): W[vertex, group] for the groups of o."""
+    names = [g.name for g in o.vertex_groups]
+    W = np.zeros((len(o.data.vertices), len(names)))
+    for v in o.data.vertices:
+        for g in v.groups:
+            W[v.index, g.group] = g.weight
+    return names, W
+
+
+def write_weights(o, W):
+    for gi, g in enumerate(o.vertex_groups):
+        col = W[:, gi]
+        g.remove([int(i) for i in np.flatnonzero(col <= 0.0)])
+        for i in np.flatnonzero(col > 0.0):
+            g.add([int(i)], float(col[i]), "REPLACE")
+
+
+def mesh_points(o):
+    co = np.empty(len(o.data.vertices) * 3)
+    o.data.vertices.foreach_get("co", co)
+    return co.reshape(-1, 3)
+
+
+def arm_axes(P, rj, side, sgn):
+    """Along and across the upper arm of side, for points P (rig frame): t, the distance down the arm from the
+    shoulder joint, and u, the distance out from the bone's line towards the outside (negative inside, towards the
+    body), in the plane through the bone facing the front."""
+    s, e = np.array(rj["upperarm" + side]), np.array(rj["forearm" + side])
+    length = float(np.linalg.norm(e - s))
+    a = (e - s) / length
+    out = np.array([sgn, 0.0, 0.0]) - a * a[0] * sgn
+    out /= np.linalg.norm(out)
+    t = (P - s) @ a
+    return t, (P - s - t[:, None] * a) @ out, length
+
+
+def geodesic(nbrs, seeds):
+    """Distance over the surface (along edges, Dijkstra) from the seed vertices to every vertex (inf: not reached)."""
+    dist = np.full(len(nbrs), np.inf)
+    heap = [(0.0, int(i)) for i in np.flatnonzero(seeds)]
+    for _, i in heap:
+        dist[i] = 0.0
+    heapq.heapify(heap)
+    while heap:
+        d, v = heapq.heappop(heap)
+        if d > dist[v]:
+            continue
+        for w, ln in nbrs[v]:
+            if d + ln < dist[w]:
+                dist[w] = d + ln
+                heapq.heappush(heap, (d + ln, w))
+    return dist
+
+
+def arm_line(P, rj, side, sgn):
+    """Along and across the whole arm of side (upper arm and forearm), for points P (rig frame), from the nearer of the
+    two bones: s, the distance down the arm from the shoulder joint (negative above it), u as in arm_axes. Also the
+    distance from the shoulder to the wrist along the bones."""
+    t1, u1, l1 = arm_axes(P, rj, side, sgn)
+    e, w = np.array(rj["forearm" + side]), np.array(rj["hand" + side])
+    l2 = float(np.linalg.norm(w - e))
+    a = (w - e) / l2
+    out = np.array([sgn, 0.0, 0.0]) - a * a[0] * sgn
+    out /= np.linalg.norm(out)
+    t2 = (P - e) @ a
+    u2 = (P - e - t2[:, None] * a) @ out
+    d1 = np.linalg.norm(P - (np.array(rj["upperarm" + side]) + np.clip(t1, 0.0, l1)[:, None] * (e - rj["upperarm" + side]) / l1), axis=1)
+    d2 = np.linalg.norm(P - (e + np.clip(t2, 0.0, l2)[:, None] * a), axis=1)
+    fore = (d2 < d1) & (t2 > 0.0)
+    return np.where(fore, l1 + t2, t1), np.where(fore, u2, u1), l1 + l2
+
+
+def arm_weights(o, rj):
+    """Set each arm's share of the outfit's weights from the top of the shoulder to the wrist (SHOULDER_RAMP,
+    ARM_CORE_U, BODY_CORE_U), in the rig's rest pose. The arm's own bones keep their split of its share (the upper arm
+    and the forearm at the elbow); the other bones (clavicle, spine) keep theirs of the rest, which goes to the clavicle
+    where the automatic weights gave them nothing. Past the wrist (the cuff, cut at the hand) the automatic weights
+    stay. Then at most MAX_INFLUENCES per vertex, normalised."""
+    if o.matrix_world != Matrix.Identity(4):
+        fail("the outfit must be in the rig's frame before its shoulders are skinned")
+    P = mesh_points(o)
+    names, W = read_weights(o)
+    if (W.sum(1) <= 0.0).any():
+        fail(f"{int((W.sum(1) <= 0.0).sum())} outfit vertices have no weights to share out at the shoulders")
+    nbrs = [[] for _ in range(len(P))]
+    for e in o.data.edges:
+        a, b = e.vertices
+        ln = float(np.linalg.norm(P[a] - P[b]))
+        nbrs[a].append((b, ln))
+        nbrs[b].append((a, ln))
+    col = {n: i for i, n in enumerate(names)}
+    report = {}
+    for side, sgn in (("L", 1.0), ("R", -1.0)):
+        for b in ("upperarm" + side, "clav" + side):
+            if b not in col:
+                fail(f"the outfit has no vertex group {b} after skinning")
+        arm = np.array([n in ("upperarm" + side, "forearm" + side, "hand" + side) for n in names])
+        s, u, length = arm_line(P, rj, side, sgn)
+        d_arm = geodesic(nbrs, (u >= -ARM_CORE_U) & (s >= 0.0) & (s <= length))
+        d_body = geodesic(nbrs, u <= -BODY_CORE_U)
+        # loose pieces of the shape (drop_islands removes the small ones after the cuts) that reach neither part keep
+        # their automatic weights; one that reaches only one part goes with it
+        apart = np.isinf(d_arm) & np.isinf(d_body)
+        across = np.where(np.isinf(d_arm), 0.0, np.where(np.isinf(d_body), 1.0,
+                          d_body / np.maximum(d_body + d_arm, 1e-9)))
+        keep = apart | (s > length)
+        tot = W.sum(1)
+        old_arm, old_rest = W[:, arm].sum(1), W[:, ~arm].sum(1)
+        new = np.where(keep, old_arm / tot, smoothstep(s, *SHOULDER_RAMP) * across)
+        k_arm = np.divide(new * tot, old_arm, out=np.zeros_like(new), where=old_arm > 0.0)
+        k_rest = np.divide((1.0 - new) * tot, old_rest, out=np.zeros_like(new), where=old_rest > 0.0)
+        W[:, arm] *= k_arm[:, None]
+        W[:, ~arm] *= k_rest[:, None]
+        W[old_arm <= 0.0, col["upperarm" + side]] += (new * tot)[old_arm <= 0.0]
+        W[old_rest <= 0.0, col["clav" + side]] += ((1.0 - new) * tot)[old_rest <= 0.0]
+        report[side] = {"vertices_changed": int((np.abs(new - old_arm / tot) > 0.01).sum()),
+                        "loose_vertices_kept": int(apart.sum())}
+    W /= W.sum(1, keepdims=True)
+    order = np.argsort(-W, axis=1, kind="stable")
+    W[np.arange(len(W))[:, None], order[:, MAX_INFLUENCES:]] = 0.0
+    W /= W.sum(1, keepdims=True)
+    write_weights(o, W)
+    return report
+
+
+# ---- checks -------------------------------------------------------------------------------------------------------
+CHECK_STEP = 0.02     # m between the sections the checks measure
+SIDE_STRIP = 0.035    # m: the strip of body checked next to the sleeve, from BODY_CORE_U inwards
+CAP_ABOVE = 0.03      # m above the shoulder joint, along the arm, from which the shoulder's top is checked ...
+CAP_ACROSS = 0.075    # ... within this of the bone's line, seen from the front (the sleeve's half width at the joint)
+
+
+def bone_at(rj, side, z):
+    """The point of the arm bones of side at height z (the upper arm above the elbow, the forearm below)."""
+    for a, b in (("upperarm", "forearm"), ("forearm", "hand")):
+        p, q = rj[a + side], rj[b + side]
+        if q.z <= z <= p.z:
+            return p.lerp(q, (z - p.z) / (q.z - p.z))
+    fail(f"no arm bone of side {side} at height {z:.3f}")
+
+
+def fit_checks(o, rj):
+    """Measure the fitted outfit o (rest pose, rig frame) against the rig and fail unless: the sleeves mirror each
+    other (CHECK_MIRROR: outer reach on the upper arm, width on the forearm), every arm bone lies in its sleeve's middle
+    (CHECK_CENTRE: x and front to back on the forearm, where the sleeve is its own loop; front to back on the upper arm,
+    where it is joined to the body, from the half of the section outside the bone), and the shoulder's top and the body
+    beside the arm are not bound to the arm (CHECK_CAP_ARM, CHECK_SIDE_ARM). Returns the measurements."""
+    P, T = mesh_points(o), triangles(o)
+    names, W = read_weights(o)
+    W = W / W.sum(1, keepdims=True)
+    bad, rep = [], {}
+    fore = np.arange(rj["handL"].z + 0.08, rj["forearmL"].z, CHECK_STEP)  # the cuff ends 1.5 cm past the wrist
+    # the upper sleeve, below the deltoid (above it the outfit is the shoulder, SHOULDER_RAMP)
+    upper = np.arange(rj["forearmL"].z + CHECK_STEP, rj["upperarmL"].z - SHOULDER_RAMP[1], CHECK_STEP)
+    m = {}
+    for side, sgn in (("L", 1.0), ("R", -1.0)):
+        off, width, reach = [], [], []
+        for z in fore:
+            p = arm_section(P, T, z, sgn)
+            if p is None:
+                continue
+            c, b = middle_of(p), bone_at(rj, side, z)
+            off.append(max(abs(b.x - c[0]), abs(b.y - c[1])))
+            width.append((z, float(np.ptp(p[:, 0]))))
+        for z in upper:
+            b = bone_at(rj, side, z)
+            S = np.vstack(sections(P, T, z))
+            S = S[sgn * S[:, 0] > 0.0]
+            reach.append((z, float((sgn * S[:, 0]).max())))
+            half = S[sgn * (S[:, 0] - b.x) > 0.0]
+            off.append(abs(b.y - 0.5 * (half[:, 1].min() + half[:, 1].max())))
+        if len(width) < 3:
+            bad.append(f"arm {side}: the forearm's sleeve is its own loop in only {len(width)} sections")
+        t, u, length = arm_axes(P, rj, side, sgn)
+        share = W[:, [n in ("upperarm" + side, "forearm" + side, "hand" + side) for n in names]].sum(1)
+        cap = (t < -CAP_ABOVE) & (np.abs(u) < CAP_ACROSS)
+        strip = (u <= -BODY_CORE_U) & (u > -BODY_CORE_U - SIDE_STRIP) & (t > 0.0) & (t < length)
+        m[side] = {"width": dict(width), "reach": dict(reach)}
+        rep[side] = {"bone_off_middle_max_m": round(max(off), 4), "cap_arm_share": round(float(share[cap].mean()), 3),
+                     "side_arm_share": round(float(share[strip].mean()), 3)}
+        if max(off) > CHECK_CENTRE:
+            bad.append(f"arm {side}: a bone lies {max(off):.3f} m from its sleeve's middle (at most {CHECK_CENTRE})")
+        if share[cap].mean() > CHECK_CAP_ARM:
+            bad.append(f"arm {side}: the shoulder's top is {share[cap].mean():.2f} on the arm (at most {CHECK_CAP_ARM})")
+        if share[strip].mean() > CHECK_SIDE_ARM:
+            bad.append(f"arm {side}: the body beside the arm is {share[strip].mean():.2f} on the arm (at most {CHECK_SIDE_ARM})")
+    for what, tol in (("width", CHECK_MIRROR_FOREARM), ("reach", CHECK_MIRROR)):
+        both = [z for z in m["L"][what] if z in m["R"][what]]
+        gap = max(abs(m["L"][what][z] - m["R"][what][z]) for z in both) if both else math.inf
+        rep[f"{what}_left_right_max_m"] = round(gap, 4)
+        if gap > tol:
+            bad.append(f"the sleeves' {what} differs by {gap:.4f} m between left and right (at most {tol})")
+    if bad:
+        fail(f"{o.name}: " + "; ".join(bad))
+    return rep
 
 
 # ---- 4. cuts and levels of detail -----------------------------------------------------------------------------------
@@ -762,6 +1079,24 @@ def around(pts, c, what):
     return pa, steps
 
 
+def unfold(edge, c, what):
+    """The opening's edge [(position, weights)] without the vertices where it folds back round its middle c by at most
+    EDGE_FOLD (seen from c, a vertex that is not past the last one kept, going round the way the edge mostly turns).
+    Fails on a larger fold. Returns the edge and the number of vertices passed over."""
+    ang = [polar(p, c)[0] for p, _ in edge]
+    turn = sum((ang[(i + 1) % len(ang)] - ang[i] + math.pi) % (2 * math.pi) - math.pi for i in range(len(ang)))
+    sgn = 1.0 if turn > 0.0 else -1.0
+    keep = [0]
+    for i in range(1, len(edge)):
+        step = sgn * ((ang[i] - ang[keep[-1]] + math.pi) % (2 * math.pi) - math.pi)
+        if step > 0.0:
+            keep.append(i)
+        elif step < -math.radians(EDGE_FOLD):
+            fail(f"{what} folds back by {math.degrees(-step):.1f} degrees round its middle (at most {EDGE_FOLD}) at "
+                 f"{tuple(round(x, 3) for x in edge[i][0])}: build_neck needs to see all of it from there")
+    return [edge[i] for i in keep], len(edge) - len(keep)
+
+
 def build_neck(body, head, cloth, rj, sub, rows):
     """Kofi's neck, one surface from the head's open lower edge (head_rim) down into the outfit's neck opening, added to
     kofi_body. Before it his neck was kofi_body's own (open at the sides: the old jacket's collar hid them), patched with
@@ -790,6 +1125,7 @@ def build_neck(body, head, cloth, rj, sub, rows):
     edge = [(v.co.copy(), {cnames[g]: w for g, w in v[dl].items()}) for v in opening_loop(bm_c, rj)]
     bm_c.free()
     cb = middle([p for p, _ in edge])
+    edge, folds = unfold(edge, cb, f"{cloth.name}'s neck opening")
     turned = around([p for p, _ in edge], cb, f"{cloth.name}'s neck opening")
     if turned is None:
         edge = edge[::-1]
@@ -879,7 +1215,7 @@ def build_neck(body, head, cloth, rj, sub, rows):
     me = body.data
     me.normals_split_custom_set([tops.get(lp.vertex_index, me.corner_normals[li].vector)
                                  for li, lp in enumerate(me.loops)])
-    return {"columns": n, "rows": rows + 2, "faces": len(faces), "head_rim_vertices": len(rim),
+    return {"columns": n, "rows": rows + 2, "faces": len(faces), "head_rim_vertices": len(rim), "edge_folds_passed": folds,
             "middles": [[round(x, 4) for x in c[:2]] for c in (ct, cb)],
             "opening_r_z": {round(math.degrees(a)): [round(r, 3), round(z, 3)] for a, r, z in opening[::max(1, n // 8)]}}
 
@@ -976,7 +1312,7 @@ def main(base_path, base_info_path, shape_path, skin_path, out_dir):
     BV = np.vstack([verts_world(base[n]) for n in ("kofi_body", "kofi_cloth", "kofi_head")])
     BV = BV[np.linalg.norm(BV, axis=1) < 5.0]  # kofi_cloth carries padding vertices at about 1e7 m
     JV = verts_world(base["kofi_jacket"])
-    J, report = find_joints(V, BV, JV[np.linalg.norm(JV, axis=1) < 5.0], rj, hand_length(base["kofi_body"], rj))
+    J, report = find_joints(V, triangles(shape), BV, JV[np.linalg.norm(JV, axis=1) < 5.0], rj, hand_length(base["kofi_body"], rj))
     joints_image(V, J, out_dir / "fit_joints.png")
     report["shape_scale"] = round(scale, 4)
     report["top_of_head"] = round(float(top), 3)
@@ -986,6 +1322,7 @@ def main(base_path, base_info_path, shape_path, skin_path, out_dir):
     report["unweighted_vertices"] = skin(shape, skel)
     pose_to_rig(shape, skel, J, rj)
     report["build"] = reshape(shape)
+    report["shoulder_weights"] = arm_weights(shape, rj)
 
     report["cut_vertices"] = cut_outfit(shape, rj, [base["kofi_body"], base["kofi_head"]], np.load(skin_path))
     report["opening"] = fit_opening(shape, rj)
@@ -997,6 +1334,7 @@ def main(base_path, base_info_path, shape_path, skin_path, out_dir):
     lods = [decimated_copy(shape, t, "kofi_cloth" + ("" if i == 0 else f"_{i}")) for i, t in enumerate(LOD_TRIS)]
     bpy.data.objects.remove(shape)
     report["cloth_triangles"] = [tri_count(o) for o in lods]
+    report["checks"] = {o.name: fit_checks(o, rj) for o in lods}
     report["body_faces_dropped"] = {}
     for i, o in enumerate(lods):
         bind(o, rig, cloth_mat)

@@ -38,6 +38,11 @@ export function parseASF(text, name) {
         if (tok[4] !== 'XYZ') throw new Error(`${name}: bone ${cur.name} axis order ${tok[4]} (only XYZ is handled)`);
         cur.C = eulerXYZ(+tok[1], +tok[2], +tok[3]);
       } else if (tok[0] === 'dof') cur.dof = tok.slice(1);
+      else if (tok[0] === 'limits' || (cur && cur.limits && tok[0].startsWith('('))) {
+        const nums = line.replace(/^limits/, '').replace(/[()]/g, ' ').trim().split(/\s+/).map(Number);
+        if (nums.length !== 2 || nums.some(Number.isNaN)) throw new Error(`${name}: bone ${cur.name} has a limits line that is not a pair: ${line}`);
+        (cur.limits ||= []).push(nums);
+      }
     } else if (section === 'hierarchy') {
       if (tok[0] === 'begin' || tok[0] === 'end') continue;
       const p = bones[tok[0]];
@@ -90,4 +95,50 @@ export function fk(asf, frame) {
     out[n] = { q: g, start, end };
   }
   return out;
+}
+
+// Solver failures in the feet and toes. On some subjects the foot and toes flip for a few frames while the leg swings fast
+// (CMU 104's jogs and runs: lfoot rx goes from 6 to 170 degrees for 0.15 s in every stride, where the skeleton's own
+// limit is -45..90). A frame is bad for a bone when one of its angles is more than REPAIR_MARGIN outside the ASF's
+// limits; bad runs are widened by REPAIR_PAD frames each side (the frames going into and out of a flip are already off)
+// and, if no longer than REPAIR_MAX and with a good frame either side, every angle of the bone is interpolated across.
+// The toes are held to the ASF's limits instead (-90..20 degrees): the captured toes of a foot pushing off or coming down
+// point up to 50 degrees past them, for as long as the foot is in the air (CMU 127_25, 105_39), which is no flip to bridge.
+// Returns { repaired: [{bone, from, to}], bad: [{bone, from, to}] (runs that could not be bridged), toesHeld (frames) };
+// frame numbers are indices into `frames`.
+const REPAIR_BONES = ['lfoot', 'rfoot'];
+const HELD_BONES = ['ltoes', 'rtoes'];
+const REPAIR_MARGIN = 25;   // degrees
+const REPAIR_PAD = 4;       // frames at 120 Hz
+const REPAIR_MAX = 48;      // frames: 0.4 s, about one swing
+export function repairFeet(asf, frames) {
+  const repaired = [], bad = [];
+  let toesHeld = 0;
+  for (const bone of HELD_BONES) {
+    const b = asf.bones[bone];
+    if (!b || !b.limits) continue;
+    for (const f of frames) {
+      const v = f[bone].map((x, i) => Math.min(b.limits[i][1], Math.max(b.limits[i][0], x)));
+      if (v.some((x, i) => x !== f[bone][i])) { f[bone] = v; toesHeld++; }
+    }
+  }
+  for (const bone of REPAIR_BONES) {
+    const b = asf.bones[bone];
+    if (!b || !b.limits) continue;
+    if (b.limits.length !== b.dof.length) throw new Error(`ASF bone ${bone} has ${b.limits.length} limits for dof ${b.dof}`);
+    const off = frames.map((f) => f[bone].some((v, i) => v < b.limits[i][0] - REPAIR_MARGIN || v > b.limits[i][1] + REPAIR_MARGIN));
+    const wide = off.map((_, k) => { for (let j = Math.max(0, k - REPAIR_PAD); j <= Math.min(frames.length - 1, k + REPAIR_PAD); j++) if (off[j]) return true; return false; });
+    for (let k = 0; k < frames.length; k++) {
+      if (!wide[k]) continue;
+      let e = k; while (e + 1 < frames.length && wide[e + 1]) e++;
+      if (k === 0 || e === frames.length - 1 || e - k + 1 > REPAIR_MAX) bad.push({ bone, from: k, to: e });
+      else {
+        const A = frames[k - 1][bone], B = frames[e + 1][bone];
+        for (let j = k; j <= e; j++) { const u = (j - k + 1) / (e - k + 2); frames[j][bone] = A.map((a, i) => a + (B[i] - a) * u); }
+        repaired.push({ bone, from: k, to: e });
+      }
+      k = e;
+    }
+  }
+  return { repaired, bad, toesHeld };
 }

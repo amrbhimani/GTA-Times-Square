@@ -24,20 +24,32 @@ signal jumped(pos: Vector3)
 signal landed(pos: Vector3, impact: float)
 signal downed
 
-const PACE_WALK := 1.5
-const PACE_JOG := 3.4
-const PACE_SPRINT := 6.4
-const PACE_AIM := 1.3
-const JUMP_GRAV := 24.0
-const JUMP_HOP := 0.5
-const JUMP_LEAP := 1.0
-const JUMP_PRE: Array[float] = [0.13, 0.07]
-const JUMP_LAND: Array[float] = [0.3, 0.2]
-const JUMP_STEP := 0.3
-const JUMP_COOL := 0.18
+# The paces, the way his speed and line of travel change and the jump's numbers are Locomotion's (taken from the
+# motion-capture clips he is animated with).
+const PACE_WALK := Locomotion.PACE_WALK
+const PACE_JOG := Locomotion.PACE_JOG
+const PACE_SPRINT := Locomotion.PACE_SPRINT
+const PACE_AIM := Locomotion.PACE_AIM
+const JUMP_STEP := Locomotion.JUMP_STEP
+const JUMP_COOL := Locomotion.JUMP_COOL
 const HEAD_GAP := 0.5
-## seconds the get-in / get-out hand-over takes (the JS door sequence is 2.6 to 2.9 s; no animation here)
+## seconds the get-in hand-over takes for a character without the door sequence's pose (PlaceholderCharacter)
 const XFER_TIME := 0.75
+# Getting in and out through the driver's door: a compact form of src/game/doors.js (no walk round to the passenger's
+# door, no hand on the handle). Seconds from the key, DESIGN, set against Vehicle.DOOR_MOTIONS: "enter" has the door open
+# by 0.45 s and shuts it 1.6..2.0 s, "exit" has it open by 0.4 s and shuts it 1.3..1.7 s.
+#   in:  to the door while it opens; the near leg over the sill into the footwell (door..leg1); down into the seat, ducking
+#        under the roof (leg1..sit); the other leg in after him (..leg2); he drives from `end`, the door shuts behind him.
+#   out: the door opens (..open); the leg by the door out to the ground (open..leg1); up out of the seat over it
+#        (leg1..stand); the other leg out beside it (..leg2); he walks from `end`.
+const DOOR_IN := {"door": 0.45, "leg1": 0.85, "sit": 1.25, "leg2": 1.4, "end": 1.55}
+const DOOR_OUT := {"open": 0.3, "leg1": 0.7, "stand": 1.2, "leg2": 1.4, "end": 1.55}
+const DOOR_TURN := 0.3        # rad he is turned toward the seat as he steps in, away from it as he steps out
+const DOOR_DUCK := 0.4        # the bend of the trunk (GameCharacter.bend) passing under the roof
+const FOOTWELL := Vector3(0.12, 0.24, 0.6)   # m a seated ankle is from the seat's middle: to its side, above the car's origin (doors.js: floor 0.15 + ankle 0.09), ahead
+const SILL_LIFT := 0.3        # m a foot is lifted on its way over the sill
+const STANCE_HALF := 0.105    # m each ankle stands from his middle (doors.js)
+const ANKLE_Y := 0.085        # m of a standing ankle above the ground (the rig's)
 
 # ---- wiring ----------------------------------------------------------------------------------------
 var sys: VehicleSys
@@ -62,8 +74,17 @@ var vehicle: Vehicle = null
 var last_car: Vehicle = null
 var aiming: bool = false
 var fp: bool = false
-var speed: float = 0.0
-var move_heading: float = 0.0
+var foot: Locomotion.Foot = Locomotion.Foot.new()   # his speed and line of travel (Locomotion steps them)
+var speed: float:
+	get:
+		return foot.speed
+	set(v):
+		foot.speed = v
+var move_heading: float:
+	get:
+		return foot.move_heading
+	set(v):
+		foot.move_heading = v
 var jog: bool = false
 var shift_t: float = 0.0
 var step_acc: float = 0.0
@@ -83,7 +104,7 @@ var scope_fov: float = 0.0
 ## settings: multiplier on the look speed (the pause menu's mouse sensitivity)
 var sens_scale: float = 1.0
 
-var _jump := {"phase": "", "t": 0.0, "dur": 0.0, "vy": 0.0, "vx": 0.0, "vz": 0.0, "run": 0.0, "fall": false, "impact": 0.0, "cool": 0.0, "drop": 0.0, "gy": 0.0, "want": NAN}
+var _jump := {"phase": "", "kind": "stand", "t": 0.0, "dur": 0.0, "u": 0.0, "vy": 0.0, "vy0": 0.0, "vx": 0.0, "vz": 0.0, "run": 0.0, "fall": false, "impact": 0.0, "cool": 0.0, "drop": 0.0, "gy": 0.0, "want": NAN}
 
 # camera state
 var _cam_mode: String = ""
@@ -126,6 +147,8 @@ func setup(p_sys: VehicleSys, p_character: Node3D = null, p_camera: Camera3D = n
 	# the lead (GameCharacter) when the character data is exported, else the capsule stand-in
 	character = p_character if p_character != null else (GameCharacter.new("player") if FileAccess.file_exists("res://data/characters/rig.json") else PlaceholderCharacter.new())
 	add_child(character)
+	if character is GameCharacter:
+		character.foot_support = support_y
 	camera = p_camera if p_camera != null else Camera3D.new()
 	if camera.get_parent() == null:
 		add_child(camera)
@@ -139,6 +162,13 @@ func spawn_at(x: float, z: float, heading: float) -> void:
 	move_heading = heading
 	character.heading = heading
 	character.position = pos
+	speed = 0.0
+	if character is GameCharacter:
+		character.body_yaw = heading
+		character.rotation.y = heading
+		character.anim.mo = null
+		character.anim.spd_s = 0.0
+		character.anim.dir_a = 0.0
 	snap_camera()
 
 func _input(event: InputEvent) -> void:
@@ -237,8 +267,8 @@ func enter_vehicle(v: Vehicle, via_door: bool = false) -> void:
 	xfer = {}
 	entered_vehicle.emit(v)
 
-## Out of the car at once, standing by the driver's door.
-func exit_vehicle() -> void:
+## Out of the car at once, standing by the driver's door (via_door: the door sequence has already stood him there).
+func exit_vehicle(via_door: bool = false) -> void:
 	var v := vehicle
 	if v == null:
 		return
@@ -255,7 +285,8 @@ func exit_vehicle() -> void:
 	mode = "foot"
 	vehicle = null
 	character.set_state("hidden" if fp else "normal")
-	character.play("exit_car")
+	if not via_door:
+		character.play("exit_car")
 	yaw = v.heading
 	move_heading = v.heading
 	speed = 0.0
@@ -263,26 +294,119 @@ func exit_vehicle() -> void:
 	exited_vehicle.emit(v)
 
 func _start_enter(v: Vehicle) -> void:
-	xfer = {"v": v, "t": 0.0, "dur": XFER_TIME, "from": pos, "enter": true}
+	xfer = {"v": v, "t": 0.0, "dur": XFER_TIME, "from": pos, "h0": character.heading, "enter": true}
 	v.parked = false
 	v.controls.handbrake = true
+	if character is GameCharacter:
+		v.play_door("L", "enter")
+	xfer_cool = time + 0.4
+
+# F in a stopped car: out through the door, or at once for a character without the door sequence's pose
+func _leave_car(v: Vehicle) -> void:
+	if character is GameCharacter:
+		_start_exit(v)
+	else:
+		exit_vehicle()
+
+func _start_exit(v: Vehicle) -> void:
+	xfer = {"v": v, "t": 0.0, "from": pos, "h0": v.heading, "enter": false}
+	v.controls.throttle = 0.0
+	v.controls.steer = 0.0
+	v.controls.brake = 1.0
+	v.controls.handbrake = true
+	v.play_door("L", "exit")
 	xfer_cool = time + 0.4
 
 func _update_xfer(dt: float) -> void:
 	var x := xfer
 	x.t += dt
-	var k := _sstep(0.0, 1.0, x.t / x.dur)
 	var v: Vehicle = x.v
 	var seat := v.seat_pos()
-	pos = (x.from as Vector3).lerp(Vector3(seat.x, v.pos.y + (v.seat_local().y - 1.17), seat.z), k)
-	character.heading += _angle_delta(character.heading, v.heading) * minf(1.0, dt * 8.0)
-	if x.t >= x.dur:
-		enter_vehicle(v, true)
+	var sl := v.seat_local()
+	var seat_p := Vector3(seat.x, v.pos.y + (sl.y - 1.17), seat.z)
+	if not (character is GameCharacter):
+		pos = (x.from as Vector3).lerp(seat_p, _sstep(0.0, 1.0, x.t / x.dur))
+		character.heading += _angle_delta(character.heading, v.heading) * minf(1.0, dt * 8.0)
+		if x.t >= x.dur:
+			enter_vehicle(v, true)
+			xfer_cool = time + 0.4
+		return
+	var ch := character as GameCharacter
+	var t: float = x.t
+	var entering: bool = x.enter
+	var K: Dictionary = DOOR_IN if entering else DOOR_OUT
+	var door := v.door_pos("L")
+	var door_p := Vector3(door.x, collision.ground_height(door.x, door.z), door.z)
+	var turn := clampf(_angle_delta(v.heading, atan2(seat.x - door.x, seat.z - door.z)), -DOOR_TURN, DOOR_TURN)
+	var p := door_p
+	var h := v.heading
+	var seated := 0.0   # how far into the seat he is
+	var bend := 0.0
+	var k_door := 0.0   # each foot's way from the ground to the footwell, 0..1: the one by the door, the one by the car
+	var k_car := 0.0
+	var feet_w := 0.0
+	if entering:
+		var a := _sstep(0.0, K.door, t)
+		var u := _sstep(K.leg1 - 0.15, K.sit, t)
+		p = (x.from as Vector3).lerp(door_p, a).lerp(seat_p, u)
+		h = float(x.h0) + _angle_delta(float(x.h0), v.heading + turn) * a
+		h += _angle_delta(h, v.heading) * u
+		seated = _sstep(K.leg1, K.sit, t)
+		bend = DOOR_DUCK * (0.35 * _sstep(K.door, K.leg1, t) + 0.65 * sin(PI * clampf((t - K.leg1) / (K.sit - K.leg1), 0.0, 1.0))) * (1.0 - _sstep(K.sit, K.leg2, t))
+		k_car = clampf((t - K.door) / (K.leg1 - K.door), 0.0, 1.0)
+		k_door = clampf((t - (K.sit - 0.15)) / (K.leg2 - (K.sit - 0.15)), 0.0, 1.0)
+		feet_w = _sstep(K.door - 0.15, K.door, t) * (1.0 - _sstep(K.leg2, K.end, t))
+	else:
+		var u := _sstep(K.leg1 - 0.1, K.stand, t)
+		p = seat_p.lerp(door_p, u)
+		h = v.heading - turn * _sstep(K.open, K.leg1, t) * (1.0 - _sstep(K.stand, K.end, t))
+		seated = 1.0 - u
+		bend = DOOR_DUCK * sin(PI * clampf((t - K.leg1 + 0.1) / (K.stand - K.leg1 + 0.1), 0.0, 1.0))
+		k_door = 1.0 - clampf((t - K.open) / (K.leg1 - K.open), 0.0, 1.0)
+		k_car = 1.0 - clampf((t - (K.stand - 0.2)) / (K.leg2 - (K.stand - 0.2)), 0.0, 1.0)
+		feet_w = _sstep(0.0, 0.15, t) * (1.0 - _sstep(K.leg2, K.end, t))
+	# the legs step to his real speed over the ground until the feet are sent to their places
+	var vel := (p - pos) / maxf(dt, 1e-4)
+	var walk := 1.0 - feet_w
+	pos = p
+	speed = 0.0
+	move_heading = h
+	ch.heading = h
+	ch.set_motion({"speed": clampf(vel.x * sin(h) + vel.z * cos(h), -3.0, 3.0) * walk, "strafe": clampf(vel.x * cos(h) - vel.z * sin(h), -3.0, 3.0) * walk, "aiming": false, "pitch": 0.0})
+	ch.seat_t = seated
+	ch.bend = bend
+	# each ankle: on the ground either side of where he stands at the door, or on the footwell floor, over the sill between
+	var hs := v.heading + (turn if entering else 0.0)
+	var feet := {}
+	for side in 2:
+		var sg := -1.0 if side else 1.0   # (left, right; the driver's door is on the left: his left foot is the one by the door)
+		var k := k_car if side else k_door
+		var e := _sstep(0.0, 1.0, k)
+		var ground := door_p + Vector3(cos(hs), 0.0, -sin(hs)) * (STANCE_HALF * sg) + Vector3(0.0, ANKLE_Y, 0.0)
+		var well := v.to_world(sl.x + sg * FOOTWELL.x, FOOTWELL.y, sl.z + FOOTWELL.z)
+		var at := ground.lerp(well, e)
+		at.y += SILL_LIFT * sin(PI * e)
+		var knee_up := _sstep(0.0, 0.3, k)   # (the knee goes up over a sill and seated, not forward)
+		feet["R" if side else "L"] = {"w": feet_w, "x": at.x, "y": at.y, "z": at.z, "wyaw": hs + _angle_delta(hs, v.heading) * e, "p": 0.0,
+			"up": 2.5 * knee_up, "out": lerpf(0.25, 0.1, knee_up)}
+	ch.feet_t = feet
+	if t >= float(K.end):
+		ch.feet_t = null
+		ch.bend = 0.0
+		ch.seat_t = -1.0
+		if entering:
+			enter_vehicle(v, true)
+		else:
+			exit_vehicle(true)
 		xfer_cool = time + 0.4
 
 # ---- the update ------------------------------------------------------------------------------------
 func update(dt: float) -> void:
 	time += dt
+	if character is GameCharacter:
+		character.move_intent = -1.0
+		character.face_yaw = NAN
+		character.stop_remain = NAN
 	if not xfer.is_empty():
 		yaw -= input.mouse_dx * InputSetup.SENS_FOOT
 		pitch = clampf(pitch - input.mouse_dy * InputSetup.SENS_FOOT, -1.1, 1.15)
@@ -317,39 +441,41 @@ func damage(amount: float) -> void:
 		downed.emit()
 
 # ---- jumping ---------------------------------------------------------------------------------------
-# Space on foot. A gather (hips sink), a ballistic flight that keeps the speed he had, a landing that bends the knees
-# and, from a run, runs straight on. Standing: a hop of half a metre. Moving: about a metre up, 2 m long from a walk and
-# 3.7 m from a sprint (gravity 24 m/s2). He can land on anything low enough to clear (kerbs, benches, barriers up to
-# about 0.9 m); walking off an edge more than a step high drops him with the same flight and landing.
+# Space on foot: one of two captured jumps (Locomotion.JUMP; CharMocap plays the clip). From a stand or a walk he gathers,
+# jumps forward off both feet and lands where the captured man did; from a jog or faster he leaps off the foot that is
+# coming down and runs on. The flight is free fall at real gravity for the capture's own time in the air, so the body
+# and the clip agree. He clears what his feet clear (the clip's tuck) and can land on anything his root reaches; walking
+# off an edge more than a step high drops him through the back half of the same flight and its landing.
 func _update_jump(dt: float, mh: float) -> bool:
 	var J := _jump
 	var can_jump: bool = alive and enabled and xfer.is_empty() and mode == "foot" and not input.down("aim") and J.phase == "" and time >= J.cool
 	if J.phase == "" and input.pressed("jump") and can_jump:
 		J.phase = "pre"
 		J.t = 0.0
-		J.run = clampf(speed / 6.4, 0.0, 1.0)
-		J.dur = JUMP_PRE[1] if speed > 1.0 else JUMP_PRE[0]
+		J.u = 0.0
+		J.kind = Locomotion.jump_kind(speed)
+		J.run = clampf(speed / PACE_SPRINT, 0.0, 1.0)
+		J.dur = Locomotion.jump_pre_time(J.kind, speed)
 		J.fall = false
 	if J.phase != "":
 		J.t += dt
 	if J.phase == "pre":
-		J.drop = lerpf(0.13, 0.07, J.run) * _sstep(0.0, 1.0, J.t / J.dur)
-		if J.t >= J.dur:   # take-off: the speed he has now is the speed he flies with
-			var moving := clampf(speed / 1.3, 0.0, 1.0)
-			var h := lerpf(JUMP_HOP, JUMP_LEAP, moving)
+		J.drop = lerpf(0.13, 0.07, J.run) * _sstep(0.0, 1.0, J.t / J.dur)   # (the first-person eye's dip)
+		if J.t >= J.dur:   # take-off
 			J.phase = "air"
 			J.t = 0.0
-			J.vy = sqrt(2.0 * JUMP_GRAV * h)
-			J.vx = sin(mh) * speed
-			J.vz = cos(mh) * speed
-			J.run = clampf(speed / 6.4, 0.0, 1.0)
+			J.vy = Locomotion.jump_takeoff(J.kind)
+			J.vy0 = J.vy
+			var fly := Locomotion.jump_speed(J.kind, speed)
+			J.vx = sin(mh) * fly
+			J.vz = cos(mh) * fly
 			J.drop = 0.0
 			jumped.emit(pos)
 	if J.phase == "air":
 		# a little steering in the air (a fifth of what he has on the ground), no speed gained
 		var want: float = J.want
 		var sp := Vector2(J.vx, J.vz).length()
-		if alive and enabled and not is_nan(want) and sp > 0.5:
+		if alive and enabled and not is_nan(want) and sp > 0.5 and J.kind == "run":
 			var k := minf(1.0, dt * 1.2)
 			var nx: float = J.vx + (sin(want) * sp - J.vx) * k
 			var nz: float = J.vz + (cos(want) * sp - J.vz) * k
@@ -358,7 +484,8 @@ func _update_jump(dt: float, mh: float) -> bool:
 			J.vz = nz / n * sp
 		pos.x += J.vx * dt
 		pos.z += J.vz * dt
-		var res := collision.resolve_circle(Vector2(pos.x, pos.z), 0.35, pos.y, 1.8)
+		var tuck := Locomotion.jump_tuck(J.kind, J.u)
+		var res := collision.resolve_circle(Vector2(pos.x, pos.z), 0.35, pos.y + tuck, 1.8 - tuck)
 		if res.hit:
 			var vn: float = J.vx * res.nx + J.vz * res.nz
 			if vn < 0.0:
@@ -369,26 +496,29 @@ func _update_jump(dt: float, mh: float) -> bool:
 		_push_out_of_vehicles()
 		_clamp_playable()
 		var y0 := pos.y
-		J.vy -= JUMP_GRAV * dt
-		pos.y += J.vy * dt
+		pos.y += (J.vy - 0.5 * Locomotion.GRAVITY * dt) * dt
+		J.vy -= Locomotion.GRAVITY * dt
 		# whatever he was above at the start of this step is what he can land on (so a fast fall cannot pass through a top)
 		var sup := support_y(pos.x, pos.z, y0 + 0.02)
 		J.gy = minf(0.0, sup - pos.y)
+		J.u = Locomotion.jump_progress(J.t, J.vy, pos.y - sup, J.fall)
 		if J.vy <= 0.0 and pos.y <= sup:
 			J.impact = -J.vy
 			pos.y = sup
 			J.phase = "land"
 			J.t = 0.0
+			J.u = 1.0
 			J.gy = 0.0
-			J.dur = lerpf(JUMP_LAND[0], JUMP_LAND[1], J.run) * clampf(0.75 + J.impact * 0.05, 0.8, 1.3)
-			speed = Vector2(J.vx, J.vz).length() * 0.94
-			if speed > 0.2:
+			# from the two-footed jump he lands and stands; from the leap he runs on
+			speed = 0.0 if J.kind == "stand" else Vector2(J.vx, J.vz).length() * 0.94
+			J.dur = Locomotion.jump_land_time(J.kind, speed)
+			if Vector2(J.vx, J.vz).length() > 0.2:
 				move_heading = atan2(J.vx, J.vz)
 			footstep.emit(pos, true)
 			landed.emit(pos, J.impact)
 	if J.phase == "land":
 		var k2: float = J.t / J.dur
-		var amp := clampf(0.05 + J.impact * 0.022, 0.06, 0.2) * lerpf(1.0, 0.55, J.run)
+		var amp := clampf(0.05 + J.impact * 0.022, 0.06, 0.2) * lerpf(1.0, 0.55, J.run)   # (the first-person eye's dip)
 		J.drop = amp * (_sstep(0.0, 0.3, k2) if k2 < 0.3 else 1.0 - _sstep(0.3, 1.0, k2))
 		if J.t >= J.dur:
 			J.phase = ""
@@ -396,15 +526,18 @@ func _update_jump(dt: float, mh: float) -> bool:
 			J.cool = time + JUMP_COOL
 	return J.phase == "air"
 
-# off an edge more than a step high: the same flight, without the take-off
+# off an edge more than a step high: the back half of the flight, without the take-off
 func _start_fall(mh: float) -> void:
 	var J := _jump
 	J.phase = "air"
 	J.t = 0.0
+	J.u = 0.5
+	J.kind = Locomotion.jump_kind(speed)
 	J.vy = 0.0
+	J.vy0 = 0.0
 	J.vx = sin(mh) * speed
 	J.vz = cos(mh) * speed
-	J.run = clampf(speed / 6.4, 0.0, 1.0)
+	J.run = clampf(speed / PACE_SPRINT, 0.0, 1.0)
 	J.fall = true
 	J.drop = 0.0
 
@@ -462,27 +595,22 @@ func _update_foot(dt: float) -> void:
 		var dir := (_f * mf + _right * ms).normalized()
 		want_h = atan2(dir.x, dir.z)
 	J.want = want_h
-	# a change of direction is stepped round, not snapped: the line of travel turns at what his feet allow, and a sharp
-	# change slows him on the way round
-	var turn_err := absf(_angle_delta(move_heading, want_h)) if moving else 0.0
-	var top := top0 * (clampf(1.25 - turn_err / 2.2, 0.25, 1.0) if speed > 0.4 else 1.0)
-	if J.phase != "air" and J.phase != "pre":   # (the gather keeps the speed he had)
-		# Speed builds over a step or two and falls away over about one. The rate is a limited acceleration eased at
-		# both ends, so there is no snap at the start or the end.
-		var dv := top - speed
-		var acc: float
-		if dv > 0.0:
-			acc = 3.6 if speed < PACE_WALK else 8.5
-		else:
-			acc = 5.0 if J.phase == "land" else (8.0 if speed > PACE_JOG else 5.0)
-		speed += clampf(dv * 7.0 * dt, -acc * dt, acc * dt)
-		if moving:   # standing, he faces the new way at once; moving, he curves round over a step or two
-			var d := _angle_delta(move_heading, want_h)
-			var w := lerpf(4.2, 2.6, clampf(speed / PACE_SPRINT, 0.0, 1.0)) * dt
-			move_heading = want_h if speed < 0.12 else move_heading + signf(d) * minf(absf(d) * minf(1.0, dt * 8.0), w)
+	# his speed and line of travel (Locomotion). In the air he keeps what he had; gathering for the two-footed jump he
+	# stops over his feet; for the first moment after landing from it he stands.
+	var airborne: bool = J.phase == "air"
+	var top := speed
+	if J.phase == "pre":
+		if J.kind == "stand":
+			speed = maxf(0.0, speed - Locomotion.BRAKE_PLANT * dt)
+	elif not airborne:
+		var held: bool = J.phase == "land" and J.kind == "stand" and J.t < float(Locomotion.JUMP.stand.still)
+		top = Locomotion.steer(foot, NAN if held else want_h, 0.0 if held else top0, J.phase == "land", dt)
 	var mh := move_heading
 	var flying := _update_jump(dt, mh)
-	if not flying and speed > 0.02:
+	if airborne or flying:
+		mh = atan2(J.vx, J.vz) if flying else move_heading
+	if not airborne and not flying and speed > 0.02:
+		var start := pos
 		pos.x += sin(mh) * speed * dt
 		pos.z += cos(mh) * speed * dt
 		var res := collision.resolve_circle(Vector2(pos.x, pos.z), 0.35, pos.y, 1.8)
@@ -490,10 +618,11 @@ func _update_foot(dt: float) -> void:
 		pos.z = res.pos.y
 		_push_out_of_vehicles()
 		_clamp_playable()
+		mh = Locomotion.ground_motion(foot, pos.x - start.x, pos.z - start.z, dt)
 		step_acc += speed * dt
 		var stride := (0.9 + 0.45 * minf(speed, 6.1)) / 2.0
 		if step_acc > stride:
-			step_acc = 0.0
+			step_acc -= stride
 			footstep.emit(pos, speed > 5.0)
 	if not flying:
 		# standing on the ground, a kerb or something low; an edge more than a step down starts a fall
@@ -503,18 +632,16 @@ func _update_foot(dt: float) -> void:
 			_update_jump(0.0, mh)
 		else:
 			pos.y = _damp(pos.y, sup, 18.0, dt) if sup > pos.y else maxf(sup, _damp(pos.y, sup, 18.0, dt))
-	# Body faces the view when aiming, otherwise the direction of travel.
-	var face_target := mh
-	if aiming:
-		face_target = yaw
-	elif J.phase == "air" and Vector2(J.vx, J.vz).length() > 0.5:
-		face_target = atan2(J.vx, J.vz)
-	character.heading += _angle_delta(character.heading, face_target) * minf(1.0, dt * (18.0 if aiming else 10.0))
+	var sp_now := Vector2(J.vx, J.vz).length() if flying else speed
+	character.heading = yaw if aiming else (mh if sp_now > 0.04 else move_heading)
 	var rel := _angle_delta(character.heading, mh)
-	var sp_now := Vector2(J.vx, J.vz).length() if J.phase == "air" else speed
+	if character is GameCharacter:
+		character.move_intent = sp_now if flying else (0.0 if moving and sp_now < 0.02 else top)
+		character.face_yaw = character.heading
+		character.stop_remain = Locomotion.stop_remaining(foot) if J.phase == "" else NAN
 	if character.has_method("set_motion"):
 		character.set_motion({"speed": sp_now * cos(rel), "strafe": sp_now * sin(rel), "aiming": aiming, "pitch": pitch})
-	character.jump = null if J.phase == "" else {"phase": J.phase, "t": J.t, "dur": J.dur, "vy": J.vy, "run": J.run, "gy": J.gy, "drop": J.drop, "fall": J.fall}
+	character.jump = null if J.phase == "" else {"phase": J.phase, "kind": J.kind, "t": J.t, "dur": J.dur, "u": J.u, "vy": J.vy, "vy0": J.vy0, "run": J.run, "gy": J.gy, "drop": J.drop, "fall": J.fall, "impact": J.impact}
 	var live := alive and enabled
 	var fire := I.down("fire")
 	var fired := I.pressed("fire")
@@ -564,7 +691,7 @@ func _update_car(dt: float) -> void:
 		c.handbrake = false
 		if absf(v.speed) < 0.35:
 			auto_stop = false
-			exit_vehicle()
+			_leave_car(v)
 		_set_prompt("F  Stopping")
 		return
 	if alive and enabled:
@@ -614,7 +741,7 @@ func _update_car(dt: float) -> void:
 	_set_prompt("F  Exit car" if slow else "")
 	if enabled and I.pressed("exit") and slow and time > xfer_cool:
 		if absf(v.speed) < 0.35:
-			exit_vehicle()
+			_leave_car(v)
 		else:
 			auto_stop = true
 
@@ -854,7 +981,7 @@ func update_camera(dt: float) -> void:
 		cam_pos = _settle(cam_pos, pivot2)
 		cam_pos = _keep_head_gap(cam_pos)
 		look_at_pt = cam_pos + _f
-		want_fov = 46.0 if aim_t > 0.0 else 58.0
+		want_fov = 46.0 if aim_t > 0.0 else 56.0 + 5.0 * _sstep(PACE_WALK, PACE_SPRINT, speed)
 		cam_col.fade(cam_pos)
 	camera.global_position = cam_pos
 	camera.look_at(look_at_pt, Vector3.UP)

@@ -42,11 +42,12 @@ export async function exportCharacters(ctx) {
     if (c.phase) o.phase = plain(c.phase);
     if (c.speedCurve) o.speedCurve = plain(c.speedCurve);
     if (c.turn !== undefined) o.turn = plain(c.turn);
+    if (c.kind === 'jump') { o.take = c.take; o.land = c.land; o.tuck = plain(c.tuck); }
     clips[name] = o; frames += c.n;
   }
   await sendText('characters/mocap.json', {
     version: 1, source: DATA.source, fps: DATA.fps, bones: MOCAP_BONES, boneCount: NB,
-    loopOrder: ['walk_slow', 'walk', 'jog', 'run', 'sprint'],
+    loopOrder: ['walk_slow', 'walk', 'jog', 'run'],
     sampling: 'frame x (fractional): nlerp the two neighbouring frames per bone (shortest way round), loops wrap, others clamp; see mocap/index.js sample()',
     clips,
   });

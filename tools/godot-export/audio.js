@@ -10,6 +10,8 @@ import { LOOPS } from '/src/audio/loops.js';
 import { cachedBuffer, makeStreetIR } from '/src/audio/engine.js';
 import { Music } from '/src/audio/music.js';
 import { makeRand, N, pinkNoise, brownNoise, noise } from '/src/audio/dsp.js';
+import { ENGINE_FAMILIES, ENGINE_OF_TYPE, ENGINE_LOADS, ENGINE_LOOP, engineRpms, engineCell, engineRefScale, cycleSamples, CAR_ONESHOTS, CAR_LOOPS, SR as CAR_SR } from '/src/audio/cars.js';
+import { COMBAT_ONESHOTS } from '/src/audio/combat.js';
 
 const SR = 44100;
 const DEFAULT_MIX = { master: 1, music: 0.5, sfx: 1, ambience: 0.7 };
@@ -61,9 +63,20 @@ export async function exportAudio(ctx) {
     reverb: { impulse: 'audio/street_ir.wav', note: 'stereo street-canyon impulse response (src/audio/engine.js makeStreetIR); dry/wet send per sound in `send`; revOut gain 0.42' },
     oneshots: {}, loops: {}, music: null,
   };
-  const emit = async (rel, chs, meta = {}) => {
+  // pcm: also write a Godot import stub that keeps the file uncompressed. Loops that are pitch-shifted and looped (engines, tyres,
+  // wind, screech, horn) click at the loop point when Godot imports them as QOA (measured); everything else keeps the default.
+  const PCM_IMPORT = new TextEncoder().encode('[remap]\n\nimporter="wav"\ntype="AudioStreamWAV"\n\n[params]\n\ncompress/mode=0\n').buffer;
+  // loop: the file carries LOOP_PAD samples past the loop end that repeat its start, and `loopSamples` says where the loop ends.
+  // Godot interpolates across the loop point from the samples after loop_end (a resampled or pitch-shifted loop reads past it):
+  // without them every wrap clicks (measured: a 1.2 s engine loop clicked at each wrap, at pitch 1 and 2.2; with the pad, none).
+  const LOOP_PAD = 64;
+  const emit = async (rel, chs, meta = {}, { pcm = false, loop = false } = {}) => {
+    const L = chs[0].length;
+    if (loop) chs = chs.map((a) => { const o = new Float32Array(L + LOOP_PAD); o.set(a); for (let i = 0; i < LOOP_PAD; i++) o[L + i] = a[i % L]; return o; });
     const { buf, channels } = wav(chs);
     await write('audio/' + rel, buf); stats.bytes += buf.byteLength;
+    if (pcm) await write('audio/' + rel + '.import', PCM_IMPORT);
+    if (loop) meta = { ...meta, loopSamples: L };
     return { file: 'audio/' + rel, channels, samples: chs[0].length, seconds: chs[0].length / SR, peak: +peakOf(chs).toFixed(4), rms: +rmsOf(chs).toFixed(5), ...meta };
   };
 
@@ -97,19 +110,48 @@ export async function exportAudio(ctx) {
   const loopMeta = (name) => { const d = LOOPS[name]; return { bus: d.bus, level: d.level, refDistance: d.ref, reverbSend: d.send || 0, stereoBed: !!d.stereo, positional: !d.stereo }; };
   const normalizeAll = (list, target = 0.9) => { const p = Math.max(...list.map(peakOf)) || 1, g = target / p; for (const c of list) for (const a of c) for (let i = 0; i < a.length; i++) a[i] *= g; return 1 / g; };
 
-  // engine: a grid over revs (setRate 0..1) x load (setLoad 0..1). One file per grid point at its natural pitch.
-  {
-    const rates = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1], loads = [0, 0.5, 1], jobs = [];
-    for (let ri = 0; ri < rates.length; ri++) for (let li = 0; li < loads.length; li++) jobs.push({ ri, li, chs: await loopRender('engine', { secs: 2, xfade: 0.4, warm: 1.5, rate: rates[ri], load: loads[li] }) });
-    const gain = normalizeAll(jobs.map((j) => j.chs));
+  // car engines (src/audio/cars.js): per family a grid of rpm x load cells. Every cell of a family has the same length and the same
+  // number of samples per engine cycle, so the mixer plays them together (AudioStreamSynchronized) at one pitch_scale = rpm / rpmRef.
+  if (CAR_SR !== SR) throw new Error(`cars.js renders at ${CAR_SR} Hz, the export at ${SR} Hz`);
+  index.engines = {
+    version: 1, ...ENGINE_LOOP, types: ENGINE_OF_TYPE, loads: ENGINE_LOADS, families: {},
+    usage: 'per car: one AudioStreamSynchronized of the family\'s cells (all loop, same length), pitch_scale = rpm / rpmRef (x Doppler); volumes: the two rpm cells around log(rpm) and the two loads around load, bilinear weights; in-game level = file x gain x level',
+  };
+  const REF_RMS = 0.25;   // a family's wide-open cell at about 2/3 of the rev range is set to this RMS (then x 10^(level/20))
+  for (const [fam, def] of Object.entries(ENGINE_FAMILIES)) {
+    const ref = engineRefScale(fam), rpms = engineRpms(fam), cells = [];
+    for (let ri = 0; ri < rpms.length; ri++) for (let li = 0; li < ENGINE_LOADS.length; li++) cells.push({ ri, li, chs: [engineCell(fam, rpms[ri], ENGINE_LOADS[li], ref)] });
+    const back = normalizeAll(cells.map((c) => c.chs));
+    const probe = cells.find((c) => c.ri === Math.round((rpms.length - 1) * 2 / 3) && ENGINE_LOADS[c.li] === 1).chs;
+    const gain = REF_RMS / rmsOf(probe) * Math.pow(10, def.level / 20);
     const files = {};
-    for (const j of jobs) files[`${j.ri}_${j.li}`] = await emit(`loops/engine_r${j.ri}_l${j.li}.wav`, j.chs, { rate: rates[j.ri], load: loads[j.li] });
-    index.loops.engine = {
-      ...loopMeta('engine'), kind: 'grid', gain, loopStart: 0, loopEnd: 2,
-      axes: { rate: rates, load: loads }, files,
-      usage: 'rate = revs 0..1 (G.audio setRate), load = throttle 0..1 (setLoad). Play the 4 grid files around (rate, load) together, looping, volume = bilinear weights, and set pitch_scale 1 (the files already carry their pitch). All files share one `gain` so levels stay relative. Firing frequency = 27 + 165 * rate Hz (the idle lope is baked in). Cross-fade between rates over ~70 ms like the game (time constant 0.07 s).',
-      firingHz: '27 + 165 * rate',
+    for (const c of cells) files[`${c.ri}_${c.li}`] = await emit(`engines/${fam}_r${c.ri}_l${c.li}.wav`, c.chs, { rpm: rpms[c.ri], load: ENGINE_LOADS[c.li] }, { pcm: true, loop: true });
+    index.engines.families[fam] = {
+      cylinders: def.cyl, idle: def.idle, redline: def.redline, limiter: def.limiter, rpmRef: def.rpmRef, cycleSamples: cycleSamples(fam),
+      loopSamples: cells[0].chs[0].length, rpms, gain: +gain.toFixed(5), rawScale: +back.toFixed(5), files,
     };
+  }
+  log(`[export] audio: ${Object.keys(ENGINE_FAMILIES).length} engine families`);
+  // car one-shots (engine start / stop per family, exhaust pops, kerb thumps), weapon / explosion one-shots (src/audio/combat.js),
+  // and car loops (dry tyre roar, screech, wind, horn)
+  const extra = [...Object.entries(CAR_ONESHOTS).map(([k, d]) => [k, { ...d, render: (v) => d.render(v) }]),
+    ...Object.entries(COMBAT_ONESHOTS).map(([k, d]) => [k, { ...d, render: (v) => d.render(SR, v) }])];
+  for (const [name, def] of extra) {
+    const files = [];
+    for (let v = 0; v < def.vars; v++) { const x = def.render(v); let p = 0; for (const s of x) p = Math.max(p, Math.abs(s)); const g = def.peak / (p || 1); files.push(await emit(`oneshots/${name}_${v}.wav`, [x.map((s) => s * g)])); }
+    index.oneshots[name] = { variations: files, positional: true, ui: false, peak: def.peak, refDistance: def.ref, reverbSend: def.send, maxVoices: def.cap, rateJitter: 0.035, defaultGain: 1, pickVariation: 'round robin' };
+  }
+  for (const [name, def] of Object.entries(CAR_LOOPS)) {
+    const meta = { bus: 'sfx', level: def.level, refDistance: def.ref, reverbSend: def.send, stereoBed: false, positional: true, loopStart: 0 };
+    if (def.grid) {
+      const jobs = def.grid.map((k, i) => ({ i, k, chs: [def.render(k)] }));
+      const gain = normalizeAll(jobs.map((j) => j.chs)), files = {};
+      for (const j of jobs) files[j.i] = await emit(`loops/${name}_r${j.i}.wav`, j.chs, { rate: j.k }, { pcm: true, loop: true });
+      index.loops[name] = { ...meta, kind: 'grid', gain, loopEnd: jobs[0].chs[0].length / SR, axes: { rate: def.grid }, files };
+    } else {
+      const chs = [def.render()], gain = normalizeAll([chs]);
+      index.loops[name] = { ...meta, kind: 'static', gain, loopEnd: chs[0].length / SR, ...(await emit(`loops/${name}.wav`, chs, {}, { pcm: true, loop: true })) };
+    }
   }
   // tyres on a wet road: grid over speed (setRate 0..1)
   {
@@ -117,20 +159,20 @@ export async function exportAudio(ctx) {
     for (let i = 0; i < rates.length; i++) jobs.push({ i, chs: await loopRender('tires_wet', { secs: 4, xfade: 0.6, warm: 1, rate: rates[i] }) });
     const gain = normalizeAll(jobs.map((j) => j.chs));
     const files = {};
-    for (const j of jobs) files[j.i] = await emit(`loops/tires_wet_r${j.i}.wav`, j.chs, { rate: rates[j.i] });
+    for (const j of jobs) files[j.i] = await emit(`loops/tires_wet_r${j.i}.wav`, j.chs, { rate: rates[j.i] }, { pcm: true, loop: true });
     index.loops.tires_wet = { ...loopMeta('tires_wet'), kind: 'grid', gain, loopStart: 0, loopEnd: 4, axes: { rate: rates }, files, usage: 'rate = road speed 0..1; cross-fade the two nearest files (each is already at its level relative to the others: the game fades the loop volume as rate^1.25).' };
   }
   // sirens: exact LFO periods (wail 0.21 Hz, yelp 3.3 Hz)
   for (const [name, secs, period] of [['siren_wail', 2 / 0.21, 1 / 0.21], ['siren_yelp', 20 / 3.3, 1 / 3.3]]) {
     const chs = await loopRender(name, { secs, xfade: 0.25, warm: 0.2 });
     const gain = normalizeAll([chs]);
-    index.loops[name] = { ...loopMeta(name), kind: 'static', gain, lfoPeriodSeconds: period, loopStart: 0, loopEnd: chs[0].length / SR, ...(await emit(`loops/${name}.wav`, chs)), setRate: 'pitch multiplier 0.5..2 (Doppler) = pitch_scale' };
+    index.loops[name] = { ...loopMeta(name), kind: 'static', gain, lfoPeriodSeconds: period, loopStart: 0, loopEnd: chs[0].length / SR, ...(await emit(`loops/${name}.wav`, chs, {}, { pcm: true, loop: true })), setRate: 'pitch multiplier 0.5..2 (Doppler) = pitch_scale' };
   }
   // beds and textures
   for (const [name, secs, xfade, warm] of [['police_radio', 24, 1, 0.5], ['ambience_city', 40, 3, 4], ['rain_bed', 16, 1.5, 1.5], ['steam_hiss', 8, 1, 1], ['rain_drips', 12, 1, 0.5]]) {
     const chs = await loopRender(name, { secs, xfade, warm });
     const gain = normalizeAll([chs]);
-    index.loops[name] = { ...loopMeta(name), kind: 'static', gain, loopStart: 0, loopEnd: chs[0].length / SR, ...(await emit(`loops/${name}.wav`, chs)) };
+    index.loops[name] = { ...loopMeta(name), kind: 'static', gain, loopStart: 0, loopEnd: chs[0].length / SR, ...(await emit(`loops/${name}.wav`, chs, {}, { loop: true })) };
   }
   index.loops.ambience_city.note = 'the city bed also fires random horns / far sirens / passes in the original (scheduled events); here they are baked into the 40 s loop';
   index.loops.rain_bed.usage = 'setRate(1) = standing in rain (this render); inside a car the game closes the low-pass and adds a roof drumming layer: do that with an AudioEffectLowPassFilter + a gain';
@@ -147,7 +189,7 @@ export async function exportAudio(ctx) {
     }
     const gain = normalizeAll(jobs.map((j) => j.chs));
     const layers = [];
-    for (const j of jobs) layers.push(await emit(`music/score_i${Math.round(j.I * 100)}.wav`, j.chs, { intensity: j.I }));
+    for (const j of jobs) layers.push(await emit(`music/score_i${Math.round(j.I * 100)}.wav`, j.chs, { intensity: j.I }, { loop: true }));
     index.music = {
       bus: 'music', busLevel: 0.5, gain, bpm: BPM, key: 'D minor', loopSeconds: cycle, loopStart: 0, loopEnd: cycle, layers,
       usage: 'start all four layers in sync, looping; set volumes by crossfading neighbouring layers over the intensity value (wanted level -> intensity 0, 0.4, 0.58, 0.72, 0.86, 1; the game ramps intensity at 0.35/s). Layers: always drone + pulse + a sparse pad; from 0.18 kick, from 0.3 hats, from 0.38 the sixteenth ostinato (filter opens with intensity), from 0.55 snare, from 0.7 the tense fifth.',

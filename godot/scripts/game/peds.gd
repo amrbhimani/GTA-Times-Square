@@ -604,6 +604,21 @@ func update(dt: float) -> void:
 
 func _sim(p: Ped, k: int, dt: float, pl_foot: bool, pl_pos: Vector3) -> void:
 	var pos := p.pos
+	# One glance per encounter. Keep the larger release radius so walking alongside
+	# a pedestrian doesn't keep restarting the reaction.
+	var a := p.anim
+	var delta := pl_pos - pos
+	var range_sq := delta.x * delta.x + delta.z * delta.z
+	a.look_target = 0.0
+	if range_sq > 49.0:
+		a.noticed = false
+	if p.pose == "" and p.state != "flee" and range_sq > 0.16 and range_sq < (16.0 if pl_foot else 36.0):
+		var angle := CharMath.wrap_pi(atan2(delta.x, delta.z) - p.heading)
+		if not a.noticed and absf(angle) < 1.45:
+			a.noticed = true
+			a.glance_end = time + 0.6 + (k % 6) * 0.13
+		if a.glance_end > time and absf(angle) < 1.95:
+			a.look_target = clampf(angle, -0.89, 0.89)
 	if p.state == "flee" and time > p.flee_until:
 		p.state = "walk"
 	if p.state != "stand" and p.line != null:

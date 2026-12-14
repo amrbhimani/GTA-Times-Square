@@ -379,10 +379,13 @@ export function buildSupercar(s, lvl) {
   matte.add(cyl(0.2, 0.2, 0.2, 14, 1, false, 0, Math.PI), xf(0.37, by - 0.07, cz - 0.2, 0, Math.PI / 2, Math.PI / 2, 1, 1, 0.5), DASH);   // binnacle hood
   P('glow').add(new THREE.PlaneGeometry(0.26, 0.075), xf(0.37, by - 0.06, cz - 0.305, 0.15, Math.PI, 0), [0.95, 0.5, 0.25]);
   P('glow').add(new THREE.PlaneGeometry(0.17, 0.2), xf(0, by - 0.16, cz - 0.3, 0.5, Math.PI, 0), [0.6, 0.8, 1]);
-  const wh = xf(0.37, by - 0.1, cz - 0.42, -0.34, 0, 0), WHL = [0.05, 0.05, 0.052];
-  matte.add(new THREE.TorusGeometry(0.16, 0.017, 8, 28), wh, WHL);
-  for (const a of [0, 2.3, -2.3]) matte.add(box(0.026, 0.15, 0.02), wh.clone().multiply(xf(0, 0, 0, 0, 0, a)).multiply(xf(0, 0.08, 0)), WHL);
-  P('metal').add(cyl(0.035, 0.035, 0.014, 14), wh.clone().multiply(xf(0, 0, -0.012, Math.PI / 2, 0, 0)), CHROME);
+  // the steering wheel is its own group (extra 'steer', turned by a driven car about its column: anchors.steer)
+  const wh = xf(0.37, by - 0.1, cz - 0.42, -0.34, 0, 0), WHL = [0.05, 0.05, 0.052], steer = new Parts();
+  steer.get('matte').add(new THREE.TorusGeometry(0.16, 0.017, 8, 28), wh, WHL);
+  for (const a of [0, 2.3, -2.3]) steer.get('matte').add(box(0.026, 0.15, 0.02), wh.clone().multiply(xf(0, 0, 0, 0, 0, a)).multiply(xf(0, 0.08, 0)), WHL);
+  steer.get('metal').add(cyl(0.035, 0.035, 0.014, 14), wh.clone().multiply(xf(0, 0, -0.012, Math.PI / 2, 0, 0)), CHROME);
+  out.extras.push({ name: 'steer', pivot: [0.37, by - 0.1, cz - 0.42], parts: steer });
+  anchors.steer = [0.37, by - 0.1, cz - 0.42, 0.34];
   matte.add(cyl(0.026, 0.03, 0.22, 8), xf(0.37, by - 0.12, cz - 0.31, 1.2, 0, 0), DASH);
   matte.add(box(0.2, 0.2, zf - zb - 0.5), xf(0, fy + 0.1, (zb + zf - 0.5) / 2), DASH);                                  // centre spine
   matte.add(box(0.15, 0.012, 0.5), xf(0, fy + 0.205, zs + 0.2), TAN_D);

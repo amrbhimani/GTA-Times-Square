@@ -18,7 +18,7 @@
     "mocap:fetch": "node tools/mocap/fetch.mjs",
     "mocap:bake": "node tools/mocap/bake.mjs",
     "mocap:survey": "node tools/mocap/survey.mjs",
-    "test": "node --test \"tools/citydata/test/*.test.mjs\"",
+    "test": "node --test \"tools/citydata/test/*.test.mjs\" \"tools/test/*.test.mjs\"",
     "city": "node tools/citydata/cli.mjs all",
     "city:calibrate": "node tools/citydata/cli.mjs calibrate",
     "city:fetch": "node tools/citydata/cli.mjs fetch",

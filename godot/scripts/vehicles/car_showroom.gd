@@ -5,6 +5,7 @@ extends Node3D
 ##   godot --path godot --script res://tools/shot.gd -- --scene res://scenes/car_showroom.tscn --tod night \
 ##         --cam -6,2.2,16,0,0.8,0 --out shots/cars_night.png
 ## `--cars a,b,c` limits the row, `--rev` shows the rear (brake lamps on).
+## `-- --capture <dir> ...` runs CarCapture (scripts/vehicles/car_capture.gd): review views, a driving sequence, a perf count.
 
 const STREET := {"axis": "x", "c": 4.0, "half": 20.0}
 const TYPES := ["sedan", "hatch", "suv", "pickup", "taxi", "cruiser", "supercar"]
@@ -17,6 +18,8 @@ var spacing: float = 6.2
 var audio: AudioMixer
 var _check_frames: int = -1
 var _stage2: bool = false
+## true while CarCapture steps the cars itself (its --perf timing)
+var manual_update: bool = false
 
 func _ready() -> void:
 	MaterialLibrary.set_streets([STREET])
@@ -47,6 +50,11 @@ func _ready() -> void:
 	audio.bind_sys(sys)
 	if "--audio-check" in OS.get_cmdline_user_args():
 		_check_frames = 150
+	if "--capture" in OS.get_cmdline_user_args():
+		var cc: Node = preload("res://scripts/vehicles/car_capture.gd").new()
+		cc.name = "Capture"
+		add_child(cc)
+		cc.start(self, sys, tod, OS.get_cmdline_user_args())
 
 func _spawn(types: Array, rear: bool) -> void:
 	for c in cars:
@@ -75,7 +83,8 @@ func shot_ready(args: Dictionary) -> void:
 		_spawn(ty, args.has("rev"))
 
 func _process(dt: float) -> void:
-	sys.update(dt)
+	if not manual_update:
+		sys.update(dt)
 	if _check_frames > 0:
 		_check_frames -= 1
 		if _check_frames == 0:

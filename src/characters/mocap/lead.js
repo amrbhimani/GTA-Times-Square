@@ -1,8 +1,7 @@
 // The lead's locomotion from motion capture. Replaces the procedural gait for him only:
-//  - loops (walk_slow, walk, jog, run, sprint) blended by speed, all on one gait phase (0 = left heel strike,
+//  - loops (walk_slow, walk, jog, run) blended by speed, all on one gait phase (0 = left heel strike,
 //    0.5 = right), so the feet of the clips being mixed are always at the same point of the stride; the phase runs at
-//    speed / blended stride, so the authored speeds bracket the game's paces and nothing is played faster or slower
-//    than it was captured except below the slowest walk
+//    speed / blended stride through the run. Above it only ground contact shortens.
 //  - idle (time-driven) mixed in below the slowest walk
 //  - transitions laid over the loops: a start (walk or run) from standing, a stop (walk or run), a turn on the spot
 //    (90 or 180 degrees, either way); each plays at a rate that keeps its own speed near the game's, and hands its
@@ -15,21 +14,25 @@
 //    lifts the foot, then the foot eases back onto the clip; a foot still swinging fast is kept just clear of the
 //    ground until it slows to land; standing, a foot left too far from where the clip has it takes a step
 import * as THREE from 'three';
-import { CLIPS, LOOPS, BONES, NB, makePose, sample, blend, rootAt, curveAt } from './index.js';
+import { CLIPS, LOOPS, BONES, NB, makePose, sample, blend, rootAt, curveAt, startFrame } from './index.js';
 
 export const MOCAP_READY = LOOPS.length >= 3 && !!CLIPS.idle;
 const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
 const frac = (x) => x - Math.floor(x);
-const pA = makePose(), pB = makePose(), pL = makePose(), pT = makePose(), pI = makePose();
+const pA = makePose(), pB = makePose(), pL = makePose(), pT = makePose(), pI = makePose(), pJ = makePose();
 const BI = Object.fromEntries(BONES.map((n, i) => [n, i]));
 const UPPER = ['spine1', 'spine2', 'spine3', 'neck', 'head', 'clavL', 'clavR', 'upperarmL', 'upperarmR', 'forearmL', 'forearmR', 'handL', 'handR'].map((n) => BI[n]);
 const _t = new THREE.Vector3(), _qt = new THREE.Quaternion(), _s = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const _x = new THREE.Vector3(1, 0, 0), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0), _v = new THREE.Vector3(), _k = new THREE.Vector3(), _h = new THREE.Vector3(), _a = new THREE.Vector3(), _qf = new THREE.Quaternion(), _qs = new THREE.Quaternion(), _pole = new THREE.Vector3();
-// the first frame a start clip is worth playing from: a little before it begins to move
-const startX = {}; for (const k of ['start_walk', 'start_run']) { const c = CLIPS[k]; if (!c) continue; const fps = (c.n - 1) / c.dur, i = c.speedCurve.findIndex((v) => v > 0.12); startX[k] = Math.max(0, i - 0.2 * fps); }
+// The jump clips over the gait (godot/scripts/characters/char_mocap.gd has the same):
+const JUMP_IN = 0.05;          // s (time constant). DESIGN: the leap's gather is as short as 0.09 s at a sprint
+const JUMP_OUT_STAND = 0.25;   // s at the end of a standing landing over which the clip is let go. DESIGN
+const JUMP_OUT_RUN = 0.45;     // the share of a running landing over which it is. DESIGN
+const JUMP_LAND_PHASE = 0.95;  // the gait phase the leap lands at: it comes down on the left foot (phase 0), a hair before
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 function newState(s, g) {
-  return { idleT: s.seed * 2.3, still: 0, tr: null, legYaw: 0, back: 0, standYaw: g ? g.rotation.y : 0, yawOff: 0, cw: [1, 1], feet: [0, 1].map(() => ({ pin: 0, lock: false, wx: 0, wz: 0, ox: 0, oz: 0, step: -1, sx: 0, sz: 0, tx: 0, tz: 0 })), lead: 0 };
+  return { idleT: s.seed * 2.3, still: 0, tr: null, legYaw: 0, back: 0, standYaw: g ? g.rotation.y : 0, yawOff: 0, jumpW: 0, jumpPh: null, jumpClip: null, jumpX: 0, jumpMirror: false, cw: [1, 1], feet: [0, 1].map(() => ({ pin: 0, lock: false, wx: 0, wz: 0, ox: 0, oz: 0, step: -1, sx: 0, sz: 0, tx: 0, tz: 0 })), lead: 0 };
 }
 // clip frame where a transition should begin: the speed and the gait phase closest to now
 function entryFrame(c, v, ph, upTo) {
@@ -40,13 +43,24 @@ function entryFrame(c, v, ph, upTo) {
 
 // Poses the body (hips, spine, neck, head, arms, legs) for this frame. ctx: { spd, sc, aimW, dirA, intent, g, dt }
 export function leadPose(ch, s, b, ctx) {
-  const { dt, sc, g } = ctx, M = s.mo || (s.mo = newState(s, g)), v = ctx.spd / sc, intent = ctx.intent / sc, aimW = ctx.aimW;
+  const { dt, sc, g } = ctx;
+  // Use actual travel for cadence. The filtered speed still drives posture.
+  const v = (ch.moveIntent == null ? ctx.spd : Math.hypot(s.speed, s.strafe)) / sc, intent = ctx.intent / sc, aimW = ctx.aimW;
+  let M = s.mo || (s.mo = newState(s, g));
+  if (g && M.prevX != null && Math.hypot(g.position.x - M.prevX, g.position.z - M.prevZ) > 1.2) {
+    M = s.mo = newState(s, g);
+  }
+  if (g) { M.prevX = g.position.x; M.prevZ = g.position.z; }
   M.idleT += dt;
+  const wasStill = M.still > 0.2;
   if (v < 0.12) M.still += dt; else M.still = 0;
   // ---- travel direction against facing: the legs turn toward it, or run backwards ----
-  const moving = v > 0.15, da = ctx.dirA || 0, backT = moving && Math.abs(da) > 1.9 ? 1 : 0;
+  const moving = v > 0.15, da = wrap(ctx.dirA || 0), backT = moving && Math.abs(da) > 1.9 ? 1 : 0;
   M.back += (backT - M.back) * (1 - Math.exp(-dt * 10));
-  const back = M.back > 0.5, lyT = !moving ? 0 : back ? wrap(da - Math.PI) : clamp(da, -1.6, 1.6);
+  const free = aimW < 0.1 && ch.moveIntent != null;
+  const back = !free && M.back > 0.5;
+  const lyT = !moving ? 0 : free ? clamp(da, -.46, .46) :
+    back ? wrap(da - Math.PI) : clamp(da, -1.6, 1.6);
   M.legYaw += (lyT - M.legYaw) * (1 - Math.exp(-dt * 9));
   // ---- loops by speed, one phase ----
   const L = LOOPS, L0 = L[0];
@@ -55,7 +69,14 @@ export function leadPose(ch, s, b, ctx) {
   if (v <= L0.speed) { wIdle = 1 - v / L0.speed; wIdle = wIdle * wIdle * (3 - 2 * wIdle); stride = L0.stride; i = 0; w = 0; }
   else if (i >= L.length - 1) { i = L.length - 2; w = 1; stride = L[i + 1].stride; }   // (beyond the fastest clip the cadence rises, the stride does not)
   else { w = (v - L[i].speed) / (L[i + 1].speed - L[i].speed); stride = L[i].stride + (L[i + 1].stride - L[i].stride) * w; }
-  s.phase += dt * v / stride * (back ? -1 : 1);
+  // Preserve flight time above the captured run speed. Only accelerate
+  // during stance, when the foot has to keep pace with ground speed.
+  const fastest = L[L.length - 1];
+  const contact = M.feet[0].lock || M.feet[1].lock ? 1 : Math.min(1, Math.max(...M.cw) * 2);
+  const rate = 1 + Math.max(0, v / fastest.speed - 1) * contact;
+  M.over = (M.over ?? 1) + (rate - (M.over ?? 1)) * (1 - Math.exp(-dt * 40));
+  const cadence = v > fastest.speed ? M.over / fastest.dur : v / stride;
+  s.phase += dt * cadence * (back ? -1 : 1);
   const ph = frac(s.phase);
   sample(L[i], ph * L[i].n, pA); sample(L[i + 1], ph * L[i + 1].n, pB); blend(pA, pB, w, pL);
   sample(CLIPS.idle, M.idleT / CLIPS.idle.dur * CLIPS.idle.n, pI);
@@ -71,9 +92,9 @@ export function leadPose(ch, s, b, ctx) {
     if (stillYaw && jump && Math.abs(dY) > 0.6 && v < 0.5) {
       const big = Math.abs(dY) > 2.0, c = CLIPS[(dY > 0 ? 'turn_l' : 'turn_r') + (big ? '180' : '90')];
       if (c) T = M.tr = { c, kind: 'turn', x: 0, w: T ? T.w : 0, want: 1, y0: g.rotation.y + (T && T.kind === 'turn' ? M.yawOffLast || 0 : 0), dY };
-    } else if (M.still > 0.2 && intent > 0.3 && aimW < 0.3 && v < 0.4) {
+    } else if (wasStill && intent > 0.3 && aimW < 0.3 && v < 0.55) {
       const k = intent > 2.6 ? 'start_run' : 'start_walk', c = CLIPS[k];
-      if (c) T = M.tr = { c, kind: 'start', x: startX[k] || 0, w: T ? T.w : 0, want: 1 };
+      if (c) T = M.tr = { c, kind: 'start', x: startFrame(k), w: T ? T.w : 0, want: 1 };
     } else if (intent < 0.05 && v > 0.6 && aimW < 0.3 && !back && Math.abs(M.legYaw) < 0.5) {
       const c = CLIPS[v > 2.6 ? 'stop_run' : 'stop_walk'];
       if (c) { let x0 = entryFrame(c, v, ph, 0.7); const R = c.root, zE = R[(c.n - 1) * 3 + 1], rem = ch.stopRemain != null ? ch.stopRemain / sc : null; if (rem != null) { x0 = 0; while (x0 < c.n - 1 && zE - R[x0 * 3 + 1] > rem) x0++; } T = M.tr = { c, kind: 'stop', x: x0, w: T ? T.w : 0, want: 1 }; }
@@ -101,17 +122,48 @@ export function leadPose(ch, s, b, ctx) {
       else while (x2 < c.n - 1 && c.speedCurve[x2] > v) x2++;
       T.x = clamp(Math.max(T.x + dt * fps * (T.kind === 'stop' ? 0.5 : 0), x2), T.x, T.x + dt * fps * 2.5);
       if (T.x >= c.n - 1) T.want = 0;
-      if (T.kind === 'start' && (intent < 0.05 || (v > curveAt(c.speedCurve, c.n - 1) * 0.92 && T.x > c.n * 0.6))) T.want = 0;
+      // a start ends when he lets go, or is up to the pace he asked for (or to the clip's own, at its end)
+      if (T.kind === 'start' && (intent < 0.05 || (v > curveAt(c.speedCurve, c.n - 1) * 0.92 && T.x > c.n * 0.6) || (v >= intent * 0.97 && T.x > c.n * 0.3))) T.want = 0;
       if (T.kind === 'stop' && intent > 0.3) T.want = 0;
       // the loops follow the clip's stride (its phase), so the hand-over is in step
       const cp = T.want ? c.phase[Math.min(c.n - 1, Math.round(T.x))] : -1;
-      if (cp >= 0) s.phase += wrap((cp - frac(s.phase)) * TAU) / TAU * Math.min(1, T.w * 1.5);
+      if (cp >= 0 && T.kind === 'start') {
+        const correction = wrap((cp - frac(s.phase)) * TAU) / TAU;
+        s.phase += clamp(correction * T.w, -dt * cadence * .65, dt * .9);
+      }
     }
     T.w += ((T.want ? 1 : 0) - T.w) * (1 - Math.exp(-dt * (T.want ? 9 : 7)));
     sample(c, T.x, pT);
     blend(pL, pT, T.w, pL);
     if (!T.want && T.w < 0.01) M.tr = null;
   }
+  // ---- the jump: the captured clip over all of the above ----
+  const J = ch.jump;
+  if (J) {
+    if (M.jumpPh == null) {   // it begins: the leap goes off the foot that is coming down
+      const leap = J.kind === 'run';
+      M.jumpMirror = leap && Math.abs(frac(s.phase) - 0.5) < 0.25;
+      M.jumpClip = CLIPS[leap ? (M.jumpMirror ? 'jump_run_m' : 'jump_run') : 'jump_stand'] || null;
+      if (M.tr) M.tr.want = 0;
+    }
+    const jc = M.jumpClip; let wT = 0;
+    if (jc) {
+      const jd = Math.max(0.01, J.dur), k = clamp(J.t / jd, 0, 1), leap = jc.name !== 'jump_stand';
+      wT = 1;
+      if (J.phase === 'pre') M.jumpX = jc.take * k;
+      else if (J.phase === 'air') M.jumpX = jc.take + (jc.land - jc.take) * clamp(J.u || 0, 0, 1);
+      else {
+        // the landing: the leap's step by the share of it he has covered, the stand's by the clock
+        const tail = jc.n - 1 - jc.land;
+        M.jumpX = jc.land + (leap ? tail * k : Math.min(tail, J.t * (jc.n - 1) / jc.dur));
+        wT = 1 - sstep(leap ? jd * (1 - JUMP_OUT_RUN) : jd - JUMP_OUT_STAND, jd, J.t);
+        if (M.jumpPh !== 'land' && leap) s.phase = JUMP_LAND_PHASE + (M.jumpMirror ? 0.5 : 0);
+      }
+    }
+    M.jumpPh = J.phase;
+    M.jumpW += (wT - M.jumpW) * (1 - Math.exp(-dt / JUMP_IN));
+  } else { M.jumpPh = null; M.jumpW += (0 - M.jumpW) * (1 - Math.exp(-dt * 8)); }
+  if (M.jumpW > 0.005 && M.jumpClip) { sample(M.jumpClip, M.jumpX, pJ); blend(pL, pJ, M.jumpW, pL); } else M.jumpW = 0;
   // ---- aiming: the upper body is held near the idle pose (the aim layer then raises the arms) ----
   const holdW = Math.max(aimW, ctx.guardW || 0);   // (a raised guard too: fists and knife)
   if (holdW > 0.001) {
@@ -124,16 +176,36 @@ export function leadPose(ch, s, b, ctx) {
   // posture: the captured walker carries his chest a little back of his hips; walking, the trunk is brought forward a
   // few degrees (nothing at a run, which leans of itself)
   const pw = (1 - wIdle) * (1 - Math.min(1, Math.max(0, (v - 2) / 1.2))) * (1 - holdW);
-  if ((ctx.guardW || 0) > 0.01) { const gw = ctx.guardW; b.spine1.quaternion.multiply(_q.setFromAxisAngle(_x, 0.05 * gw)); b.spine2.quaternion.multiply(_q.setFromAxisAngle(_x, 0.05 * gw)); }   // a boxer's guard leans in
   // standing, the captured man hangs his head and chest forward a little; the lead stands taller
-  const iw = wIdle * (1 - holdW) * (M.tr ? 1 - M.tr.w : 1);
+  const iw = wIdle * (1 - holdW) * (M.tr ? 1 - M.tr.w : 1) * (1 - M.jumpW);
   if (iw > 0.01) { b.spine1.quaternion.multiply(_q.setFromAxisAngle(_x, -0.04 * iw)); b.spine2.quaternion.multiply(_q.setFromAxisAngle(_x, -0.05 * iw)); }
   if (pw > 0.01) { b.spine1.quaternion.multiply(_q.setFromAxisAngle(_x, 0.05 * pw)); b.spine2.quaternion.multiply(_q.setFromAxisAngle(_x, 0.04 * pw)); }
+  const sprint = Math.max(0, v - fastest.speed) * (1 - holdW);
+  if (sprint > 0) {
+    b.spine1.rotateX(sprint * .023);
+    b.spine2.rotateX(sprint * .023);
+    b.head.rotateX(-sprint * .028);
+    for (const arm of [b.upperarmL, b.upperarmR]) {
+      const swing = clamp(arm.quaternion.x * .42, -.19, .19);
+      arm.rotateX(swing * sprint * .5);
+    }
+  }
   gaze(M, b, dt, wIdle, v, holdW);
   const yb = M.yawOff + M.legYaw;
   if (Math.abs(yb) > 1e-4) {
     b.hips.quaternion.premultiply(_q.setFromAxisAngle(_y, yb)); b.hips.position.applyAxisAngle(_y, yb);
     if (Math.abs(M.legYaw) > 1e-4) { const l = M.legYaw; b.spine1.quaternion.premultiply(_q.setFromAxisAngle(_y, -0.45 * l)); b.spine2.quaternion.premultiply(_q.setFromAxisAngle(_y, -0.3 * l)); b.spine3.quaternion.premultiply(_q.setFromAxisAngle(_y, -0.25 * l)); }
+  }
+  // Relax the shoulders and soften the elbows while waiting. Leave the
+  // captured arm swing intact as soon as he starts moving.
+  M.rest = iw;
+  if (iw > 0) {
+    b.clavL.rotateZ(-.115 * iw);
+    b.clavR.rotateZ(.115 * iw);
+    b.upperarmL.rotateZ(.18 * iw);
+    b.upperarmR.rotateZ(-.18 * iw);
+    b.forearmL.rotateX(-.13 * iw);
+    b.forearmR.rotateX(-.13 * iw);
   }
   M.cw[0] = pL.c[0]; M.cw[1] = pL.c[1];
   M.standing = !moving && (!T || T.kind !== 'start');
@@ -189,15 +261,28 @@ export function plantFoot(s, side, x, z, h, sc = 1) {
 // Holds planted feet in the world (called after the hips have been finally placed). H: { fk, ik2 } from anim.js.
 export function leadFeet(ch, s, b, g, dt, legIK, H) {
   const M = s.mo; if (!M) return;
-  const sc = ch.spec && ch.spec.build ? ch.spec.build.height : 1, on = legIK > 0.02 && g && !ch.jump && dt > 2e-4 && !s.tread;
+  const sc = ch.spec && ch.spec.build ? ch.spec.build.height : 1, on = legIK > 0.02 && g && !(ch.jump && ch.jump.phase === 'air') && dt > 2e-4 && !s.tread;   // (in the air the jump clip has the legs)
   // how much the feet are held at all: eased in and out (a fall, a car seat, a jump take the legs over gradually)
-  M.ikW = (M.ikW ?? 0) + ((on ? Math.min(1, legIK * 1.5) : 0) - (M.ikW ?? 0)) * (1 - Math.exp(-dt * 14)); const W = M.ikW;
+  const hold = on ? Math.min(1, legIK * 1.5) : 0;
+  if (on && ch.jump && ch.jump.phase === 'land') M.ikW = hold;   // touchdown: the feet take the ground where they meet it, at once (eased in, they slid 2 to 4 cm)
+  else M.ikW = (M.ikW ?? 0) + (hold - (M.ikW ?? 0)) * (1 - Math.exp(-dt * 14));
+  const W = M.ikW;
   const ry = g ? g.rotation.y : 0, cy = Math.cos(ry), sy = Math.sin(ry);
   for (let side = 0; side < 2; side++) {
     const F = M.feet[side], sgn = side ? -1 : 1, thigh = side ? b.thighR : b.thighL, shin = side ? b.shinR : b.shinL, foot = side ? b.footR : b.footL;
     if (!on && W < 0.02) { F.lock = false; F.step = -1; F.ox = F.oz = 0; F.dy = 0; continue; }
     if (!g) continue;
-    H.fk(foot, _a, _qf); H.fk(side ? b.toeR : b.toeL, _t, _qt);   // the clip's ankle, foot and toes, in character space
+    H.fk(foot, _a, _qf);
+    // The idle take has a wide stance and both heels behind the hips.
+    // Bring each ankle under its hip before taking a world-space anchor.
+    if (M.rest > .001 && on) {
+      _v.copy(_a);
+      _v.x += (sgn * .113 - _a.x) * M.rest;
+      _v.z += (b.hips.position.z - .03 - _a.z) * M.rest;
+      legSwing(thigh, shin, foot, _v, sgn, b, H);
+      H.fk(foot, _a, _qf);
+    }
+    H.fk(side ? b.toeR : b.toeL, _t, _qt);   // the clip's ankle, foot and toes, in character space
     // the sole: heel, ball and toe tip; whichever is lowest is the point the foot stands on (it pivots heel, then ball, then tip)
     _s[0].set(0, -0.085, -0.07).applyQuaternion(_qf).add(_a); _s[1].set(0, -0.03, 0).applyQuaternion(_qt).add(_t); _s[2].set(0, -0.03, 0.075).applyQuaternion(_qt).add(_t);
     let k = 0; for (let j = 1; j < 3; j++) if (_s[j].y < _s[k].y) k = j;
@@ -237,7 +322,15 @@ export function leadFeet(ch, s, b, g, dt, legIK, H) {
     // and a foot still swinging fast over the ground is held a little clear of it until it slows to land
     const clear = F.lock || !descending || (F.rt ?? 1) < 0.15 ? 0 : Math.min(0.02, Math.max(0, fv - 0.8) * 0.01) / sc;
     // (eased: near full stretch a centimetre of ankle height is many degrees of knee)
-    const dyT = (F.lock ? Math.max(-P.y * F.pin, -P.y) : Math.max(0, clear - P.y)) + lift; F.dy = F.lock ? dyT : (F.dy || 0) + (dyT - (F.dy || 0)) * (1 - Math.exp(-dt * 30));   // (planted: on the ground at once)
+    // A curb can be under just one boot. Probe the planted contact point
+    // instead of raising both feet when the centre of the body crosses it.
+    let floor = 0;
+    if (on && ch.footSupport && !ch.feetT && P.y < .28) {
+      const x = F.pin ? F.wx : pwx, z = F.pin ? F.wz : pwz;
+      const height = ch.footSupport(x, z, g.position.y + .22) - g.position.y;
+      if (Math.abs(height) < .23) floor = height / sc;
+    }
+    const dyT = (F.pin ? floor - P.y : Math.max(0, floor + clear - P.y)) + lift; F.dy = F.lock ? dyT : (F.dy || 0) + (dyT - (F.dy || 0)) * (1 - Math.exp(-dt * 30));   // (planted: on the ground at once)
     const ex = (tx - _a.x) * W, ez = (tz - _a.z) * W, ey = F.dy * W; F.e = [ex, ez, ey];
     if (Math.hypot(ex, ez, ey) < 1e-5) continue;   // the clip's own leg
     legSwing(thigh, shin, foot, _v.set(_a.x + ex, _a.y + ey, _a.z + ez), sgn, b, H);
@@ -269,7 +362,7 @@ function legSwing(thigh, shin, foot, T, sgn, b, H) {
   foot.quaternion.copy(_qtmp.copy(_qsh).invert().multiply(_qft));   // the foot keeps the clip's angle to the ground
 }
 
-// Through a jump the jump layer has the legs; the captured feet are pitched (toes down in flight, a heel or toe low on
+// In the air the jump clip has the legs; the captured feet are pitched (toes down in flight, a heel or toe low on
 // landing), so after it no sole point may be below the ground under him (gy: the ground's height in character space).
 export function leadGround(ch, b, H, gy, g, from, margin = 0) {
   const sc = ch.spec && ch.spec.build ? ch.spec.build.height : 1;

@@ -49,8 +49,13 @@ func _process(_dt: float) -> void:
 		if _dist(c, focus) <= load_dist:
 			_pending.remove_at(0)
 			var p := path_of(c)
-			ResourceLoader.load_threaded_request(p)
-			_loading[c["id"]] = c
+			# The headless dummy renderer races RID allocation when crowd meshes and
+			# cell scenes are created concurrently. Keep one cell per frame in tests.
+			if DisplayServer.get_name() == "headless":
+				_add_cell(c, load(p) as PackedScene)
+			else:
+				ResourceLoader.load_threaded_request(p)
+				_loading[c["id"]] = c
 	for id in _loading.keys():
 		var c: Dictionary = _loading[id]
 		var st := ResourceLoader.load_threaded_get_status(path_of(c))

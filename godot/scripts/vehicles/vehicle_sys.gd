@@ -122,6 +122,7 @@ func update(dt: float) -> void:
 	collision.tick()
 	for v in vehicles:
 		v.update_crash_decay(dt)
+		v.update_anim(dt)
 		if v.parked and v.shoving:
 			v.slide_shoved(dt)
 		v.update_box()

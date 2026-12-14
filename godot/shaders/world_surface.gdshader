@@ -10,9 +10,8 @@
 // The file also compiles on its own (kind 0) so it can be opened in the editor.
 //
 // Differences from the three.js version, all deliberate:
-//  - RF_PLANAR (the mirror pass for wet roads) is not ported. Godot's built-in screen-space reflections
-//    (Environment.ssr_enabled, set by TimeOfDay) draw the mirror, and the sky radiance cubemap fills in off-screen.
-//    This shader only has to keep wet roughness LOW (it does: wetLo 0.07..0.1 in pits, 0.022 in puddles) so SSR reads.
+//  - SSR and sky radiance cover the environment. A reflected camera limited to signs and shop interiors
+//    supplies the off-screen highlights on wet streets (ScreenLights, rf_sign_map).
 //  - rfFilmSpec / the highlight knee in opaque_fragment are not ported (they patched three's light loop).
 //  - uRfMip (upscaler derivative scale) dropped: Godot has no such upscaler path.
 //  - global uniforms: rf_wetness, rf_time, rf_rain (project.godot [shader_globals]).
@@ -39,6 +38,8 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 global uniform float rf_wetness;
 global uniform float rf_time;
 global uniform float rf_rain;
+global uniform sampler2D rf_sign_map : source_color, filter_linear, repeat_disable;
+global uniform float rf_sign_gain;
 
 uniform sampler2D tAlb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tNor : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -147,6 +148,18 @@ void rfTri(vec3 p, vec3 n, vec3 w, float scale, out vec4 alb, out vec3 nrm, out 
 		nrm += tn * w.z; arm += textureGrad(tArm, uv, gx.xy, gy.xy).rgb * w.z;
 	}
 	nrm = normalize(nrm); arm = mix(arm, vec3(1.0, arm.g, 0.0), rfP3.x);
+}
+
+// Two staggered grids of brief impact rings. A ring expires inside its cell,
+// leaving no cut at a cell boundary. The normal returns to rest as it spreads.
+vec2 rain_impact(vec2 coord, float clock) {
+	ivec2 id = ivec2(floor(coord));
+	float seed = rfHash(id);
+	vec2 delta = fract(coord) - vec2(0.37) - 0.26 * vec2(seed, rfHash(id + ivec2(3, 7)));
+	float age = fract(clock * (0.83 + 0.58 * seed) + seed * 27.0);
+	float radius = length(delta);
+	float wave = clamp((radius - age * 0.305) * 47.0, -3.14159, 3.14159);
+	return delta / max(0.001, radius) * sin(wave) * (1.0 - age) * (1.0 - age);
 }
 
 void fragment() {
@@ -526,6 +539,10 @@ void fragment() {
 		vec2 rx = dFdx(xz), ry = dFdy(xz);
 		vec2 rip = textureGrad(tNoise, xz * 0.55 + vec2(rf_time * 0.021, rf_time * 0.013), rx * 0.55, ry * 0.55).rg + textureGrad(tNoise, xz * 1.9 - vec2(rf_time * 0.017, rf_time * 0.03), rx * 1.9, ry * 1.9).gb - 1.0;
 		nt.xy += rip * (0.006 + 0.012 * rf_rain) * water;
+		if (rf_rain > 0.001 && camD < 17.0) {
+			vec2 drops = rain_impact(xz * 1.7, rf_time) + rain_impact(xz * 2.34 + 0.45, rf_time + 0.31);
+			nt.xy += drops * (0.135 * rf_rain * water * ss(17.0, 6.0, camD));
+		}
 	}
 	rfNW = normalize(tanA * nt.x + tanB * nt.y + ng * nt.z);
 	rfWater = water;
@@ -543,6 +560,27 @@ void fragment() {
 	#else
 	rfRough = clamp(max(rough, mix(0.16, 0.035, water)), 0.02, 1.0);
 	#endif
+	// A thin water layer between stones is smoother than the underlying aggregate.
+	// Keep the grain and normal variation most visible on the raised, drying crown.
+	float film = waterK * ss(0.22, 0.93, damp) * (0.36 + 0.64 * pit);
+	rfRough = mix(rfRough, min(rfRough, 0.22), film * 0.86);
+	base *= 1.0 - 0.26 * film;
+	if (rf_sign_gain > 0.0 && top && camD < 65.0) {
+		vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y);
+		vec2 slope = (mat3(VIEW_MATRIX) * (rfNW - ng)).xy;
+		float broken = (1.0 - water) * (1.0 - 0.7 * pit);
+		uv += vec2(slope.x, -slope.y) * (0.055 + broken * 0.15);
+		uv.y += (nzS.r - 0.5) * broken * 0.09;
+		// Five vertical taps stretch bright signs on the rough film, narrowing in pools.
+		float spread = 0.001 + 0.044 * broken;
+		vec2 dy = vec2(0.0, spread);
+		vec3 led = texture(rf_sign_map, uv).rgb * 0.36;
+		led += (texture(rf_sign_map, uv + dy).rgb + texture(rf_sign_map, uv - dy).rgb) * 0.22;
+		led += (texture(rf_sign_map, uv + 2.2 * dy).rgb + texture(rf_sign_map, uv - 2.2 * dy).rgb) * 0.10;
+		float fresnel = 0.055 + 0.945 * pow(1.0 - clamp(dot(ng, normalize(CAMERA_POSITION_WORLD - wp)), 0.0, 1.0), 4.0);
+		float edge = ss(0.0, 0.045, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+		EMISSION = led * (rf_sign_gain * edge * ss(65.0, 30.0, camD) * fresnel * mix(1.38 * film, 2.0, water));
+	}
 	rfAlb = base; rfMetal = metal;
 	rfAO = mix(mix(1.0, arm.r, 0.9), 1.0, water);
 	ALBEDO = rfAlb;

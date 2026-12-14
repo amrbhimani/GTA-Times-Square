@@ -2,12 +2,18 @@
 // interior, police and taxi equipment, and the wheels. buildCar() assembles one car type at one
 // level of detail and returns its geometry parts.
 import * as THREE from 'three';
-import { buildBody, Geo, xf, lerp, clamp } from './body.js';
+import { buildBody, Geo, Parts, xf, lerp, clamp } from './body.js';
 
 const W = [1, 1, 1];
 const DARK = [0.03, 0.03, 0.032], RUBBER = [0.028, 0.028, 0.03], CHROME = [0.84, 0.85, 0.87], ALLOY = [0.6, 0.61, 0.63], STEEL = [0.035, 0.035, 0.04];
 // (the cabin is seen through tinted glass, so its tones are lighter than real trim to survive the tint)
 const SEAT = [0.2, 0.165, 0.13], DASH = [0.045, 0.045, 0.05], DISC = [0.34, 0.33, 0.32];
+// cloth seats in two greys (bolsters darker than the centre panels), a light headliner (as in most cars: it gives the cabin
+// its shape when seen through the glass), a soft-touch dash top darker than its lower half
+const FAB = [0.075, 0.072, 0.07], FAB_IN = [0.13, 0.125, 0.118], FAB_D = [0.05, 0.048, 0.047], HEADL = [0.3, 0.29, 0.27];
+const DASH_T = [0.028, 0.028, 0.03], RIM = [0.032, 0.032, 0.034], CAST = [0.09, 0.09, 0.095];
+// the steering wheel's column rake (radians back from upright) and the rim radius: a typical saloon wheel (design choice)
+export const STEER_RAKE = 0.42, STEER_R = 0.185;
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const cyl = (r0, r1, h, seg = 16) => new THREE.CylinderGeometry(r0, r1, h, seg);
 
@@ -54,9 +60,17 @@ export function buildWheel(s, lvl) {
   // dark back plate so the wheel is not see-through, and the brake disc in front of it
   tyre.add(new THREE.CircleGeometry(Rr - 0.02, [8, 14, 24][lvl]), xf(-0.02, 0, 0, 0, Math.PI / 2, 0), [0.012, 0.012, 0.013]);
   rim.add(new THREE.TorusGeometry(Rr - 0.003, 0.0065, 6, [8, 20, 48][lvl]), xf(h - 0.017, 0, 0, 0, Math.PI / 2, 0), steel ? rc : [0.78, 0.79, 0.81]);
+  let fixed = null;
   if (hi) {
     rim.add(cyl(Rr * 0.8, Rr * 0.8, 0.024, 28), xf(face - 0.075, 0, 0, 0, 0, -Math.PI / 2), DISC);
     rim.add(cyl(Rr * 0.34, Rr * 0.36, 0.05, 20), xf(face - 0.06, 0, 0, 0, 0, -Math.PI / 2), [0.2, 0.2, 0.21]);
+    // the disc's friction ring (bright, machined) round a darker hat, and a cast-iron caliper gripping its rear edge: it
+    // steers with the wheel but does not spin (the exporter's 'caliper' part, src/vehicles/vehicle.js 'fixed')
+    rim.add(new THREE.RingGeometry(Rr * 0.48, Rr * 0.79, 28), xf(face - 0.062, 0, 0, 0, Math.PI / 2, 0), [0.52, 0.51, 0.5]);
+    fixed = new Geo();
+    const rc = Rr * 0.66;
+    for (const da of [-0.22, 0, 0.22]) fixed.add(box(0.05, 0.07, 0.075), new THREE.Matrix4().makeRotationX(Math.PI * 0.3 + da).multiply(xf(face - 0.072, rc, 0)), CAST);
+    fixed.add(box(0.022, 0.05, 0.2), new THREE.Matrix4().makeRotationX(Math.PI * 0.3).multiply(xf(face - 0.04, rc - 0.01, 0)), CAST);
   }
   if (!steel) {
     const n = s.spokes, twin = n >= 10;
@@ -82,7 +96,7 @@ export function buildWheel(s, lvl) {
     }
     rim.add(cyl(0.052, 0.06, 0.02, 16), xf(face + 0.03, 0, 0, 0, 0, -Math.PI / 2), s.rim === 'steel' ? CHROME : rc);
   }
-  return { tyre, rim };
+  return fixed ? { tyre, rim, fixed, fixedMat: 'metal' } : { tyre, rim };   // (cast iron: the shared metal under CAST vertex colour; the supercar's own wheel keeps its yellow lacquer)
 }
 
 // ---- lamps ----------------------------------------------------------------------------------------
@@ -286,10 +300,14 @@ function addLines(k) {
   }
 }
 
-// ---- interior: tub, dashboard, wheel, seats ------------------------------------------------------------
-function addInterior(k) {
+// ---- interior: tub, headliner, dashboard, steering wheel, seats ----------------------------------------------------------
+// Seen through the glass from outside and from the chase camera, so it is about shapes that read: seats with bolsters and
+// headrests on stalks (the gap under a headrest is what says "seat"), a dash with a padded top, vents and a lit cluster, a
+// light headliner, a rear-view mirror and sun visors. The steering wheel is its own group (an extra, 'steer') so a driven
+// car can turn it; anchors.steer = [x, y, z, rake] is its hub and column rake.
+function addInterior(k, anchors) {
   const { s, parts, W2, zBp } = k;
-  const m = parts.get('matte');
+  const m = parts.get('matte'), metal = parts.get('metal');
   const zf = s.cowlZ + 0.02, zr = k.trunk || s.bed ? s.rwBaseZ - 0.02 : k.zR + 0.12;
   const fy = s.yb + 0.16, wx = W2 - 0.1, by = k.belt(s.cowlZ);
   const quad = (pts, n, col) => { const id = pts.map((q) => m.v(q[0], q[1], q[2], n[0], n[1], n[2], col)); m.quad(id[0], id[1], id[2], id[3]); };
@@ -297,28 +315,78 @@ function addInterior(k) {
   quad([[-wx, fy, zf], [-wx, by + 0.1, zf], [wx, by + 0.1, zf], [wx, fy, zf]], [0, 0, -1], DASH);
   quad([[wx, fy, zr], [wx, k.belt(zr) + 0.02, zr], [-wx, k.belt(zr) + 0.02, zr], [-wx, fy, zr]], [0, 0, 1], DASH);
   if (k.trunk) quad([[-wx, k.belt(zr) + 0.02, zr], [-wx, k.belt(zr) + 0.02, zr + 0.5], [wx, k.belt(zr) + 0.02, zr + 0.5], [wx, k.belt(zr) + 0.02, zr]], [0, 1, 0], DASH);
-  // dashboard with a binnacle; instruments and centre screen glow faintly
+  // headliner: a strip of quads 4 cm under the roof from the windscreen header to the rear header
+  {
+    const hx = W2 - 0.2, n = 8, z0 = s.wsTopZ - 0.05, z1 = s.roofEndZ + 0.08;
+    for (let i = 0; i < n; i++) {
+      const za = lerp(z0, z1, i / n), zb = lerp(z0, z1, (i + 1) / n), ya = k.centre(za) - 0.045, yb = k.centre(zb) - 0.045;
+      quad([[-hx, ya, za], [hx, ya, za], [hx, yb, zb], [-hx, yb, zb]], [0, -1, 0], HEADL);
+    }
+    // sun visors folded up against the headliner, and the rear-view mirror on its stalk
+    const yv = k.centre(z0 - 0.1) - 0.065;
+    for (const sd of [1, -1]) m.add(box(0.36, 0.018, 0.16), xf(sd * 0.32, yv, z0 - 0.12, 0.12, 0, 0), HEADL);
+    const ym = k.centre(z0) - 0.12;
+    m.add(box(0.02, 0.06, 0.02), xf(0, ym + 0.05, z0 - 0.02), DASH);
+    m.add(box(0.25, 0.07, 0.035), xf(0, ym, z0 - 0.05, 0.1, 0, 0), DASH);
+    metal.add(box(0.23, 0.055, 0.004), xf(0, ym, z0 - 0.07, 0.1, 0, 0), [0.5, 0.52, 0.55]);
+  }
+  // dashboard: the body, a padded top with a rounded leading edge, the cluster hood, vents and the centre stack
   const dz = s.cowlZ - 0.24;
-  m.add(box(wx * 2, 0.26, 0.5), xf(0, by - 0.12, dz), DASH);
-  m.add(box(0.36, 0.08, 0.2), xf(0.37, by + 0.035, dz - 0.14), DASH);
+  m.add(box(wx * 2, 0.22, 0.5), xf(0, by - 0.14, dz), DASH);
+  m.add(box(wx * 2, 0.05, 0.46), xf(0, by - 0.01, dz + 0.02, 0.06, 0, 0), DASH_T);
+  m.add(cyl(0.04, 0.04, wx * 2, 10), xf(0, by - 0.03, dz - 0.23, 0, 0, Math.PI / 2), DASH_T);
+  m.add(box(0.36, 0.08, 0.2), xf(0.37, by + 0.035, dz - 0.14), DASH_T);
   parts.get('glow').add(new THREE.PlaneGeometry(0.26, 0.075), xf(0.37, by - 0.03, dz - 0.252, 0, Math.PI, 0), [0.55, 0.75, 1]);
   parts.get('glow').add(new THREE.PlaneGeometry(0.23, 0.13), xf(0, by - 0.06, dz - 0.252, 0, Math.PI, 0), [0.7, 0.85, 1]);
-  // steering wheel on the driver's side (+X)
-  m.add(new THREE.TorusGeometry(0.18, 0.016, 8, 24), xf(0.37, by - 0.04, dz - 0.36, -0.42, 0, 0), [0.03, 0.03, 0.032]);
-  m.add(box(0.3, 0.035, 0.025), xf(0.37, by - 0.04, dz - 0.36, -0.42, 0, 0), [0.03, 0.03, 0.032]);
-  m.add(cyl(0.025, 0.03, 0.26, 8), xf(0.37, by - 0.06, dz - 0.25, 1.15, 0, 0), DASH);
-  // seats
-  const seat = (x, z, w) => {
-    m.add(box(w, 0.13, 0.5), xf(x, fy + 0.2, z + 0.05, -0.06, 0, 0), SEAT);
-    m.add(box(w - 0.02, 0.62, 0.12), xf(x, fy + 0.54, z - 0.25, -0.2, 0, 0), SEAT);
-    m.add(box(0.26, 0.17, 0.1), xf(x, fy + 0.94, z - 0.33, -0.15, 0, 0), SEAT);
+  for (const vx of [wx - 0.12, 0.13, -0.13, -wx + 0.12]) {
+    m.add(box(0.13, 0.055, 0.02), xf(vx, by - 0.09, dz - 0.25), [0.012, 0.012, 0.013]);
+    for (let i = 0; i < 3; i++) metal.add(box(0.12, 0.004, 0.012), xf(vx, by - 0.108 + i * 0.018, dz - 0.258), [0.3, 0.3, 0.32]);
+  }
+  m.add(box(0.3, 0.3, 0.12), xf(0, by - 0.3, dz - 0.2, -0.25, 0, 0), DASH);
+  m.add(cyl(0.025, 0.03, 0.26, 8), xf(0.37, by - 0.06, dz - 0.25, 1.15, 0, 0), DASH);             // steering column shroud
+  // the steering wheel (its own group): rim, three spokes, the airbag boss, a thin bright trim on the spokes
+  const sp = [0.37, by - 0.04, dz - 0.36];
+  anchors.steer = [sp[0], sp[1], sp[2], STEER_RAKE];
+  const steer = new Parts(), wm = xf(sp[0], sp[1], sp[2], -STEER_RAKE, 0, 0), at = (mm) => wm.clone().multiply(mm);
+  steer.get('matte').add(new THREE.TorusGeometry(STEER_R, 0.017, 10, 36), wm, RIM);
+  for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI]) {
+    steer.get('matte').add(box(0.13, 0.04, 0.02), at(xf(0, 0, -0.012, 0, 0, a)).multiply(xf(0.1, 0, 0)), RIM);
+    steer.get('metal').add(box(0.08, 0.006, 0.004), at(xf(0, 0, -0.001, 0, 0, a)).multiply(xf(0.11, 0, 0)), [0.55, 0.56, 0.58]);
+  }
+  steer.get('matte').add(box(0.13, 0.1, 0.06), at(xf(0, -0.005, -0.025)), RIM);
+  steer.get('matte').add(cyl(0.05, 0.05, 0.03, 12), at(xf(0, -0.005, 0.005, Math.PI / 2, 0, 0)), [0.045, 0.045, 0.048]);
+  // seats: cushion and back with side bolsters, a lighter centre panel, the headrest on two stalks
+  const seat = (x, z, w, rear) => {
+    const cush = xf(x, fy + 0.2, z + 0.05, -0.06, 0, 0), back = xf(x, fy + 0.54, z - 0.25, -0.2, 0, 0);
+    m.add(box(w - 0.12, 0.12, 0.48), cush, FAB_IN);
+    m.add(box(w - 0.12, 0.56, 0.1), back, FAB_IN);
+    for (const sd of [1, -1]) {
+      m.add(box(0.07, 0.16, 0.5), cush.clone().multiply(xf(sd * (w / 2 - 0.035), 0.03, 0)), FAB_D);
+      m.add(box(0.07, 0.58, rear ? 0.12 : 0.17), back.clone().multiply(xf(sd * (w / 2 - 0.035), 0, rear ? 0.0 : 0.03)), FAB_D);
+    }
+    m.add(box(w - 0.02, 0.06, 0.12), back.clone().multiply(xf(0, 0.3, 0)), FAB);
+    if (rear) return;
+    const hr = back.clone().multiply(xf(0, 0.43, -0.02));
+    m.add(box(0.25, 0.15, 0.09), hr, FAB);
+    for (const sd of [1, -1]) metal.add(cyl(0.006, 0.006, 0.1, 6), back.clone().multiply(xf(sd * 0.07, 0.33, -0.02)), [0.5, 0.5, 0.52]);
   };
   const zs = zBp + 0.2;
-  seat(0.37, zs, 0.5); seat(-0.37, zs, 0.5);
+  seat(0.37, zs, 0.5, false); seat(-0.37, zs, 0.5, false);
   const zrs = zs - 0.86;
-  if (zrs - 0.4 > zr) { seat(0.38, zrs, 0.62); seat(-0.38, zrs, 0.62); m.add(box(0.2, 0.5, 0.12), xf(0, fy + 0.5, zrs - 0.25, -0.2, 0, 0), SEAT); }
+  if (zrs - 0.4 > zr) {
+    for (const sd of [1, -1]) seat(sd * 0.38, zrs, 0.62, true);
+    m.add(box(0.2, 0.5, 0.12), xf(0, fy + 0.5, zrs - 0.25, -0.2, 0, 0), FAB_IN);
+    for (const sd of [1, -1]) {   // rear headrests
+      const hr = xf(sd * 0.4, fy + 0.95, zrs - 0.33, -0.2, 0, 0);
+      m.add(box(0.24, 0.13, 0.08), hr, FAB);
+      metal.add(cyl(0.006, 0.006, 0.08, 6), hr.clone().multiply(xf(0.06, -0.1, 0)), [0.5, 0.5, 0.52]);
+      metal.add(cyl(0.006, 0.006, 0.08, 6), hr.clone().multiply(xf(-0.06, -0.1, 0)), [0.5, 0.5, 0.52]);
+    }
+  }
   m.add(box(0.2, 0.16, 0.6), xf(0, fy + 0.17, zs + 0.15), DASH); // centre console
-  return { seat: [0.37, fy + 0.84, zs - 0.12] };
+  m.add(cyl(0.012, 0.016, 0.1, 8), xf(0, fy + 0.3, zs + 0.3, -0.25, 0, 0), DASH);    // gear selector
+  m.add(new THREE.SphereGeometry(0.028, 10, 8), xf(0, fy + 0.355, zs + 0.315), RIM);
+  return { seat: [0.37, fy + 0.84, zs - 0.12], extra: { name: 'steer', pivot: sp, parts: steer } };
 }
 
 // A patch on the body side that may run across a front door: at full detail it is cut at the B pillar and the
@@ -398,7 +466,8 @@ export function buildCar(spec, lvl) {
   const hi = lvl === 2, k = buildBody(spec, lvl);
   const anchors = addLamps(k);
   addFascia(k, anchors);
-  if (hi) { addLines(k); Object.assign(anchors, addInterior(k)); }
+  let extras;
+  if (hi) { addLines(k); const cab = addInterior(k, anchors); anchors.seat = cab.seat; extras = [cab.extra]; }
   else anchors.seat = [0.37, spec.yb + 1.0, k.zBp + 0.08];
   if (spec.police) addPolice(k, anchors);
   if (spec.style === 'taxi') addTaxi(k, anchors);
@@ -411,5 +480,5 @@ export function buildCar(spec, lvl) {
     k.surf(k.zD0, k.rowAtY(k.zD0, k.belt(k.zD0) - 0.3), p, 1);
     anchors.door = { zHinge: k.zD0, zRear: k.zBp, xHinge: p.x - 0.03, handle, pull: [handle[0] - k.doorT - 0.05, handle[1] - 0.08, handle[2] + 0.22], len: k.zD0 - k.zBp };
   }
-  return { parts: k.parts, wheel: buildWheel(spec, lvl), anchors, spec, hi, lvl };
+  return { parts: k.parts, wheel: buildWheel(spec, lvl), anchors, spec, hi, lvl, extras };
 }

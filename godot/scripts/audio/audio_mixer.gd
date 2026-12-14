@@ -5,34 +5,46 @@ extends Node
 ##
 ##   mixer.play("crash_heavy", {pos = Vector3, gain = 1.0, rate = 1.0, delay = 0.0})   one-shot, positional if pos is given
 ##   var h := mixer.loop("siren_wail", {pos = v.pos, gain = 1.0, rate = 1.0})          -> AudioMixer.Loop
-##   h.set_gain(g) / h.set_rate(r) / h.set_pos(p) / h.set_load(l) / h.stop()           (set_rate = revs 0..1 for "engine",
-##                                                                                     road speed 0..1 for "tires_wet",
-##                                                                                     pitch multiplier for sirens)
+##   h.set_gain(g) / h.set_rate(r) / h.set_pos(p) / h.stop()                           (set_rate = pitch multiplier for sirens)
 ##   mixer.set_mix({master = 1.0, music = 0.5, sfx = 1.0, ambience = 0.7})             bus levels (linear)
 ##   mixer.set_intensity(0..1)   music intensity       mixer.on_wanted(level, prev)   wanted 0..5 -> intensity 0, .4 .. 1
 ##   mixer.set_rain(0..1)        rain bed              mixer.sounds / mixer.loop_names   what exists
+##   mixer.horn(vehicle, on)     a car's horn (nothing calls it yet: no horn input exists)
 ## Hooks (all optional, call what the scene has): bind_events(GameEvents) bind_player(Player) bind_sys(VehicleSys) bind_tod(TimeOfDay).
 ##   events   shot, impact, vehicle_hit, wanted, enter_vehicle, exit_vehicle, footstep, jump, land, mission, weapon_hit_person, sound
 ##   player   footstep / jumped / landed / entered_vehicle / exited_vehicle (when not already coming through GameEvents)
-##   sys      engine + tyre loops for the nearest six moving cars (revs from road speed through five gears, load from throttle),
-##            sirens (with Doppler) and radio on police cars, tyre skid on handbrake / hard braking, VehicleSys.vehicle_hit
-## Buses: Master (compressor + limiter) <- Music, Ambience (<- Rain, a low-pass that closes in a car), SFX (a street reverb),
-## SFXWet (sounds with a big reverb send, a wetter reverb). Godot has no convolution reverb, so the street IR
-## (street_ir.wav) is approximated with AudioEffectReverb. Spatial rules are the JS ones (engine.js spatial()): inverse
+##   sys      a CarAudio for the nearest six running cars (car_audio.gd: an automatic gearbox per engine family drives rpm and
+##            load; the engine cells play sample-locked at one pitch; tyre roar / wet hiss by road speed; screech from tyre slip;
+##            Doppler on all of it), exhaust pops, kerb thumps, wind for the car the listener rides in, start-up / shut-off on
+##            enter / exit, sirens (with Doppler) and radio on police cars, crashes scaled by impact speed (VehicleSys.vehicle_hit)
+## Buses: Master (compressor + limiter) <- Music, Ambience (<- Rain, a low-pass that closes in a car), SFX (a street reverb;
+## <- Engines, Road = tyres / screech / wind), SFXWet (sounds with a big reverb send, a wetter reverb). Godot has no
+## convolution reverb, so the street IR (street_ir.wav) is approximated with AudioEffectReverb. Spatial rules are the JS ones (engine.js spatial()): inverse
 ## distance with the 0.85 factor, extra fall-off beyond 60 m, speed-of-sound delay beyond 12 m, a low-pass beyond 20 m;
 ## Godot's own attenuation is switched off and the volume is set here, Godot still does the panning.
-## Verification: describe() lists what is playing (voices, loop layers with weights and dB); bus_peaks() the bus meters.
+## Verification: describe() lists what is playing (voices, loops, cars with rpm / gear / load); engine_loops() the car voices;
+## bus_peaks() the bus meters. tools/audio_rec.gd + tools/audio_analyse.py record and measure the mix.
 
 const DATA := "res://data/"
 const MAX_VOICES := 28
 const SPEED_OF_SOUND := 343.0
 const WANTED_INTENSITY: Array[float] = [0.0, 0.4, 0.58, 0.72, 0.86, 1.0]
-const GEARS: Array[float] = [9.0, 17.0, 27.0, 39.0, 60.0]
+const MAX_CARS := 6                 # cars with an engine voice (nearest first)
+const MAX_CAR_DIST := 90.0          # m: no engine voice beyond (attenuation is below -28 dB there)
+const KERB_JOLT := 0.9              # m/s change of the body's vertical speed in one frame that is heard as a kerb strike
+const WIND_FULL_SPEED := 45.0       # m/s at which the wind loop is at its full level
+const START_CATCH := 1.45           # s into engine_start_* when the running loop takes over
+const START_DELAY := 0.8            # s after getting in that the starter turns
+const DUCK_THRESHOLD_DB := -18.0    # SFXWet level above which music and ambience duck (ratio 4)
 const BUS_MUSIC := "Music"
 const BUS_SFX := "SFX"
 const BUS_WET := "SFXWet"
 const BUS_AMB := "Ambience"
 const BUS_RAIN := "Rain"
+const BUS_ENGINE := "Engines"       # car engines (-> SFX)
+const BUS_ROAD := "Road"            # tyres, screech, wind (-> SFX)
+## the player's weapon id (weapons.gd DEFS) -> its shot; ids not listed (fists, knife, launcher, grenade) fire no gunshot
+const GUN_SOUND := {"pistol": "pistol_shot", "rifle": "rifle_shot", "shotgun": "shotgun_shot", "sniper": "sniper_shot"}
 const ALIAS := {
 	"gunshot": "pistol_shot", "shot": "pistol_shot", "pistol": "pistol_shot", "dry_fire": "pistol_dry", "casing": "shell_casing",
 	"shell": "shell_casing", "footstep": "footstep_wet", "step": "footstep_wet", "door_open": "car_door_open",
@@ -40,13 +52,17 @@ const ALIAS := {
 	"star_up": "ui_star_up", "star_down": "ui_star_down", "complete": "mission_complete", "failed": "mission_failed",
 	"impact": "impact_concrete", "impact_asphalt": "impact_concrete", "impact_water": "splash", "impact_wood": "impact_concrete",
 	"siren": "siren_wail", "ambience": "ambience_city", "ambient": "ambience_city", "city": "ambience_city",
-	"tires": "tires_wet", "tyres": "tires_wet", "radio": "police_radio", "steam": "steam_hiss", "drips": "rain_drips",
-	"rain": "rain_bed", "engine_loop": "engine",
+	"radio": "police_radio", "steam": "steam_hiss", "drips": "rain_drips", "rain": "rain_bed", "blast": "blast_outdoor",
 }
 
 var cfg: Dictionary = {}
 var oneshots: Dictionary = {}
 var loops_def: Dictionary = {}
+var engines_def: Dictionary = {}
+## the car the listener rides in when there is no Player (tests); see focus_car()
+var focus_vehicle: Vehicle = null
+## smoothed main-thread cost of the car audio per frame, microseconds
+var car_usec: float = 0.0
 var sounds: Array = []
 var loop_names: Array = []
 var intensity: float = 0.0
@@ -74,7 +90,16 @@ var _bed: Loop = null
 var _rain_bed: Loop = null
 var _rain_in: float = 0.0
 var _sys: VehicleSys = null
-var _cars: Dictionary = {}          # Vehicle -> {eng, tires, siren, radio, rate, load, dop, last_d, stamp, idx}
+var _cars: Dictionary = {}          # Vehicle -> {car: CarAudio, siren, radio, horn, dop, last_d, stamp, idx}
+var _eng_streams: Dictionary = {}   # engine family -> {"ri_li": looping AudioStreamWAV}
+var _tyre_list: Array[AudioStreamWAV] = []
+var _engine_off: Dictionary = {}    # Vehicle -> true: the player switched it off getting out
+var _starting: Dictionary = {}      # Vehicle -> clock time the started engine's loop takes over
+var _wind: AudioStreamPlayer = null
+var _wind_level: float = 0.0
+var _clock: float = 0.0             # seconds of _process time (deterministic under --fixed-fps / the movie writer)
+var _rng := RandomNumberGenerator.new()
+var _player_weapon: String = "pistol"   # GameEvents.weapon: what the player holds
 var _car_seq: int = 0
 var _events: GameEvents = null
 var _player: Player = null
@@ -95,6 +120,8 @@ func _ready() -> void:
 	cfg = v if v is Dictionary else {}
 	oneshots = cfg.get("oneshots", {})
 	loops_def = cfg.get("loops", {})
+	engines_def = cfg.get("engines", {})
+	_rng.seed = 20261208
 	sounds = oneshots.keys()
 	loop_names = loops_def.keys()
 	_setup_buses()
@@ -112,6 +139,8 @@ func _setup_buses() -> void:
 	_ensure_bus(BUS_SFX, "Master", float(mix.get("sfx", 1.0)))
 	_ensure_bus(BUS_WET, "Master", float(mix.get("sfx", 1.0)))
 	_ensure_bus(BUS_RAIN, BUS_AMB, 1.0)
+	_ensure_bus(BUS_ENGINE, BUS_SFX, 1.0)
+	_ensure_bus(BUS_ROAD, BUS_SFX, 1.0)
 	# master chain (the JS: compressor -2 / limiter; the web compressors' make-up gain nets to unity, so no trim here)
 	var m := AudioServer.get_bus_index("Master")
 	if AudioServer.get_bus_effect_count(m) == 0:
@@ -128,6 +157,18 @@ func _setup_buses() -> void:
 	# street reverb on the sfx buses (approximates street_ir.wav: slap-backs between facades 28 m apart, a darkening tail < 1.5 s)
 	_add_reverb(BUS_SFX, 0.14)
 	_add_reverb(BUS_WET, 0.36)
+	# ducking: the loud, wet one-shots (gunfire, crashes, blasts all send >= 0.3 to SFXWet) push the music and the city bed down a few
+	# dB for a moment, so a shot cuts through instead of piling onto the bed (engines are on SFX and never duck anything)
+	for bus in [BUS_MUSIC, BUS_AMB]:
+		var bi := AudioServer.get_bus_index(bus)
+		if AudioServer.get_bus_effect_count(bi) == 0:
+			var duck := AudioEffectCompressor.new()
+			duck.sidechain = BUS_WET
+			duck.threshold = DUCK_THRESHOLD_DB
+			duck.ratio = 4.0
+			duck.attack_us = 5000.0
+			duck.release_ms = 450.0
+			AudioServer.add_bus_effect(bi, duck)
 	var r := AudioServer.get_bus_index(BUS_RAIN)
 	if AudioServer.get_bus_effect_count(r) == 0:
 		var lp := AudioEffectLowPassFilter.new()
@@ -179,7 +220,7 @@ func bus_peak_db(bus: String) -> float:
 
 func bus_peaks() -> Dictionary:
 	var d := {}
-	for b in ["Master", BUS_MUSIC, BUS_SFX, BUS_WET, BUS_AMB, BUS_RAIN]:
+	for b in ["Master", BUS_MUSIC, BUS_SFX, BUS_WET, BUS_AMB, BUS_RAIN, BUS_ENGINE, BUS_ROAD]:
 		d[b] = snappedf(bus_peak_db(b), 0.1)
 	return d
 
@@ -196,17 +237,22 @@ func _stream(file: String) -> AudioStreamWAV:
 	_streams[file] = s
 	return s
 
-## a looping copy (imported WAVs have no loop points: the export's loops are cut to loopEnd and cross-faded into themselves)
-func _loop_stream(file: String) -> AudioStreamWAV:
+## a looping copy of an audio.json file entry ({file, loopSamples}): imported WAVs have no loop points; the export's loop files are
+## seamless over loopSamples and carry a few samples past it that repeat the start (Godot interpolates across the loop point from them)
+func _loop_stream(entry: Dictionary) -> AudioStreamWAV:
+	var file := String(entry.get("file", ""))
 	if _loop_streams.has(file):
 		return _loop_streams[file]
 	var base := _stream(file)
 	if base == null:
 		return null
+	if not entry.has("loopSamples"):
+		push_error("[audio] %s has no loopSamples: re-run pnpm godot:export -- --only=audio" % file)
+		return null
 	var s := base.duplicate() as AudioStreamWAV
 	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	s.loop_begin = 0
-	s.loop_end = int(round(base.get_length() * base.mix_rate))
+	s.loop_end = int(entry["loopSamples"])
 	_loop_streams[file] = s
 	return s
 
@@ -236,7 +282,7 @@ static func attenuation(d: float, ref: float) -> float:
 	return a
 
 func _now() -> float:
-	return Time.get_ticks_msec() * 0.001
+	return _clock
 
 # ===========================================================================================
 # one-shots
@@ -365,6 +411,9 @@ func loop(name: String, opts: Dictionary = {}) -> Loop:
 	if n == "":
 		push_warning("[audio] unknown loop: " + name)
 		return Loop.new()      # a stopped, inert handle
+	if String(loops_def[n].get("kind", "static")) == "grid":
+		push_error("[audio] %s is a grid the car voices play (CarAudio), not a loop" % n)
+		return Loop.new()
 	if n == "ambience_city" and _bed != null and not _bed.stopped:
 		if opts.has("gain"):
 			_bed.set_gain(float(opts["gain"]))
@@ -376,8 +425,7 @@ func loop(name: String, opts: Dictionary = {}) -> Loop:
 	l.kind = String(l.def.get("kind", "static"))
 	l.positional = bool(l.def.get("positional", false))
 	l.gain = float(opts.get("gain", 1.0))
-	l.rate = float(opts.get("rate", 0.0 if n in ["engine", "tires_wet"] else 1.0))
-	l.rate_s = l.rate
+	l.rate = float(opts.get("rate", 1.0))
 	if opts.has("pos"):
 		l.set_pos(opts["pos"])
 	l.fade = 0.0 if not opts.has("fade") else float(opts["fade"])
@@ -391,7 +439,7 @@ func _start_music() -> void:
 	if m.is_empty():
 		return
 	for lay in m["layers"]:
-		var s := _loop_stream(String(lay["file"]))
+		var s := _loop_stream(lay)
 		var p := AudioStreamPlayer.new()
 		p.stream = s
 		p.bus = BUS_MUSIC
@@ -445,6 +493,7 @@ func set_rain(r: float) -> void:
 
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
+	_clock += dt
 	_update_listener()
 	# music
 	if not _music.is_empty():
@@ -497,28 +546,62 @@ func _update_rain(dt: float) -> void:
 	if fx != null:
 		fx.cutoff_hz = lerpf(20500.0, 900.0, _rain_in)
 
-# ---- automatic vehicle audio -----------------------------------------------------------------
-
-static func engine_rate(v: Vehicle) -> float:
-	var s := absf(v.speed)
-	var th := absf(v.controls.throttle)
-	if s < 0.4:
-		return 0.05 + 0.3 * th
-	var i := 0
-	while i < GEARS.size() - 1 and s > GEARS[i] * 0.93:
-		i += 1
-	return minf(1.0, 0.12 + 0.72 * (s / GEARS[i]) + 0.12 * th)
+# ---- automatic vehicle audio (CarAudio: drivetrain + engine / tyre / screech voices per car) ------------------------------
 
 func bind_sys(sys: VehicleSys) -> void:
 	_sys = sys
 	if not sys.vehicle_hit.is_connected(_on_vehicle_hit):
 		sys.vehicle_hit.connect(_on_vehicle_hit)
 
+## the car the listener rides in (wind noise, start-up / shut-off): the player's car, or what a test sets
+func focus_car() -> Vehicle:
+	if focus_vehicle != null and is_instance_valid(focus_vehicle):
+		return focus_vehicle
+	if _player != null and is_instance_valid(_player) and _player.mode == "car":
+		return _player.vehicle
+	return null
+
+## how wet the road is 0..1 (the physics' weather grip: 1 dry, 0.85 soaked; or the rain itself)
+func road_wet() -> float:
+	var w := rain
+	if _sys != null:
+		w = maxf(w, clampf((1.0 - _sys.weather_grip) / 0.15, 0.0, 1.0))
+	return w
+
+## a running engine: not parked, not switched off by the player getting out, past its start-up
+func _engine_running(v: Vehicle) -> bool:
+	return (not v.parked or absf(v.speed) > 0.15) and not _engine_off.has(v)
+
+func _car_streams(fam: String) -> Dictionary:
+	if _eng_streams.has(fam):
+		return _eng_streams[fam]
+	var d := {}
+	var files: Dictionary = engines_def["families"][fam]["files"]
+	for k in files:
+		d[k] = _loop_stream(files[k])
+	_eng_streams[fam] = d
+	return d
+
+func _tyre_streams() -> Array[AudioStreamWAV]:
+	if _tyre_list.is_empty():
+		for name in ["tires_dry", "tires_wet"]:
+			var files: Dictionary = loops_def[name]["files"]
+			for i in files.size():
+				_tyre_list.append(_loop_stream(files[str(i)]))
+	return _tyre_list
+
 func _update_cars(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
 	var stamp := Engine.get_process_frames()
 	var n_eng := 0
 	var sirens_on := wanted > 0
-	# (the six nearest moving cars get an engine; the list is walked in order like the JS)
+	var focus := focus_car()
+	var wet := road_wet()
+	var eng_level := float(engines_def.get("level", 0.42))
+	var eng_ref := float(engines_def.get("ref", 5.0))
+	var tyre_level := float(loops_def["tires_dry"]["gain"]) * float(loops_def["tires_dry"]["level"])
+	var tyre_ref := float(loops_def["tires_dry"]["refDistance"])
+	# (the six nearest running cars get a voice; the list is walked nearest first)
 	var near: Array = []
 	for v in _sys.vehicles:
 		if is_instance_valid(v):
@@ -526,16 +609,16 @@ func _update_cars(dt: float) -> void:
 	near.sort_custom(func(a: Vehicle, b: Vehicle) -> bool:
 		return _listener_pos.distance_squared_to(a.pos) < _listener_pos.distance_squared_to(b.pos))
 	for v: Vehicle in near:
-		var moving := (not v.parked) or absf(v.speed) > 0.15
 		var d2 := _listener_pos.distance_squared_to(v.pos)
-		var want_eng := moving and d2 < 80.0 * 80.0 and n_eng < 6
+		var running := _engine_running(v)
+		var want_eng := (running or _starting.has(v)) and d2 < MAX_CAR_DIST * MAX_CAR_DIST and n_eng < MAX_CARS
 		var want_siren := v.is_police and (sirens_on or bool(v.light_state.siren)) and d2 < 260.0 * 260.0
 		var want_radio := v.is_police and d2 < 28.0 * 28.0 and absf(v.speed) < 3.0
 		var c: Dictionary = _cars.get(v, {})
 		if c.is_empty():
 			if not want_eng and not want_siren and not want_radio:
 				continue
-			c = {"eng": null, "tires": null, "siren": null, "radio": null, "rate": 0.06, "load": 0.3, "dop": 1.0, "last_d": -1.0, "idx": _car_seq}
+			c = {"car": null, "siren": null, "radio": null, "horn": null, "dop": 1.0, "last_d": -1.0, "idx": _car_seq}
 			_car_seq += 1
 			_cars[v] = c
 		c["stamp"] = stamp
@@ -546,26 +629,35 @@ func _update_cars(dt: float) -> void:
 		c.dop = float(c.dop) + (dtgt - float(c.dop)) * (1.0 - pow(1.0 - 0.12, dt * 60.0))
 		if want_eng:
 			n_eng += 1
-			if c.eng == null:
-				c.eng = loop("engine", {"pos": v.pos, "gain": 1.0})
-				c.tires = loop("tires_wet", {"pos": v.pos, "gain": 1.0, "rate": 0.0})
-			var sp := absf(v.speed)
-			var th := absf(v.controls.throttle)
-			(c.eng as Loop).set_pos(v.pos)
-			c.rate = float(c.rate) + (engine_rate(v) - float(c.rate)) * (1.0 - pow(1.0 - 0.18, dt * 60.0))
-			c.load = float(c.load) + (th - float(c.load)) * (1.0 - pow(1.0 - 0.2, dt * 60.0))
-			(c.eng as Loop).set_rate(float(c.rate))
-			(c.eng as Loop).set_load(0.15 + 0.85 * float(c.load))
-			(c.tires as Loop).set_pos(v.pos)
-			(c.tires as Loop).set_rate(minf(1.0, sp / 32.0))
-			# locked or sliding wheels
-			if sp > 8.0 and (v.controls.handbrake or v.controls.brake > 0.85):
-				play("tire_skid", {"pos": v.pos, "gain": minf(1.0, 0.5 + sp / 40.0)})
-		elif c.eng != null:
-			(c.eng as Loop).stop()
-			(c.tires as Loop).stop()
-			c.eng = null
-			c.tires = null
+			var ca: CarAudio = c.car
+			if ca == null:
+				var fam := String(engines_def["types"].get(v.type, "i4"))
+				ca = CarAudio.new(v, fam, engines_def["families"][fam])
+				ca.build(self, BUS_ENGINE, BUS_ROAD, _car_streams(fam), (engines_def["loads"] as Array).size(), _tyre_streams(),
+					loops_def["tires_dry"]["axes"]["rate"], loops_def["tires_wet"]["axes"]["rate"])
+				c.car = ca
+			var ev := ca.step(dt, _rng)
+			ca.dop = float(c.dop)
+			ca.att = attenuation(d, eng_ref)
+			# start-up: the engine voice is gated until the starter has caught (or the car is already rolling)
+			var gate_to := 1.0
+			if _starting.has(v):
+				if _clock < float(_starting[v]) and absf(v.speed) < 1.0:
+					gate_to = 0.0
+				else:
+					_starting.erase(v)
+			if not running and not _starting.has(v):
+				gate_to = 0.0
+			ca.gate += (gate_to - ca.gate) * (1.0 - exp(-dt / (0.12 if gate_to > ca.gate else 0.06)))
+			var fgain := float(ca.fdef.gain) * eng_level
+			ca.apply(fgain * ca.att, tyre_level * attenuation(d, tyre_ref), wet)
+			if ev.pop:
+				play("exhaust_pop", {"pos": v.pos, "gain": _rng.randf_range(0.45, 1.0)})
+			_update_skid(ca, dt, d)
+			_kerb(ca, dt)
+		elif c.car != null:
+			(c.car as CarAudio).free_players()
+			c.car = null
 		if want_siren:
 			if c.siren == null:
 				c.siren = loop("siren_yelp" if int(c.idx) % 2 == 1 else "siren_wail", {"pos": v.pos, "gain": 1.0})
@@ -581,14 +673,83 @@ func _update_cars(dt: float) -> void:
 		elif c.radio != null:
 			(c.radio as Loop).stop()
 			c.radio = null
+		if c.horn != null:
+			(c.horn as Loop).set_pos(v.pos)
 	# sweep cars that were not visited this frame (gone)
 	for v in _cars.keys():
 		var c: Dictionary = _cars[v]
 		if int(c.stamp) != stamp or not is_instance_valid(v):
-			for k in ["eng", "tires", "siren", "radio"]:
+			if c.car != null:
+				(c.car as CarAudio).free_players()
+			for k in ["siren", "radio", "horn"]:
 				if c[k] != null:
 					(c[k] as Loop).stop()
 			_cars.erase(v)
+	_update_wind(focus, dt)
+	car_usec = car_usec * 0.95 + float(Time.get_ticks_usec() - t0) * 0.05
+
+## the screech loop of one car: level from the tyres' slip, pitch rising a little with it
+func _update_skid(ca: CarAudio, dt: float, d: float) -> void:
+	var s := ca.slip_amount()
+	ca.screech += (s - ca.screech) * (1.0 - exp(-dt / (0.04 if s > ca.screech else 0.12)))
+	var def: Dictionary = loops_def["tire_screech"]
+	if ca.skid == null:
+		if ca.screech < 0.02:
+			return
+		ca.skid = CarAudio._player3d(self, BUS_ROAD, _loop_stream(def))
+		ca.skid.play(_rng.randf() * float(def["loopEnd"]))
+	var g := float(def["gain"]) * float(def["level"]) * attenuation(d, float(def["refDistance"])) * ca.screech
+	ca.skid.volume_db = linear_to_db(maxf(g, 1e-5))
+	ca.skid.pitch_scale = (0.9 + 0.16 * ca.screech + absf(ca.v.speed) / 250.0) * ca.dop
+	ca.skid.global_position = ca.v.pos
+	if ca.screech < 0.01:
+		ca.skid.queue_free()
+		ca.skid = null
+
+## a wheel hitting a kerb or dropping off one: a jump in the body's vertical speed
+func _kerb(ca: CarAudio, dt: float) -> void:
+	var y := ca.v.pos.y
+	if is_nan(ca.last_y) or dt < 1e-4:
+		ca.last_y = y
+		return
+	var vy := (y - ca.last_y) / dt
+	var jolt := absf(vy - ca.last_vy)
+	ca.last_y = y
+	ca.last_vy = vy
+	if jolt > KERB_JOLT and absf(ca.v.speed) > 2.0:
+		play("kerb_thump", {"pos": ca.v.pos, "gain": clampf(jolt / (KERB_JOLT * 4.0), 0.2, 1.0)})
+
+## wind past the car the listener rides in (non-positional): level rises with the square of the speed, the band with the speed
+func _update_wind(focus: Vehicle, dt: float) -> void:
+	var sp := absf(focus.speed) if focus != null else 0.0
+	var k := clampf(sp / WIND_FULL_SPEED, 0.0, 1.5)
+	_wind_level += (k * k - _wind_level) * (1.0 - exp(-dt / 0.3))
+	if _wind == null:
+		if _wind_level < 0.01:
+			return
+		var def: Dictionary = loops_def["wind_car"]
+		_wind = AudioStreamPlayer.new()
+		_wind.stream = _loop_stream(def)
+		_wind.bus = BUS_ROAD
+		add_child(_wind)
+		_wind.play()
+	var dw: Dictionary = loops_def["wind_car"]
+	_wind.volume_db = linear_to_db(maxf(float(dw["gain"]) * float(dw["level"]) * _wind_level, 1e-5))
+	_wind.pitch_scale = 0.75 + 0.35 * minf(k, 1.2)
+
+## the horn of a car on / off (a positional loop that follows the car)
+func horn(v: Vehicle, on: bool) -> void:
+	var c: Dictionary = _cars.get(v, {})
+	if on:
+		if c.is_empty():
+			c = {"car": null, "siren": null, "radio": null, "horn": null, "dop": 1.0, "last_d": -1.0, "idx": _car_seq, "stamp": Engine.get_process_frames()}
+			_car_seq += 1
+			_cars[v] = c
+		if c.horn == null:
+			c.horn = loop("horn", {"pos": v.pos, "gain": 1.0})
+	elif not c.is_empty() and c.horn != null:
+		(c.horn as Loop).stop()
+		c.horn = null
 
 # ===========================================================================================
 # game events
@@ -601,8 +762,15 @@ func bind_events(ev: GameEvents) -> void:
 	if ev == null or ev == _events:
 		return
 	_events = ev
-	ev.shot.connect(func(pos: Vector3, _dir: Vector3, _by: String) -> void:
-		play("pistol_shot", {"pos": pos})
+	ev.weapon.connect(func(id: String) -> void:
+		_player_weapon = id)
+	ev.shot.connect(func(pos: Vector3, _dir: Vector3, by: String) -> void:
+		# the player's shot sounds like the gun in his hands (weapons.gd also reports launcher / grenade blasts as shots: those
+		# have their own sounds through weapons.sfx); everyone else carries a pistol
+		var gun := String(GUN_SOUND.get(_player_weapon, "")) if by == "player" else "pistol_shot"
+		if gun == "":
+			return
+		play(gun, {"pos": pos})
 		play("shell_casing", {"pos": pos, "delay": 0.38, "gain": 0.9}))
 	ev.impact.connect(func(pos: Vector3, _n: Vector3, surface: String) -> void:
 		var nm := "impact_metal" if surface == "metal" else ("impact_glass" if surface == "glass" else ("impact_body" if surface == "body" else ("splash" if surface == "water" else "impact_concrete")))
@@ -665,36 +833,47 @@ func _on_footstep(pos: Vector3, run: bool) -> void:
 		return
 	play("footstep_wet", {"pos": pos, "gain": 1.0 if run else 0.7})
 
+func _fam_of(v: Vehicle) -> String:
+	return String(engines_def.get("types", {}).get(v.type, "i4"))
+
 func _on_enter(v: Vehicle) -> void:
 	if _dup("enter", 0.3):
 		return
 	var p := v.pos
+	var fam := _fam_of(v)
+	_engine_off.erase(v)
+	_starting[v] = _clock + START_DELAY + START_CATCH
 	play("car_door_open", {"pos": p})
 	get_tree().create_timer(0.55).timeout.connect(func() -> void:
 		play("car_door_close", {"pos": p}))
-	get_tree().create_timer(0.8).timeout.connect(func() -> void:
-		play("engine_start", {"pos": p}))
+	get_tree().create_timer(START_DELAY).timeout.connect(func() -> void:
+		play("engine_start_" + fam, {"pos": p}))
 
 func _on_exit(v: Vehicle) -> void:
 	if _dup("exit", 0.3):
 		return
 	var p := v.pos
-	play("car_door_open", {"pos": p})
-	get_tree().create_timer(0.7).timeout.connect(func() -> void:
+	# key off first, then the door
+	_engine_off[v] = true
+	_starting.erase(v)
+	play("engine_stop_" + _fam_of(v), {"pos": p})
+	get_tree().create_timer(0.35).timeout.connect(func() -> void:
+		play("car_door_open", {"pos": p}))
+	get_tree().create_timer(1.0).timeout.connect(func() -> void:
 		play("car_door_close", {"pos": p}))
 
+## a collision: the energy grows with the square of the closing speed, so the level follows it steeply (a 3 m/s kerb nudge is
+## about 20 dB under a 25 m/s crash); light crash under 7 m/s, heavy above, a metal ring on top from 7.5 m/s
 func _on_vehicle_hit(v: Vehicle, speed: float, _other: Vehicle, pos: Vector3, _normal: Vector3) -> void:
 	var sp := absf(speed)
 	if sp < 1.0:
 		return
 	var at := v.pos if v != null else pos
-	if sp > 9.0:
-		play("crash_heavy", {"pos": at, "gain": minf(1.0, 0.6 + sp / 40.0)})
-	else:
-		play("crash_light", {"pos": at, "gain": minf(1.0, 0.35 + sp / 12.0)})
+	var g := clampf(pow(sp / 22.0, 1.25), 0.04, 1.0)
+	play("crash_heavy" if sp > 7.0 else "crash_light", {"pos": at, "gain": g})
 	var k := clampf((sp - 2.0) / 22.0, 0.0, 1.0)
 	if k > 0.25:
-		play("impact_metal", {"pos": pos, "gain": minf(1.0, 0.4 + 0.6 * k)})
+		play("impact_metal", {"pos": pos, "gain": minf(1.0, 0.4 + 0.6 * k) * g})
 
 # ===========================================================================================
 # introspection (tests)
@@ -709,14 +888,24 @@ func describe() -> String:
 			out.append("  shot %-14s %6.1f dB" % [v.name, float(v.db)])
 	for l in _loops:
 		out.append("  " + l.describe())
+	for v in _cars:
+		var ca: CarAudio = _cars[v].car
+		if ca != null:
+			out.append("  car %-8s %-9s %5.0f rpm g%d load %.2f att %.2f gate %.2f screech %.2f dop %.3f" % [v.type, ca.fam, ca.rpm, ca.gear, ca.load, ca.att, ca.gate, ca.screech, ca.dop])
 	return "\n".join(out)
 
-## the engine loops: [{rate, load, weights: {key: w}, sum, db}] for the assertions of the tests
+## the engine voices: [{rate (revs 0..1 idle..redline), rpm, gear, load, firing_hz, weights: {"ri_li": w}, sum, att, type}] (tests)
 func engine_loops() -> Array:
 	var a: Array = []
-	for l in _loops:
-		if l.name == "engine":
-			a.append({"rate": l.rate_s, "load": l.load_s, "weights": l.weights.duplicate(), "sum": l.weight_sum(), "att": l.att})
+	for v in _cars:
+		var ca: CarAudio = _cars[v].car
+		if ca == null:
+			continue
+		var sum := 0.0
+		for k in ca.weights:
+			sum += float(ca.weights[k])
+		a.append({"rate": ca.rev_frac(), "rpm": ca.rpm, "gear": ca.gear, "load": ca.load, "firing_hz": ca.firing_hz(), "weights": ca.weights.duplicate(),
+			"sum": sum, "att": ca.att * ca.gate, "type": ca.v.type, "screech": ca.screech})
 	return a
 
 func loop_count(name: String) -> int:
@@ -738,33 +927,23 @@ class Loop extends RefCounted:
 	var positional: bool = false
 	var gain: float = 1.0
 	var rate: float = 1.0
-	var load: float = 0.0
-	var rate_s: float = 0.0       # smoothed (engine: tau 70 ms like the game)
-	var load_s: float = 0.0
 	var pos: Vector3 = Vector3.ZERO
 	var has_pos: bool = false
 	var stopped: bool = false
 	var fade: float = 0.0
 	var fade_out: float = 0.3
 	var att: float = 1.0
-	var clock: float = 0.0
 	var players: Dictionary = {}       # key -> AudioStreamPlayer(3D)
-	var weights: Dictionary = {}       # key -> weight, what the grid plays
-	var _vol: float = 0.0
+	var weights: Dictionary = {}       # key -> weight (describe)
 	var _fade_in: float = 0.0
 
 	func set_gain(g: float) -> Loop:
 		gain = g
 		return self
 
-	## engine: revs 0..1; tires_wet: road speed 0..1; sirens: pitch multiplier
+	## sirens: pitch multiplier (Doppler)
 	func set_rate(r: float) -> Loop:
 		rate = r
-		return self
-
-	## engine only: throttle 0..1
-	func set_load(l: float) -> Loop:
-		load = l
 		return self
 
 	func set_pos(p: Vector3) -> Loop:
@@ -775,16 +954,10 @@ class Loop extends RefCounted:
 	func stop() -> void:
 		stopped = true
 
-	func weight_sum() -> float:
-		var s := 0.0
-		for k in weights:
-			s += float(weights[k])
-		return s
-
-	func _player(key: String, file: String, start_at: float) -> Node:
+	func _player(key: String, entry: Dictionary, start_at: float) -> Node:
 		if players.has(key) and is_instance_valid(players[key]):
 			return players[key]
-		var stream := mixer._loop_stream(file)
+		var stream := mixer._loop_stream(entry)
 		var p: Node
 		if positional and has_pos:
 			var p3 := AudioStreamPlayer3D.new()
@@ -828,86 +1001,20 @@ class Loop extends RefCounted:
 					pp.set("volume_db", float(pp.get("volume_db")) - 120.0 * dt)
 			return
 		_fade_in = minf(1.0, _fade_in + dt / 0.08)
-		clock += dt
 		var refd := float(def.get("refDistance", 4.0))
 		att = 1.0
 		if positional and has_pos:
 			att = AudioMixer.attenuation(mixer._listener_pos.distance_to(pos), refd)
 		var base := float(def.get("gain", 1.0)) * float(def.get("level", 1.0)) * gain * att * _fade_in
-		match kind:
-			"grid":
-				if name == "engine":
-					_update_engine(dt, base)
-				else:
-					_update_tires(base)
-			_:
-				var file := String(def.get("file", ""))
-				var p := _player("main", file, 0.0)
-				if name.begins_with("siren"):
-					p.set("pitch_scale", clampf(rate, 0.5, 2.0))
-				weights = {"main": 1.0}
-				_set_db(p, base)
-
-	func _update_engine(dt: float, base: float) -> void:
-		var k := 1.0 - exp(-dt / 0.07)
-		rate_s += (clampf(rate, 0.0, 1.0) - rate_s) * k
-		load_s += (clampf(load, 0.0, 1.0) - load_s) * k
-		var rx := rate_s * 8.0
-		var ri := mini(int(floor(rx)), 7)
-		var fr := rx - ri
-		var lx := load_s * 2.0
-		var li := mini(int(floor(lx)), 1)
-		var fl := lx - li
-		var files: Dictionary = def["files"]
-		var w := {}
-		for a in 2:
-			for b in 2:
-				var wt := (fr if a == 1 else 1.0 - fr) * (fl if b == 1 else 1.0 - fl)
-				w["%d_%d" % [ri + a, li + b]] = wt
-		weights = {}
-		for key in w:
-			var wt: float = w[key]
-			if wt > 0.002:
-				weights[key] = wt
-				var p := _player(key, String(files[key]["file"]), fmod(clock, 2.0))
-				_set_db(p, base * wt)
-		# layers that fell out of the neighbourhood fade to nothing and stop
-		for key in players.keys():
-			if not weights.has(key):
-				var p: Node = players[key]
-				if is_instance_valid(p):
-					p.call("stop")
-					p.queue_free()
-				players.erase(key)
-
-	func _update_tires(base: float) -> void:
-		var files: Dictionary = def["files"]
-		var axis: Array = def["axes"]["rate"]
-		var r := clampf(rate, 0.0, 1.0)
-		var lo := 0
-		while lo < axis.size() - 2 and r > float(axis[lo + 1]):
-			lo += 1
-		var f := clampf((r - float(axis[lo])) / (float(axis[lo + 1]) - float(axis[lo])), 0.0, 1.0)
-		var level := pow(r, 1.25)      # the game fades the loop volume as rate^1.25
-		weights = {}
-		var want := {str(lo): 1.0 - f, str(lo + 1): f}
-		for key in want:
-			var wt: float = want[key]
-			if wt > 0.002:
-				weights[key] = wt
-				var p := _player(key, String(files[key]["file"]), fmod(clock, 4.0))
-				_set_db(p, base * wt * level)
-		for key in players.keys():
-			if not weights.has(key):
-				var p: Node = players[key]
-				if is_instance_valid(p):
-					p.call("stop")
-					p.queue_free()
-				players.erase(key)
+		var p := _player("main", def, 0.0)
+		if name.begins_with("siren"):
+			p.set("pitch_scale", clampf(rate, 0.5, 2.0))
+		weights = {"main": 1.0}
+		_set_db(p, base)
 
 	func describe() -> String:
 		var parts: PackedStringArray = []
 		for k in players:
 			if is_instance_valid(players[k]):
 				parts.append("%s %.2f/%.0fdB" % [k, float(weights.get(k, 0.0)), float((players[k] as Node).get("volume_db"))])
-		return "%-13s rate %.2f load %.2f att %.2f %s" % [name, rate_s if kind == "grid" else rate, load_s, att, " ".join(parts)]
+		return "%-13s rate %.2f att %.2f %s" % [name, rate, att, " ".join(parts)]

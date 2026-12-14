@@ -90,7 +90,7 @@ func _ready() -> void:
 		print("[main] cells loaded synchronously in %d ms" % (Time.get_ticks_msec() - tl))
 	streamer.all_loaded.connect(func(): print("[main] all cells loaded after %d ms" % (Time.get_ticks_msec() - t0)))
 
-	# The game is capped at 30 fps (application/run/max_fps, a design choice of 2026-12-02 until the frame budget is set).
+	# The game starts with a 60 fps limit, adjustable in the pause menu.
 	# The benchmarks (--fly, --bot --perf=...) measure headroom, so they run uncapped.
 	if flying or Array(_args).any(func(a: String) -> bool: return a.begins_with("--perf")):
 		Engine.max_fps = 0

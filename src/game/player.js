@@ -8,10 +8,9 @@ import { held, hit, keysOf, promptCap } from './bindings.js';
 import { makeCamCollide, CAM_R } from './camcol.js';
 import { makeChaseCam } from './chasecam.js';
 import { VCAM } from './vertical_cam.js';
-
+import { PACE, BRAKE_PLANT, GRAVITY, JUMP, JUMP_STEP, JUMP_COOL, steer, groundMotion, stopRemaining, jumpKind, jumpPreTime, jumpTakeoff, jumpSpeed, jumpLandTime, jumpProgress, jumpTuck } from './locomotion.js';
+export { PACE };
 const UP = new THREE.Vector3(0, 1, 0);
-// on-foot paces, m/s (the walk used to be 3.7, which read as a shuffling half-run)
-export const PACE = { walk: 1.5, jog: 3.4, sprint: 6.4, aim: 1.3 };
 
 export function makePlayer(G, world) {
   const sp = G.level.spawn.player;
@@ -19,7 +18,7 @@ export function makePlayer(G, world) {
   const p = {
     kind: 'player', char, pos: char.pos, yaw: sp.heading, pitch: sp.pitch ?? -0.1, health: 100, alive: true,
     mode: 'foot', vehicle: null, aiming: false, lastShot: -9, shotsFired: 0, camSide: 0.55, camUp: 1.72,
-    speed: 0, fp: G.params.fp === '1', camDist: 4, enabled: false, stepAcc: 0, orbit: 0, orbitIdle: 9, moveHeading: sp.heading,
+    speed: 0, fp: G.params.fp === '1', camDist: 4, enabled: false, orbit: 0, orbitIdle: 9, moveHeading: sp.heading,
     damage(amount, from) {
       if (!p.alive) return; p.health -= amount; world.hud.damageFlash(); G.audio?.play('impact_body', { pos: p.pos, gain: 0.5 });
       if (p.mode === 'foot') char.play('hit', from);
@@ -104,13 +103,12 @@ export function makePlayer(G, world) {
   p.shoot = () => W.update(0, true, true, true);
 
   // ---- jumping ---------------------------------------------------------------------------------------
-  // Space on foot. A gather (hips sink, arms back), a ballistic flight that keeps the speed he had, a landing that bends
-  // the knees and, from a run, runs straight on. Standing: a hop of half a metre. Moving: about a metre up, 2 m long from
-  // a walk and 3.7 m from a sprint (gravity 24 m/s2: the snappy arc of a game, not the floaty one of real gravity).
-  // He can land on anything low enough to clear (kerbs, benches, barriers up to about 0.9 m); walking off an edge more
-  // than a step high drops him with the same flight and landing.
-  const JUMP = { grav: 24, hop: 0.5, leap: 1.0, pre: [0.13, 0.07], land: [0.3, 0.2], step: 0.3, cool: 0.18 };
-  const J = p.jump = { phase: null, t: 0, dur: 0, vy: 0, vx: 0, vz: 0, run: 0, fall: false, impact: 0, cool: 0, drop: 0, gy: 0, takeoff: null, landed: null };
+  // Space on foot: one of two captured jumps (./locomotion.js has their numbers, mocap/lead.js plays their clips). From
+  // a stand or a walk, a two-footed jump 1.4 m forward; from a jog or faster, a leap off one foot that keeps his speed
+  // and runs on. Real gravity, in the air as long as the captured men were (about half a second), so the hips rise 0.3 to
+  // 0.4 m and his tucked feet clear what theirs did. Walking off an edge more than a step high drops him with the back
+  // half of the same flight.
+  const J = p.jump = { phase: null, kind: 'stand', t: 0, dur: 0, u: 0, vy: 0, vx: 0, vz: 0, run: 0, fall: false, impact: 0, cool: 0, drop: 0, gy: 0, takeoff: null, landed: null };
   const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   // The highest thing he could be standing on at (x, z): the ground, or the top of a low solid under his feet that is no
   // higher than `reach` (so a wall beside him is never a floor). Moving things and buildings are not floors.
@@ -130,55 +128,59 @@ export function makePlayer(G, world) {
     return top;
   }
   p.supportY = supportY;
+  char.footSupport = supportY;
   const canJump = (I, wheel) => p.alive && p.enabled && !wheel && !p.xfer && p.mode === 'foot' && !held(I, 'aim') && !W.scoped && J.phase === null && G.time.t >= J.cool;
   // the step of the jump state, after the on-foot movement for this frame; returns true if he is in the air
   function updateJump(dt, I, wheel, mh) {
     if (J.phase === null && hit(I, 'jump') && canJump(I, wheel)) {
-      J.phase = 'pre'; J.t = 0; J.run = clamp(p.speed / 6.4, 0, 1); J.dur = p.speed > 1 ? JUMP.pre[1] : JUMP.pre[0]; J.fall = false;
+      J.phase = 'pre'; J.t = 0; J.u = 0; J.kind = jumpKind(p.speed); J.run = clamp(p.speed / PACE.sprint, 0, 1); J.dur = jumpPreTime(J.kind, p.speed); J.fall = false;
     }
     if (J.phase !== null) J.t += dt;
     if (J.phase === 'pre') {
-      J.drop = lerp(0.13, 0.07, J.run) * sstep(0, 1, J.t / J.dur);
-      if (J.t >= J.dur) {   // take-off: the speed he has now is the speed he flies with
-        const moving = clamp(p.speed / 1.3, 0, 1), h = lerp(JUMP.hop, JUMP.leap, moving);
-        J.phase = 'air'; J.t = 0; J.vy = Math.sqrt(2 * JUMP.grav * h); J.vx = Math.sin(mh) * p.speed; J.vz = Math.cos(mh) * p.speed; J.run = clamp(p.speed / 6.4, 0, 1);
+      J.drop = lerp(0.13, 0.07, J.run) * sstep(0, 1, J.t / J.dur);   // (the first-person eye's dip)
+      if (J.t >= J.dur) {   // take-off
+        const fly = jumpSpeed(J.kind, p.speed);
+        J.phase = 'air'; J.t = 0; J.vy = jumpTakeoff(J.kind); J.vx = Math.sin(mh) * fly; J.vz = Math.cos(mh) * fly;
         J.takeoff = { x: p.pos.x, y: p.pos.y, z: p.pos.z, t: G.time.t }; J.drop = 0;
         G.events.emit('jump', { pos: p.pos });
       }
     }
     if (J.phase === 'air') {
       // a little steering in the air (a fifth of what he has on the ground), no speed gained
-      const want = p.alive && p.enabled ? J.want : null, sp = Math.hypot(J.vx, J.vz);
-      if (want && sp > 0.5) { const k = Math.min(1, dt * 1.2); const nx = J.vx + (Math.sin(want) * sp - J.vx) * k, nz = J.vz + (Math.cos(want) * sp - J.vz) * k, n = Math.hypot(nx, nz) || 1; J.vx = nx / n * sp; J.vz = nz / n * sp; }
+      const want = p.alive && p.enabled && J.kind === 'run' ? J.want : null, sp = Math.hypot(J.vx, J.vz);
+      if (want != null && sp > 0.5) { const k = Math.min(1, dt * 1.2); const nx = J.vx + (Math.sin(want) * sp - J.vx) * k, nz = J.vz + (Math.cos(want) * sp - J.vz) * k, n = Math.hypot(nx, nz) || 1; J.vx = nx / n * sp; J.vz = nz / n * sp; }
       p.pos.x += J.vx * dt; p.pos.z += J.vz * dt;
       circ.x = p.pos.x; circ.z = p.pos.z;
-      const hit = G.collision.resolveCircle(circ, 0.35, { y: p.pos.y, height: 1.8 });
+      const tuck = jumpTuck(J.kind, J.u);   // (his feet are drawn up: he clears what they clear)
+      const hit = G.collision.resolveCircle(circ, 0.35, { y: p.pos.y + tuck, height: 1.8 - tuck });
       if (hit.hit) { const vn = J.vx * hit.nx + J.vz * hit.nz; if (vn < 0) { J.vx -= vn * hit.nx; J.vz -= vn * hit.nz; } }   // a wall stops what goes into it
       p.pos.x = circ.x; p.pos.z = circ.z; pushOutOfVehicles();
       const pl = G.level.playable; p.pos.x = clamp(p.pos.x, pl.minX, pl.maxX); p.pos.z = clamp(p.pos.z, pl.minZ, pl.maxZ);
-      const y0 = p.pos.y; J.vy -= JUMP.grav * dt; p.pos.y += J.vy * dt;
+      const y0 = p.pos.y; p.pos.y += (J.vy - 0.5 * GRAVITY * dt) * dt; J.vy -= GRAVITY * dt;
       // whatever he was above at the start of this step is what he can land on (so a fast fall cannot pass through a top)
       const sup = supportY(p.pos.x, p.pos.z, y0 + 0.02);
       J.gy = Math.min(0, sup - p.pos.y);
+      J.u = jumpProgress(J.t, J.vy, p.pos.y - sup, J.fall);
       if (J.vy <= 0 && p.pos.y <= sup) {
-        J.impact = -J.vy; p.pos.y = sup; J.phase = 'land'; J.t = 0; J.gy = 0;
-        J.dur = lerp(JUMP.land[0], JUMP.land[1], J.run) * clamp(0.75 + J.impact * 0.05, 0.8, 1.3);
+        J.impact = -J.vy; p.pos.y = sup; J.phase = 'land'; J.t = 0; J.u = 1; J.gy = 0;
         J.landed = { x: p.pos.x, y: p.pos.y, z: p.pos.z, t: G.time.t };
-        p.speed = Math.hypot(J.vx, J.vz) * 0.94; if (p.speed > 0.2) p.moveHeading = Math.atan2(J.vx, J.vz);
+        // from the two-footed jump he lands and stands; from the leap he runs on
+        const sp = Math.hypot(J.vx, J.vz); p.speed = J.kind === 'stand' ? 0 : sp * 0.94; if (sp > 0.2) p.moveHeading = Math.atan2(J.vx, J.vz);
+        J.dur = jumpLandTime(J.kind, p.speed);
         G.events.emit('footstep', { pos: p.pos, wet: true, run: true, land: J.impact });
         G.events.emit('land', { pos: p.pos, impact: J.impact });
       }
     }
     if (J.phase === 'land') {
-      const k = J.t / J.dur, amp = clamp(0.05 + J.impact * 0.022, 0.06, 0.2) * lerp(1, 0.55, J.run);
+      const k = J.t / J.dur, amp = clamp(0.05 + J.impact * 0.022, 0.06, 0.2) * lerp(1, 0.55, J.run);   // (the first-person eye's dip)
       J.drop = amp * (k < 0.3 ? sstep(0, 0.3, k) : 1 - sstep(0.3, 1, k));
-      if (J.t >= J.dur) { J.phase = null; J.drop = 0; J.cool = G.time.t + JUMP.cool; }
+      if (J.t >= J.dur) { J.phase = null; J.drop = 0; J.cool = G.time.t + JUMP_COOL; }
     }
-    char.jump = J.phase === null ? null : { phase: J.phase, t: J.t, dur: J.dur, vy: J.vy, run: J.run, gy: J.gy, drop: J.drop, fall: J.fall, from: J.fall && J.phase === 'air' ? J.takeoff : null };   // (from: where he walked off an edge, so a foot still over it is not drawn through it)
+    char.jump = J.phase === null ? null : { phase: J.phase, kind: J.kind, t: J.t, dur: J.dur, u: J.u, vy: J.vy, run: J.run, gy: J.gy, drop: J.drop, fall: J.fall, from: J.fall && J.phase === 'air' ? J.takeoff : null };   // (from: where he walked off an edge, so a foot still over it is not drawn through it)
     return J.phase === 'air';
   }
-  // off an edge more than a step high: the same flight, without the take-off
-  function startFall(mh) { J.phase = 'air'; J.t = 0; J.vy = 0; J.vx = Math.sin(mh) * p.speed; J.vz = Math.cos(mh) * p.speed; J.run = clamp(p.speed / 6.4, 0, 1); J.fall = true; J.drop = 0; J.takeoff = { x: p.pos.x, y: p.pos.y, z: p.pos.z, t: G.time.t }; }
+  // off an edge more than a step high: the back half of the flight, without the take-off
+  function startFall(mh) { J.phase = 'air'; J.t = 0; J.u = 0.5; J.kind = jumpKind(p.speed); J.vy = 0; J.vx = Math.sin(mh) * p.speed; J.vz = Math.cos(mh) * p.speed; J.run = clamp(p.speed / PACE.sprint, 0, 1); J.fall = true; J.drop = 0; J.takeoff = { x: p.pos.x, y: p.pos.y, z: p.pos.z, t: G.time.t }; }
   p.cancelJump = () => { J.phase = null; J.drop = 0; char.jump = null; };
 
   function updateFoot(dt) {
@@ -205,46 +207,41 @@ export function makePlayer(G, world) {
     const walk = padTilt ? (padTilt >= 0.9 ? PACE.jog : PACE.walk * (0.4 + 0.6 * padTilt / 0.9)) : PACE.walk;
     const top0 = !moving ? 0 : p.aiming && !p.fp ? PACE.aim * (padTilt ? Math.max(0.4, Math.min(1, padTilt / 0.9)) : 1) : sh && p.shiftT >= 0.12 ? PACE.sprint : p.jog || sh ? PACE.jog : walk;
     if (moving) { tmp.set(0, 0, 0).addScaledVector(f, mf).addScaledVector(right, ms).normalize(); J.want = Math.atan2(tmp.x, tmp.z); } else J.want = null;
-    // a change of direction is stepped round, not snapped: the line of travel turns at what his feet allow (quicker at a
-    // walk than at a sprint), and a sharp change slows him on the way round
-    const turnErr = moving ? Math.abs(angleDelta(p.moveHeading, J.want)) : 0, top = top0 * (p.speed > 0.4 ? clamp(1.25 - turnErr / 2.2, 0.25, 1) : 1);
-    if (J.phase !== 'air' && J.phase !== 'pre') {   // (the gather keeps the speed he had: letting go of a key mid-jump does not stop him)
-      // Speed builds over a step or two and falls away over about one (landing from a run he keeps his speed a moment
-      // and runs on). The rate is a limited acceleration eased at both ends, so there is no snap at the start or the end.
-      const dv = top - p.speed, acc = dv > 0 ? (p.speed < PACE.walk ? 3.6 : 8.5) : J.phase === 'land' ? 5 : p.speed > PACE.jog ? 8 : 5;
-      p.speed += clamp(dv * 7 * dt, -acc * dt, acc * dt);
-      if (moving) {   // (standing, he faces the new way at once and his feet step round; moving, he curves round over a step or two)
-        const d = angleDelta(p.moveHeading, J.want), w = lerp(4.2, 2.6, clamp(p.speed / PACE.sprint, 0, 1)) * dt;
-        p.moveHeading = p.speed < 0.12 ? J.want : p.moveHeading + Math.sign(d) * Math.min(Math.abs(d) * Math.min(1, dt * 8), w);
-      }
+    // his speed and line of travel (./locomotion.js). In the air he keeps what he had; gathering for the two-footed jump
+    // he stops over his feet; for the first moment after landing from it he stands.
+    const airborne = J.phase === 'air';
+    let top = p.speed;
+    if (J.phase === 'pre') { if (J.kind === 'stand') p.speed = Math.max(0, p.speed - BRAKE_PLANT * dt); }
+    else if (!airborne) {
+      const stood = J.phase === 'land' && J.kind === 'stand' && J.t < JUMP.stand.still;
+      top = steer(p, stood ? null : J.want, stood ? 0 : top0, J.phase === 'land', dt);
     }
-    const mh = p.moveHeading;
+    let mh = p.moveHeading;
     const flying = updateJump(dt, I, wheel, mh);
-    if (!flying && p.speed > 0.02) {
+    if (airborne || flying) mh = flying ? Math.atan2(J.vx, J.vz) : p.moveHeading;
+    if (!airborne && !flying && p.speed > 0.02) {
+      const x0 = p.pos.x, z0 = p.pos.z;
       p.pos.x += Math.sin(mh) * p.speed * dt; p.pos.z += Math.cos(mh) * p.speed * dt;
       circ.x = p.pos.x; circ.z = p.pos.z; G.collision.resolveCircle(circ, 0.35, { y: p.pos.y, height: 1.8 }); p.pos.x = circ.x; p.pos.z = circ.z;
       pushOutOfVehicles();
       const pl = G.level.playable; p.pos.x = clamp(p.pos.x, pl.minX, pl.maxX); p.pos.z = clamp(p.pos.z, pl.minZ, pl.maxZ);
-      p.stepAcc += p.speed * dt; const stride = (0.9 + 0.45 * Math.min(p.speed, 6.1)) / 2;   // (one step of the gait at this speed: tools/anim.mjs measures it)
-      if (p.stepAcc > stride) { p.stepAcc = 0; G.events.emit('footstep', { pos: p.pos, wet: true, run: p.speed > 5 }); }
+      mh = groundMotion(p, p.pos.x - x0, p.pos.z - z0, dt);
     }
     if (!flying) {
       // standing on the ground, a kerb or something low; an edge more than a step down starts a fall
-      const sup = supportY(p.pos.x, p.pos.z, p.pos.y + JUMP.step);
-      if (sup < p.pos.y - JUMP.step && J.phase === null) { startFall(mh); updateJump(0, I, wheel, mh); }
+      const sup = supportY(p.pos.x, p.pos.z, p.pos.y + JUMP_STEP);
+      if (sup < p.pos.y - JUMP_STEP && J.phase === null) { startFall(mh); updateJump(0, I, wheel, mh); }
       else p.pos.y = sup > p.pos.y ? damp(p.pos.y, sup, 18, dt) : Math.max(sup, damp(p.pos.y, sup, 18, dt));
     }
-    // Body faces the view when aiming, otherwise the direction of travel.
-    const faceTarget = p.aiming ? p.yaw : J.phase === 'air' && Math.hypot(J.vx, J.vz) > 0.5 ? Math.atan2(J.vx, J.vz) : mh;
-    char.heading += angleDelta(char.heading, faceTarget) * Math.min(1, dt * (p.aiming ? 18 : 10));
+    // The body controller turns once, toward resolved travel. Keep the input
+    // separate so holding the stick against a wall cannot wind up a sprint.
+    const spNow = flying ? Math.hypot(J.vx, J.vz) : p.speed;
+    const facing = spNow > 0.04 ? mh : p.moveHeading;
+    char.heading = p.aiming ? p.yaw : facing;
     const rel = angleDelta(char.heading, mh);
-    // for the lead's motion capture (characters/mocap/lead.js): the pace he is heading for and the way he will face, so a
-    // start, a stop or a turn on the spot can begin on the first frame of the key, before the speed has changed
-    const spNow = J.phase === 'air' ? Math.hypot(J.vx, J.vz) : p.speed;
-    char.moveIntent = J.phase === 'air' ? spNow : top; char.faceYaw = faceTarget;
-    // and, when he is told to stop, how far he will still travel (the same easing as above, run forward), so a stop clip
-    // can be played by distance and his feet do not skate
-    if (!moving && p.speed > 0.05 && J.phase === null) { let v = p.speed, d = 0; for (let i = 0; i < 400 && v > 0.02; i++) { const a = v > PACE.jog ? 8 : 5; v += clamp(-v * 7 / 120, -a / 120, 0); d += v / 120; } char.stopRemain = d; } else char.stopRemain = null;
+    char.moveIntent = flying ? spNow : moving && spNow < 0.02 ? 0 : top;
+    char.faceYaw = char.heading;
+    char.stopRemain = J.phase === null ? stopRemaining(p) : null;
     char.setMotion({ speed: spNow * Math.cos(rel), strafe: spNow * Math.sin(rel), aiming: p.aiming, pitch: p.pitch });
     const live = p.alive && p.enabled && !wheel, fire = held(I, 'fire'), fired = hit(I, 'fire');
     if (live && (fire || fired) && !p.aiming) char.heading = p.yaw;
@@ -476,7 +473,7 @@ export function makePlayer(G, world) {
       settle(cam, pivot);
       keepHeadGap(cam);
       look.copy(cam.position).add(f); cam.lookAt(look);
-      wantFov = aimT ? 46 : 58;
+      wantFov = aimT ? 46 : 56 + 5 * sstep(PACE.walk, PACE.sprint, p.speed);
       CC.fade(cam.position, char);
     }
     if (W.shake > 0.01) { const t = G.time.t; cam.position.x += W.shake * 0.07 * Math.sin(t * 83); cam.position.y += W.shake * 0.09 * Math.sin(t * 67 + 1); cam.position.z += W.shake * 0.07 * Math.sin(t * 59 + 2); }

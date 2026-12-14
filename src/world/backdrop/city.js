@@ -405,14 +405,18 @@ export function buildCity(G) {
   }
   for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) {
     let x0 = xs[i] + corridorX(xs[i]), x1 = xs[i + 1] - corridorX(xs[i + 1]);
-    const z0 = zs[j] + corridorZ(zs[j]), z1 = zs[j + 1] - corridorZ(zs[j + 1]);
-    if (z0 >= B.minZ && z1 <= B.maxZ) {           // beside the level: keep only the strip outside the bounds
-      if (x1 <= B.minX || x0 >= B.maxX) { /* whole block is outside */ }
+    let z0 = zs[j] + corridorZ(zs[j]), z1 = zs[j + 1] - corridorZ(zs[j + 1]);
+    // The outermost playable lots end halfway through a grid block. Clip the
+    // background row before subdividing it, otherwise both facades share the
+    // same street plane. Keep whole blocks outside the east/west edges.
+    if (x0 < B.maxX && x1 > B.minX && z0 < B.maxZ && z1 > B.minZ) {
+      if (z0 < B.minZ) z1 = B.minZ;
+      else if (z1 > B.maxZ) z0 = B.maxZ;
       else if (x0 < B.minX) x1 = B.minX;
       else if (x1 > B.maxX) x0 = B.maxX;
       else continue;
     }
-    if (x1 - x0 < 6) continue;
+    if (x1 - x0 < 6 || z1 - z0 < 6) continue;
     // The non-playable strip beyond 41st continues the low South Wing to 40th.
     // Without this footprint the perimeter generator builds office towers through the bus terminal.
     const terminal=L.terminalJunction;

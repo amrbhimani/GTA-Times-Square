@@ -178,8 +178,28 @@ func equip(id: String, quiet: bool = false) -> bool:
 	_set_scoped(false)
 	if not quiet:
 		sfx.emit("pistol_dry", _player_pos(), 0.35, 0.8 if d.kind == "gun" else 1.5)
+	_show_on_lead(id)
 	weapon_changed.emit(id)
 	return true
+
+# ---- the lead's animation ----------------------------------------------------------------------------
+# The character holds the weapon's model in his hands and plays the draw, the shot's kick, the reload, the blow and the
+# throw (GameCharacter.set_weapon / play / muzzle). A stand-in character without them is left alone.
+func _lead() -> GameCharacter:
+	return player.character as GameCharacter if player != null else null
+
+func _show_on_lead(id: String) -> void:
+	var ch := _lead()
+	if ch == null:
+		return
+	ch.set_weapon(id)
+	ch.held_shown = true
+	ch.launcher_loaded = id != "launcher" or int(inv.launcher.mag) > 0
+
+func _lead_play(what: String, arg: Variant = null) -> void:
+	var ch := _lead()
+	if ch != null:
+		ch.play(what, arg)
 
 func get_def(id: String) -> Dictionary:
 	return by_id.get(id, {})
@@ -204,6 +224,7 @@ func reload() -> bool:
 	reloading = d
 	reload_until = t + float(d.reload)
 	_set_scoped(false)
+	_lead_play("reload", float(d.reload))
 	reload_started.emit(d.id, float(d.reload))
 	sfx.emit("reload", _player_pos(), 0.5, 0.7)
 	sfx.emit("reload", _player_pos(), 0.6, 0.9)
@@ -228,8 +249,15 @@ func _is_live() -> bool:
 func _cam_pos() -> Vector3:
 	return player.camera.global_position if player.camera != null else player.pos + Vector3(0, 1.7, 0)
 
-## where bullets leave: the hand, a little ahead of and to the right of the body (the character model replaces this)
+## Where bullets leave: the muzzle of the gun in the lead's hands once it is up (GameCharacter.muzzle()). Before that
+## (the first shot from the hip leaves while the gun is still rising) and for a stand-in character: a point a little
+## ahead of and to the right of the body, where the raised gun will be.
+const MUZZLE_UP := 0.6   # the share of the aim pose from which the model's own muzzle is used
+
 func muzzle_pos() -> Vector3:
+	var ch := _lead()
+	if ch != null and ch.visible and ch.has_gun and ch.anim.aim_w > MUZZLE_UP:
+		return ch.muzzle()
 	var f := view_dir(player.yaw, 0.0)
 	var right := Vector3(-f.z, 0.0, f.x)
 	var h := 1.3 if not player.aiming else 1.42
@@ -383,6 +411,7 @@ func _fire_gun(d: Dictionary) -> void:
 		elif hit.ref is Vehicle:
 			_damage_vehicle(hit.ref, dmg * 0.16, hit.point)
 	var muzzle_dir := (start - mz + f * 30.0).normalized()
+	_lead_play("shoot")
 	muzzle_flash.emit(mz, muzzle_dir)
 	var snd: Array = d.sound
 	shot.emit(mz, muzzle_dir, d.id, float(snd[1]), float(snd[2]))
@@ -425,6 +454,9 @@ func _fire_rocket(d: Dictionary) -> void:
 	kick += 0.055
 	shake = maxf(shake, 0.23)
 	sfx.emit("rocket_launch", mz, 1.2, 1.0)
+	_lead_play("shoot")
+	if _lead() != null:
+		_lead().launcher_loaded = false
 	shot.emit(mz, f, "launcher", 1.0, 1.0)
 	_crime("gunfire", player.pos)
 	_pending.append({"kind": "reload_launcher", "d": d, "at": t + 0.36})
@@ -511,6 +543,8 @@ func _release(d: Dictionary) -> void:
 	mi.position = mz
 	grenades.append(g)
 	sfx.emit("grenade_release", mz, 1.14, 1.0)
+	if _lead() != null:
+		_lead().held_shown = false   # (it has left his hand; the next one is in it when he has re-armed)
 	grenade_released.emit(mz)
 	_mark_shot()
 
@@ -658,6 +692,8 @@ func update(dt: float) -> void:
 		var r := reloading
 		inv[r.id].mag = int(r.mag)
 		reloading = {}
+		if _lead() != null and r.id == "launcher":
+			_lead().launcher_loaded = true
 		reload_finished.emit(r.id)
 	for i in range(_pending.size() - 1, -1, -1):
 		var q := _pending[i]
@@ -680,6 +716,8 @@ func update(dt: float) -> void:
 					reload()
 			"rearm":
 				inv.grenade.mag = 1
+				if _lead() != null and cur.id == "grenade":
+					_lead().held_shown = true
 	for i in range(_knocks.size() - 1, -1, -1):   # people shoved by a blow or a blast slide to rest
 		var k := _knocks[i]
 		var a: Object = k.a

@@ -13,6 +13,10 @@ extends Node3D
 ##                                                                              the level's whole crowd (level.json peds, N people) around Times Square,
 ##                                                                              a camera moving through it; prints FPS and the per-part costs
 ##   godot --path godot res://scenes/character_test.tscn -- --lineup            the lead, the cop and a row of pedestrian variants, one picture
+##   godot --path godot --fixed-fps 60 --resolution 450x600 res://scenes/character_test.tscn -- --bot --seq [--view=side|rear] [--only=walk,jump_run] [--out=shots/seq]
+##                                                                              animation review: every motion as a strip of frames (<out>/<motion>_<view>_NN.jpg,
+##                                                                              tiled into contact sheets with ffmpeg), camera fixed to the motion's starting
+##                                                                              heading so turns and drift show. Stills hide animation faults; strips do not.
 
 signal frame_done(dt: float)
 
@@ -33,15 +37,35 @@ var _lamps: Array[OmniLight3D] = []
 
 # the lead's movement, as Player does it
 var b_pos: Vector3 = Vector3.ZERO
-var b_speed: float = 0.0
-var b_move_heading: float = 0.0
+var b_foot: Locomotion.Foot = Locomotion.Foot.new()
+var b_speed: float:
+	get:
+		return b_foot.speed
+	set(v):
+		b_foot.speed = v
+var b_move_heading: float:
+	get:
+		return b_foot.move_heading
+	set(v):
+		b_foot.move_heading = v
 var b_top: float = 0.0
 var b_want_heading: float = 0.0
 var b_moving: bool = false
 var b_aim: bool = false
 var b_yaw: float = 0.0           # where he looks while aiming
-var _jump: Dictionary = {"phase": "", "t": 0.0, "dur": 0.0, "vy": 0.0, "vx": 0.0, "vz": 0.0, "run": 0.0, "gy": 0.0, "drop": 0.0, "fall": false}
+var _jump: Dictionary = {"phase": "", "kind": "stand", "t": 0.0, "dur": 0.0, "u": 0.0, "vy": 0.0, "vy0": 0.0, "vx": 0.0, "vz": 0.0, "run": 0.0, "gy": 0.0, "drop": 0.0, "fall": false, "impact": 0.0}
 var _jump_cmd: bool = false
+var b_pitch: float = 0.0         # where he looks up or down while aiming
+
+# animation review (--seq): strips of frames per motion
+var seq: bool = false
+var seq_view: String = "side"
+var _seq_h: float = 0.0          # the camera keeps the heading the motion started with
+var _seq_zoom: float = 2.3
+var _cap_n: int = 0
+var _cap_f: int = 0
+var _cap_path: String = ""
+var _seq_vp: SubViewport
 
 # foot sliding
 var _feet: Array = [{}, {}]
@@ -60,6 +84,8 @@ func _ready() -> void:
 			var kv := a.substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	bot = args.has("bot")
+	seq = args.has("seq")
+	seq_view = String(args.get("view", "side"))
 	GameCharacter.debug_plain = args.has("plain")
 	shots_dir = String(args.get("out", "shots"))
 	level = JSON.parse_string(FileAccess.get_file_as_string("res://data/level.json"))
@@ -219,89 +245,84 @@ func _process(dt: float) -> void:
 	_posture()
 	_follow_camera(dt)
 	GameCharacter.update_fill_for(tod.current, cam.global_position)
+	if seq:
+		_seq_capture()
 	if _hud != null:
 		_hud.text = "%s  t=%.1f  speed %.2f  seg %s  fps %d" % [lead.state, _t, b_speed, _seg, Engine.get_frames_per_second()]
 	frame_done.emit(dt)
 
-# the lead, the way Player moves him (src/game/player.js)
+# the lead, the way Player moves him (Player._update_foot without the world: Locomotion steps his speed and heading)
 func _lead_step(dt: float) -> void:
-	var moving := b_moving
-	var top := b_top if moving else 0.0
-	var turn_err := absf(CharMath.wrap_pi(b_want_heading - b_move_heading)) if moving else 0.0
-	var tp := top * (clampf(1.25 - turn_err / 2.2, 0.25, 1.0) if b_speed > 0.4 else 1.0)
-	if _jump["phase"] != "air" and _jump["phase"] != "pre":
-		var dv := tp - b_speed
-		var acc := 0.0
-		if dv > 0.0:
-			acc = 3.6 if b_speed < 1.5 else 8.5
-		else:
-			acc = 5.0 if _jump["phase"] == "land" else (8.0 if b_speed > 3.4 else 5.0)
-		b_speed += clampf(dv * 7.0 * dt, -acc * dt, acc * dt)
-		if moving:
-			var d := CharMath.wrap_pi(b_want_heading - b_move_heading)
-			var w := lerpf(4.2, 2.6, clampf(b_speed / 6.4, 0.0, 1.0)) * dt
-			b_move_heading = b_want_heading if b_speed < 0.12 else b_move_heading + signf(d) * minf(absf(d) * minf(1.0, dt * 8.0), w)
-	var flying := _jump_step(dt)
-	if not flying and b_speed > 0.02:
-		b_pos.x += sin(b_move_heading) * b_speed * dt
-		b_pos.z += cos(b_move_heading) * b_speed * dt
-	var face := b_yaw if b_aim else b_move_heading
-	if _jump["phase"] == "air" and Vector2(_jump["vx"], _jump["vz"]).length() > 0.5:
-		face = atan2(_jump["vx"], _jump["vz"])
-	lead.heading += CharMath.wrap_pi(face - lead.heading) * minf(1.0, dt * (18.0 if b_aim else 10.0))
-	var rel := CharMath.wrap_pi(lead.heading - b_move_heading)
-	rel = -rel   # (Player's _angle_delta(character.heading, mh) = mh - heading)
-	var sp_now := Vector2(_jump["vx"], _jump["vz"]).length() if _jump["phase"] == "air" else b_speed
-	lead.set_motion({"speed": sp_now * cos(rel), "strafe": sp_now * sin(rel), "aiming": b_aim, "pitch": 0.0})
-	lead.position = b_pos
-	lead.jump = null if _jump["phase"] == "" else _jump.duplicate()
-
-func _jump_step(dt: float) -> bool:
 	var J := _jump
-	const GRAV := 24.0
+	var jp: String = J["phase"]
+	var airborne := jp == "air"
+	var top := b_speed
+	if jp == "pre":
+		if J["kind"] == "stand":
+			b_speed = maxf(0.0, b_speed - Locomotion.BRAKE_PLANT * dt)
+	elif not airborne:
+		var held: bool = jp == "land" and J["kind"] == "stand" and float(J["t"]) < float(Locomotion.JUMP.stand.still)
+		var go := b_moving and not held
+		top = Locomotion.steer(b_foot, b_want_heading if go else NAN, b_top if go else 0.0, jp == "land", dt)
+	var mh := b_move_heading
+	var flying := _jump_step(dt, mh)
+	if flying:
+		mh = atan2(J["vx"], J["vz"])
+	if not airborne and not flying and b_speed > 0.02:
+		b_pos.x += sin(mh) * b_speed * dt
+		b_pos.z += cos(mh) * b_speed * dt
+	var sp_now := Vector2(J["vx"], J["vz"]).length() if flying else b_speed
+	lead.heading = b_yaw if b_aim else (mh if sp_now > 0.04 else b_move_heading)
+	var rel := CharMath.wrap_pi(mh - lead.heading)
+	lead.move_intent = sp_now if flying else (0.0 if b_moving and sp_now < 0.02 else top)
+	lead.face_yaw = lead.heading
+	lead.stop_remain = Locomotion.stop_remaining(b_foot) if J["phase"] == "" else NAN
+	lead.set_motion({"speed": sp_now * cos(rel), "strafe": sp_now * sin(rel), "aiming": b_aim, "pitch": b_pitch})
+	lead.position = b_pos
+	lead.jump = null if J["phase"] == "" else J.duplicate()
+
+# the jump (Player._update_jump without the world: the ground is y = 0)
+func _jump_step(dt: float, mh: float) -> bool:
+	var J := _jump
 	if _jump_cmd and J["phase"] == "":
 		_jump_cmd = false
 		J["phase"] = "pre"
 		J["t"] = 0.0
-		J["dur"] = 0.1
-		J["run"] = clampf(b_speed / 6.4, 0.0, 1.0)
-		J["drop"] = 0.0
+		J["u"] = 0.0
+		J["kind"] = Locomotion.jump_kind(b_speed)
+		J["dur"] = Locomotion.jump_pre_time(J["kind"], b_speed)
+		J["run"] = clampf(b_speed / Locomotion.PACE_SPRINT, 0.0, 1.0)
 		J["fall"] = false
 	if J["phase"] != "":
 		J["t"] = float(J["t"]) + dt
-	if J["phase"] == "pre":
-		var k := float(J["t"]) / float(J["dur"])
-		J["drop"] = 0.08 * CharMath.sstep(0.0, 1.0, k)
-		if float(J["t"]) >= float(J["dur"]):
-			var moving := 1.0 if b_speed > 0.5 else 0.0
-			J["phase"] = "air"
-			J["t"] = 0.0
-			J["vy"] = sqrt(2.0 * GRAV * lerpf(0.5, 1.0, moving))
-			J["vx"] = sin(b_move_heading) * b_speed
-			J["vz"] = cos(b_move_heading) * b_speed
-			J["drop"] = 0.0
+	if J["phase"] == "pre" and float(J["t"]) >= float(J["dur"]):
+		J["phase"] = "air"
+		J["t"] = 0.0
+		J["vy"] = Locomotion.jump_takeoff(J["kind"])
+		J["vy0"] = J["vy"]
+		var fly := Locomotion.jump_speed(J["kind"], b_speed)
+		J["vx"] = sin(mh) * fly
+		J["vz"] = cos(mh) * fly
 	if J["phase"] == "air":
 		b_pos.x += float(J["vx"]) * dt
 		b_pos.z += float(J["vz"]) * dt
-		J["vy"] = float(J["vy"]) - GRAV * dt
-		b_pos.y += float(J["vy"]) * dt
+		b_pos.y += (float(J["vy"]) - 0.5 * Locomotion.GRAVITY * dt) * dt
+		J["vy"] = float(J["vy"]) - Locomotion.GRAVITY * dt
 		J["gy"] = minf(0.0, -b_pos.y)
+		J["u"] = Locomotion.jump_progress(float(J["t"]), float(J["vy"]), b_pos.y, false)
 		if float(J["vy"]) <= 0.0 and b_pos.y <= 0.0:
 			b_pos.y = 0.0
+			J["impact"] = -float(J["vy"])
 			J["phase"] = "land"
 			J["t"] = 0.0
+			J["u"] = 1.0
 			J["gy"] = 0.0
-			J["dur"] = lerpf(0.3, 0.2, float(J["run"]))
-			b_speed = Vector2(J["vx"], J["vz"]).length() * 0.94
-			if b_speed > 0.2:
+			b_speed = 0.0 if J["kind"] == "stand" else Vector2(J["vx"], J["vz"]).length() * 0.94
+			J["dur"] = Locomotion.jump_land_time(J["kind"], b_speed)
+			if Vector2(J["vx"], J["vz"]).length() > 0.2:
 				b_move_heading = atan2(J["vx"], J["vz"])
-	if J["phase"] == "land":
-		var k2 := float(J["t"]) / float(J["dur"])
-		var amp := 0.1 * lerpf(1.0, 0.55, float(J["run"]))
-		J["drop"] = amp * (CharMath.sstep(0.0, 0.3, k2) if k2 < 0.3 else 1.0 - CharMath.sstep(0.3, 1.0, k2))
-		if float(J["t"]) >= float(J["dur"]):
-			J["phase"] = ""
-			J["drop"] = 0.0
+	if J["phase"] == "land" and float(J["t"]) >= float(J["dur"]):
+		J["phase"] = ""
 	return J["phase"] == "air"
 
 func _manual_frame(_dt: float) -> void:
@@ -310,7 +331,7 @@ func _manual_frame(_dt: float) -> void:
 	b_moving = mf != 0.0 or ms != 0.0
 	if b_moving:
 		b_want_heading = atan2(ms, -mf) + PI / 2.0
-	b_top = 6.4 if Input.is_key_pressed(KEY_SHIFT) else 1.5
+	b_top = Locomotion.PACE_SPRINT if Input.is_key_pressed(KEY_SHIFT) else Locomotion.PACE_WALK
 	b_aim = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if Input.is_key_pressed(KEY_SPACE):
 		_jump_cmd = true
@@ -338,6 +359,23 @@ func _follow_camera(_dt: float) -> void:
 		"high":
 			cam.global_position = b_pos + Vector3(-4.0, 3.5, 4.0)
 			cam.look_at(b_pos + Vector3(0, 0.8, 0), Vector3.UP)
+		"seq":
+			# fixed to the heading the motion started with, level with the ground (a jump rises in the picture)
+			var f3 := Vector3(sin(_seq_h), 0, cos(_seq_h))
+			var r3 := Vector3(cos(_seq_h), 0, -sin(_seq_h))   # his left
+			var at := Vector3(b_pos.x, 0.0, b_pos.z)
+			# level with the ground, his feet near the bottom edge; _seq_zoom is the height of the picture in metres
+			var d := _seq_zoom / (2.0 * tan(deg_to_rad(cam.fov) / 2.0))
+			var cy := _seq_zoom * 0.5 - 0.12
+			if seq_view == "rear":
+				cam.global_position = at - f3 * d * 0.86 - r3 * d * 0.5 + Vector3(0, cy + 0.35, 0)
+				cam.look_at(at + Vector3(0, cy, 0), Vector3.UP)
+			elif seq_view == "front":
+				cam.global_position = at + f3 * d * 0.86 - r3 * d * 0.5 + Vector3(0, cy + 0.2, 0)
+				cam.look_at(at + Vector3(0, cy, 0), Vector3.UP)
+			else:
+				cam.global_position = at - r3 * d + f3 * 0.15 + Vector3(0, cy, 0)   # from his right
+				cam.look_at(at + f3 * 0.15 + Vector3(0, cy, 0), Vector3.UP)
 		"fixed":
 			cam.global_position = cam_target + Vector3(0, 1.6, 6.0)
 			cam.look_at(cam_target + Vector3(0, 1.0, 0), Vector3.UP)
@@ -399,6 +437,7 @@ func _posture() -> void:
 	var b := lead.rig
 	if _seg == "" or b == null:
 		return
+	_guard(b)
 	var st: Dictionary = _pose_stats.get(_seg, {"n": 0, "hips": 0.0, "knee": 0.0, "kn": 0, "sep": 0.0, "bank": 0.0,
 		"sway": Vector2(INF, -INF), "obl": Vector2(INF, -INF), "rot": Vector2(INF, -INF)})
 	st["n"] = int(st["n"]) + 1
@@ -408,6 +447,7 @@ func _posture() -> void:
 	# its list (one hip dropping) and its turn about the vertical; real walking: about 4.5 cm, 8 and 8 to 10 degrees.
 	# Measured once the segment has settled (PELVIS_SETTLE s in), so the change from the last segment does not count.
 	if _st < PELVIS_SETTLE:
+		st.erase("at")   # (the distance and step counts restart with each settled stretch)
 		_pose_stats[_seg] = st
 		_posture_legs(b, st)
 		return
@@ -442,9 +482,78 @@ func _posture_legs(b: CharRig, st: Dictionary) -> void:
 
 const PELVIS_SETTLE := 1.5   # s
 
+# The fists' guard and punches, against a trained fighter's (character frame, cm unless noted). Held (guard up, no blow
+# for 0.4 s): each fist's height above the chin and distance ahead of it, each elbow's height below its shoulder and
+# distance out from the chest's midline, the shoulders' height above the base of the neck (both shoulder joints, mean),
+# the chest's lean forward (deg). Each blow: at the moment it lands (CharAnim.PUNCH_HIT, the weapon's hit_at) the fist's
+# height above the chin, its distance ahead of the chin, the shoulders' turn (deg) and the elbow's straightness (deg).
+const FIST := Vector3(0, -0.07, 0.0)           # the knuckles, from the hand bone (8 cm along it: the fist is in line with it)
+const CHIN := Vector3(0, -0.06, 0.165)         # from the head bone: the point of the chin of kofi.glb's head at rest, 1.525 m high and 16.5 cm ahead (its midline profile: chin 1.52-1.53, mouth 1.55-1.57, nose tip 1.58-1.59, eyes 1.64-1.66)
+var _guard_st: Dictionary = {}
+var _punch_seen: float = 9.0
+
+func _guard(b: CharRig) -> void:
+	var s := lead.anim
+	if s.guard_w < 0.95:
+		return
+	var P := func(i: int, off: Vector3 = Vector3.ZERO) -> Vector3:
+		b.fk(i)
+		return (b.fp + b.fq * off) * lead.sc
+	var chin: Vector3 = P.call(CharData.HEAD, CHIN)
+	var g: Dictionary = _guard_st.get(_seg, {})
+	if s.punch_t > 0.4:
+		b.fk(CharData.SPINE3)
+		var q3 := b.fq
+		var up := q3 * Vector3(0, 1, 0)
+		var neck: Vector3 = P.call(CharData.NECK)
+		var row := [rad_to_deg(atan2(up.z, up.y)), 100.0 * (0.5 * ((P.call(CharData.UPPERARM_L) as Vector3).y + (P.call(CharData.UPPERARM_R) as Vector3).y) - neck.y)]
+		for side in 2:   # 0 lead (left), 1 rear (right)
+			var fist: Vector3 = P.call(CharData.HAND_L if side == 0 else CharData.HAND_R, FIST)
+			var el: Vector3 = P.call(CharData.FOREARM_L if side == 0 else CharData.FOREARM_R)
+			var sh: Vector3 = P.call(CharData.UPPERARM_L if side == 0 else CharData.UPPERARM_R)
+			var mid: Vector3 = P.call(CharData.SPINE3)
+			row.append_array([100.0 * (fist.y - chin.y), 100.0 * (fist.z - chin.z), 100.0 * (sh.y - el.y), 100.0 * absf((q3.inverse() * (el - mid)).x)])
+		var acc: Array = g.get("held", [])
+		if acc.is_empty():
+			acc.resize(row.size() + 1)
+			acc.fill(0.0)
+		for i in row.size():
+			acc[i] += row[i]
+		acc[row.size()] += 1.0
+		g["held"] = acc
+	elif s.punch_t >= CharAnim.PUNCH_HIT and _punch_seen < CharAnim.PUNCH_HIT:
+		var side := 0 if s.punch_side == 1 else 1
+		var fist: Vector3 = P.call(CharData.HAND_L if side == 0 else CharData.HAND_R, FIST)
+		var sh: Vector3 = P.call(CharData.UPPERARM_L if side == 0 else CharData.UPPERARM_R)
+		var el: Vector3 = P.call(CharData.FOREARM_L if side == 0 else CharData.FOREARM_R)
+		var wr: Vector3 = P.call(CharData.HAND_L if side == 0 else CharData.HAND_R)
+		var sl: Vector3 = P.call(CharData.UPPERARM_L)
+		var sr: Vector3 = P.call(CharData.UPPERARM_R)
+		var blows: Array = g.get("blows", [])
+		blows.append(["jab" if side == 0 else "cross", 100.0 * (fist.y - chin.y), 100.0 * (fist.z - chin.z), rad_to_deg(atan2((sl - sr).z, (sl - sr).x)), rad_to_deg(PI - (sh - el).angle_to(wr - el))])
+		g["blows"] = blows
+	_punch_seen = s.punch_t
+	_guard_st[_seg] = g
+
+func _guard_report() -> void:
+	if _guard_st.is_empty():
+		return
+	print("GUARD (cm; fighter's guard: fists at chin to cheek height, 20-30 ahead of it; elbows down by the ribs; shoulders")
+	print("       level, not shrugged; chest up. Blows at the hit moment: fist at chin height, the arm straight from the shoulder)")
+	for seg in _guard_st:
+		var g: Dictionary = _guard_st[seg]
+		var a: Array = g.get("held", [])
+		if not a.is_empty():
+			var n: float = a[a.size() - 1]
+			var m := func(i: int) -> float: return float(a[i]) / n
+			print("  %-14s chest lean %4.1f deg  shoulders %+5.1f over the neck base | lead fist %+5.1f over chin, %4.1f ahead; elbow %4.1f under shoulder, %4.1f out | rear fist %+5.1f, %4.1f; elbow %4.1f, %4.1f" % [
+				seg, m.call(0), m.call(1), m.call(2), m.call(3), m.call(4), m.call(5), m.call(6), m.call(7), m.call(8), m.call(9)])
+		for bl: Array in g.get("blows", []):
+			print("  %-14s %-5s at the hit: fist %+5.1f over chin, %4.1f ahead; shoulders turned %5.1f deg; elbow bent %4.1f deg" % [seg, bl[0], bl[1], bl[2], bl[3], bl[4]])
+
 # The walk, as a gait lab measures it (character frame, after PELVIS_SETTLE): the knees' bend (its peak is the swing),
 # each thigh's and upper arm's arc front to back, the elbows' bend, the shoulders' turn against the pelvis, the hips'
-# and the head's rise and fall, and the steps (feet put down) per minute and their length.
+# and the head's rise and fall, and the steps per minute (from the gait's phase) and their length.
 func _gait(b: CharRig, st: Dictionary, pelvis_yaw: float) -> void:
 	for side in 2:
 		var ids: Array = [CharData.THIGH_L, CharData.SHIN_L, CharData.FOOT_L, CharData.UPPERARM_L, CharData.FOREARM_L, CharData.HAND_L] if side == 0 \
@@ -462,10 +571,6 @@ func _gait(b: CharRig, st: Dictionary, pelvis_yaw: float) -> void:
 		st["elb" + k] = _span(st.get("elb" + k, Vector2(INF, -INF)), elbow)
 		st["thigh" + k] = _span(st.get("thigh" + k, Vector2(INF, -INF)), thigh)
 		st["arm" + k] = _span(st.get("arm" + k, Vector2(INF, -INF)), arm)
-		var down := lead.is_foot_planted(side)
-		if down and not st.get("was" + k, true):
-			st["steps"] = int(st.get("steps", 0)) + 1
-		st["was" + k] = down
 	b.fk(CharData.UPPERARM_L)
 	var sl := b.fp
 	b.fk(CharData.UPPERARM_R)
@@ -479,7 +584,9 @@ func _gait(b: CharRig, st: Dictionary, pelvis_yaw: float) -> void:
 	if st.has("at"):
 		st["dist"] = float(st.get("dist", 0.0)) + here.distance_to(st["at"])
 		st["time"] = float(st.get("time", 0.0)) + get_process_delta_time()
+		st["steps"] = float(st.get("steps", 0.0)) + 2.0 * absf(lead.anim.phase - float(st["phase"]))   # (the gait's phase turns once in two steps)
 	st["at"] = here
+	st["phase"] = lead.anim.phase
 
 static func _pp(st: Dictionary, key: String) -> float:
 	var a: Vector2 = st.get(key + "0", Vector2.ZERO)
@@ -534,18 +641,18 @@ func _bot_start() -> void:
 	var H0 := PI / 2.0
 	_script = [
 		{"n": "idle", "d": 3.0, "cam": "front", "shot": "01_idle"},
-		{"n": "walk", "d": 5.0, "top": 1.5, "head": H0, "cam": "side", "shot": "02_walk"},
+		{"n": "walk", "d": 5.0, "top": Locomotion.PACE_WALK, "head": H0, "cam": "side", "shot": "02_walk"},
 		{"n": "stop_walk", "d": 2.0, "top": 0.0},
-		{"n": "jog", "d": 5.0, "top": 3.4, "head": H0, "cam": "side", "shot": "03_jog"},
+		{"n": "jog", "d": 5.0, "top": Locomotion.PACE_JOG, "head": H0, "cam": "side", "shot": "03_jog"},
 		{"n": "run", "d": 5.0, "top": 5.0, "head": H0, "cam": "follow", "shot": "04_run"},
 		{"n": "turn_run", "d": 0.75, "top": 5.0, "head": 0.0, "cam": "follow", "shot": "04b_run_turn"},
 		{"n": "turn_run", "d": 1.25},
 		{"n": "turn_run_b", "d": 2.5, "top": 5.0, "head": H0},
-		{"n": "sprint", "d": 5.0, "top": 6.4, "head": H0, "cam": "high", "shot": "05_sprint"},
+		{"n": "sprint", "d": 5.0, "top": Locomotion.PACE_SPRINT, "head": H0, "cam": "high", "shot": "05_sprint"},
 		{"n": "stop_run", "d": 2.5, "top": 0.0, "cam": "front"},
-		{"n": "walk2", "d": 3.0, "top": 1.5, "head": H0, "cam": "follow"},
-		{"n": "turn90_walk", "d": 3.0, "top": 1.5, "head": 0.0},
-		{"n": "turn90_walk_b", "d": 3.0, "top": 1.5, "head": -H0},
+		{"n": "walk2", "d": 3.0, "top": Locomotion.PACE_WALK, "head": H0, "cam": "follow"},
+		{"n": "turn90_walk", "d": 3.0, "top": Locomotion.PACE_WALK, "head": 0.0},
+		{"n": "turn90_walk_b", "d": 3.0, "top": Locomotion.PACE_WALK, "head": -H0},
 		{"n": "stop2", "d": 1.5, "top": 0.0},
 		{"n": "turn_standing", "d": 2.5, "head": H0 + 0.0, "face": true},
 		{"n": "turn180", "d": 2.5, "head": -H0, "face": true, "cam": "front"},
@@ -570,9 +677,89 @@ func _bot_start() -> void:
 		{"n": "get_up", "d": 2.0, "state": "normal", "cam": "front"},
 		{"n": "jacket", "d": 2.0, "jacket": true, "cam": "close", "shot": "17_jacket_closeup"},
 	]
+	if seq:
+		_script = _seq_script()
+		_seq_vp = SubViewport.new()
+		_seq_vp.size = Vector2i(450, 600)
+		_seq_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		_seq_vp.msaa_3d = Viewport.MSAA_4X
+		add_child(_seq_vp)
+		cam.reparent(_seq_vp)
+		cam.current = true
+		_hud.visible = false
+		for c in get_children():
+			if c is GameCharacter and c != lead:
+				c.visible = false
 	_si = -1
 	cam_mode = "front"
 	_next_step()
+
+# ---- animation review: every motion as a strip of frames -------------------------------------------------------
+# Each motion is a few set-up steps (no "cap") and one captured step: cap = [first frame's time in the step (s), frames
+# between pictures, number of pictures]. Run with --fixed-fps 60, so "frames between" x 1/60 s is the spacing.
+func _seq_script() -> Array:
+	var H0 := PI / 2.0
+	var motions: Array = [
+		["walk", [{"d": 0.5, "top": 0.0, "head": H0, "weapon": "fists"}, {"d": 3.0, "top": Locomotion.PACE_WALK}, {"d": 1.3, "cap": [0.0, 6, 12]}]],
+		["jog", [{"d": 3.0, "top": Locomotion.PACE_JOG, "head": H0, "weapon": "fists"}, {"d": 0.9, "cap": [0.0, 4, 12]}]],
+		["run", [{"d": 3.0, "top": 5.0, "head": H0, "weapon": "fists"}, {"d": 0.7, "cap": [0.0, 3, 12]}]],
+		["sprint", [{"d": 3.0, "top": Locomotion.PACE_SPRINT, "head": H0, "weapon": "fists"}, {"d": 0.7, "cap": [0.0, 3, 12]}]],
+		["start_walk", [{"d": 2.0, "top": 0.0, "head": H0, "weapon": "fists"}, {"d": 1.3, "top": Locomotion.PACE_WALK, "cap": [0.0, 6, 12]}]],
+		["stop_walk", [{"d": 3.0, "top": Locomotion.PACE_WALK, "head": H0, "weapon": "fists"}, {"d": 1.3, "top": 0.0, "cap": [0.0, 6, 12]}]],
+		["start_jog", [{"d": 2.0, "top": 0.0, "head": H0, "weapon": "fists"}, {"d": 1.3, "top": Locomotion.PACE_JOG, "cap": [0.0, 6, 12]}]],
+		["stop_sprint", [{"d": 3.0, "top": Locomotion.PACE_SPRINT, "head": H0, "weapon": "fists"}, {"d": 1.6, "top": 0.0, "cap": [0.0, 7, 12]}]],
+		["turn180_run", [{"d": 3.0, "top": 5.0, "head": H0, "weapon": "fists"}, {"d": 1.5, "head": -H0, "cap": [0.0, 7, 12]}]],
+		["turn90_jog", [{"d": 3.0, "top": Locomotion.PACE_JOG, "head": H0, "weapon": "fists"}, {"d": 1.3, "head": 0.0, "cap": [0.0, 6, 12]}]],
+		["jump_stand", [{"d": 2.0, "top": 0.0, "head": H0, "weapon": "fists"}, {"d": 1.3, "jump": true, "cap": [0.0, 5, 14], "zoom": 3.2}]],
+		["jump_jog", [{"d": 3.0, "top": Locomotion.PACE_JOG, "head": H0, "weapon": "fists"}, {"d": 1.3, "jump": true, "cap": [0.0, 5, 14], "zoom": 3.2}]],
+		["jump_sprint", [{"d": 3.0, "top": Locomotion.PACE_SPRINT, "head": H0, "weapon": "fists"}, {"d": 1.3, "jump": true, "cap": [0.0, 5, 14], "zoom": 3.2}]],
+		["pistol_idle_jog", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "pistol"}, {"d": 2.0, "top": Locomotion.PACE_JOG}, {"d": 0.9, "cap": [0.0, 4, 12]}]],
+		["pistol_aim_in", [{"d": 2.0, "top": 0.0, "head": H0, "weapon": "pistol", "aim": false}, {"d": 0.8, "aim": true, "yaw": H0, "cap": [0.0, 3, 12], "zoom": 2.1}]],
+		["pistol_fire", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "pistol", "aim": true, "yaw": H0}, {"d": 0.5, "fire_at": 0.02, "cap": [0.0, 2, 12], "zoom": 2.1}]],
+		["pistol_aim_up", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "pistol", "aim": true, "yaw": H0, "pitch": 0.5}, {"d": 0.3, "cap": [0.0, 2, 4], "zoom": 2.1}, {"d": 1.0, "pitch": -0.5}, {"d": 0.3, "cap": [0.0, 2, 4], "zoom": 2.1}, {"d": 0.1, "pitch": 0.0}]],
+		["pistol_strafe", [{"d": 2.5, "top": 1.3, "head": 0.0, "weapon": "pistol", "aim": true, "yaw": H0}, {"d": 1.3, "cap": [0.0, 6, 12]}]],
+		["pistol_walk_aim", [{"d": 2.5, "top": 1.3, "head": H0, "weapon": "pistol", "aim": true, "yaw": H0}, {"d": 1.3, "cap": [0.0, 6, 12]}]],
+		["pistol_reload", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "pistol", "aim": true, "yaw": H0}, {"d": 1.4, "reload": 1.3, "cap": [0.0, 7, 12], "zoom": 2.1}]],
+		["rifle_jog", [{"d": 1.0, "top": 0.0, "head": H0, "weapon": "rifle", "aim": false}, {"d": 2.5, "top": Locomotion.PACE_JOG}, {"d": 0.9, "cap": [0.0, 4, 12]}]],
+		["rifle_aim_in", [{"d": 2.0, "top": 0.0, "head": H0, "weapon": "rifle", "aim": false}, {"d": 0.8, "aim": true, "yaw": H0, "cap": [0.0, 3, 12], "zoom": 2.1}]],
+		["rifle_fire", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "rifle", "aim": true, "yaw": H0}, {"d": 0.5, "fire_every": 0.1, "cap": [0.0, 2, 12], "zoom": 2.1}]],
+		["rifle_reload", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "rifle", "aim": true, "yaw": H0}, {"d": 2.0, "reload": 1.9, "cap": [0.0, 10, 12], "zoom": 2.1}]],
+		["shotgun_fire", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "shotgun", "aim": true, "yaw": H0}, {"d": 0.9, "fire_at": 0.02, "cap": [0.0, 4, 12], "zoom": 2.1}]],
+		["sniper_aim", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "sniper", "aim": false}, {"d": 0.8, "aim": true, "yaw": H0, "cap": [0.0, 3, 12], "zoom": 2.1}]],
+		["launcher_fire", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "launcher", "aim": true, "yaw": H0}, {"d": 0.9, "fire_at": 0.02, "cap": [0.0, 4, 12], "zoom": 2.1}]],
+		["switch_pistol_rifle", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "pistol", "aim": false}, {"d": 0.8, "weapon": "rifle", "cap": [0.0, 3, 12], "zoom": 2.1}]],
+		["punch", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "fists", "aim": true, "yaw": H0}, {"d": 1.0, "punch_at": 0.02, "punch2_at": 0.47, "cap": [0.0, 3, 20], "zoom": 2.1}]],
+		["throw", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "grenade", "aim": false}, {"d": 1.0, "throw_at": 0.02, "cap": [0.0, 4, 12], "zoom": 2.1}, {"d": 0.3, "weapon": "fists"}]],
+		["driving", [{"d": 1.0, "top": 0.0, "head": H0, "weapon": "fists", "aim": false}, {"d": 1.5, "state": "driving", "cap": [0.0, 7, 12], "zoom": 2.1}, {"d": 1.5, "state": "normal", "exitcar": true, "cap": [0.0, 7, 12], "zoom": 2.1}]],
+	]
+	var only: PackedStringArray = String(args.get("only", "")).split(",", false)
+	var out: Array = []
+	for m in motions:
+		if not only.is_empty() and not only.has(String(m[0])):
+			continue
+		var first := true
+		for st: Dictionary in m[1]:
+			st["n"] = m[0]
+			st["cam"] = "seq"
+			if first:
+				st["reset"] = true
+				first = false
+			out.append(st)
+	return out
+
+# The pictures are drawn in a viewport of their own and forced (RenderingServer.force_draw): macOS stops drawing a window
+# that another window covers, and a review run must not depend on what else is on the screen.
+func _seq_capture() -> void:
+	if _cap_path == "":
+		return
+	RenderingServer.force_draw(false)
+	var img := _seq_vp.get_texture().get_image()
+	if not args.has("full"):
+		img.resize(300, 400, Image.INTERPOLATE_LANCZOS)
+	var err := img.save_jpg(_cap_path, 0.9)
+	if err != OK:
+		push_error("review capture: cannot write %s (%d)" % [_cap_path, err])
+	_cap_path = ""
 
 func _next_step() -> void:
 	_si += 1
@@ -582,6 +769,26 @@ func _next_step() -> void:
 		return
 	var s: Dictionary = _script[_si]
 	_seg = String(s["n"]).trim_suffix("_b")
+	if s.get("reset", false):   # a review motion starts from rest at the origin, whatever the one before it left
+		b_pos = Vector3.ZERO
+		b_speed = 0.0
+		b_aim = false
+		b_pitch = 0.0
+		_cap_n = 0
+		_jump["phase"] = ""
+		lead.set_state("normal")
+		b_move_heading = float(s.get("head", b_move_heading))
+		lead.heading = b_move_heading
+		lead.snap_yaw()
+	if s.has("cap"):
+		_cap_f = 0
+		if _cap_n == 0:
+			_seq_h = b_move_heading
+		_seq_zoom = float(s.get("zoom", 2.3))
+	if s.has("pitch"):
+		b_pitch = float(s["pitch"])
+	if s.has("reload"):
+		lead.play("reload", float(s["reload"]))
 	if s.has("top"):
 		b_top = float(s["top"])
 		b_moving = b_top > 0.0
@@ -627,6 +834,18 @@ func _bot_frame(dt: float) -> void:
 	if _si < 0 or _si >= _script.size():
 		return
 	var s: Dictionary = _script[_si]
+	if s.has("cap"):
+		var cap: Array = s["cap"]
+		if _st >= float(cap[0]) - 1e-6:
+			if _cap_f % int(cap[1]) == 0 and _cap_f / int(cap[1]) < int(cap[2]):
+				_cap_path = ProjectSettings.globalize_path("res://%s/%s_%s_%02d.jpg" % [shots_dir, s["n"], seq_view, _cap_n])
+				_cap_n += 1
+			_cap_f += 1
+	for k in ["fire_at", "punch_at", "punch2_at", "throw_at"]:
+		if s.has(k) and _st <= float(s[k]) and _st + dt > float(s[k]):
+			lead.play({"fire_at": "shoot", "punch_at": "punch", "punch2_at": "punch", "throw_at": "throw"}[k])
+	if s.has("fire_every") and fmod(_st, float(s["fire_every"])) < dt:
+		lead.play("shoot")
 	_st += dt
 	if s.get("fire", false) and fmod(_st, 0.55) < dt:
 		lead.play("shoot")
@@ -658,6 +877,7 @@ func _save_shot(n: String) -> void:
 func _bot_finish() -> void:
 	_foot_report()
 	_posture_report()
+	_guard_report()
 	var mo := lead.anim.mo_ms / maxf(1.0, lead.anim.mo_n)
 	print("mocap pose cost: %.3f ms / frame (%d frames)" % [mo, lead.anim.mo_n])
 	print("BOT DONE: %d shots" % _shots_taken.size())

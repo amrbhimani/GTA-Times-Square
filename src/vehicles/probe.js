@@ -3,8 +3,8 @@
 // The scene's environment map is only the dusk sky, so a wet car had nothing to mirror: no shop
 // windows, no signs, no lamps. This keeps ONE small cube map of the real scene, taken at the car
 // that matters most to the camera (the one being driven or looked at), filtered once into a
-// PMREM and shared by every vehicle material. It is refreshed only when that car has moved, one
-// face every other frame, so a parked scene costs nothing per frame after the first capture.
+// PMREM and shared by every vehicle material. Refreshes are spread over several frames,
+// triggered by travel, changes of hour, and a slower cycle for signs around a parked car.
 //
 // The capture renders the scene directly (no post chain), with the wet-road mirror uniforms
 // switched off for its duration exactly as the planar pass does, and with the focus car hidden.
@@ -57,11 +57,19 @@ export function createProbe(G, mats, list) {
     api.captures++;
   }
   function begin(v, all) {
-    capPos.copy(fp); hidden = v;
+    lastCapture = G.time.t; capPos.copy(fp); hidden = v;
     if (all) { renderFaces(0, 6); filter(); face = -1; } else face = 0;
   }
 
+  // Keep a stationary car current as the adverts and hour change. Invalidate
+  // incomplete cubes on a cut so a single cube never contains two times of day.
+  let lastCapture = 0, hour = null;
   api.update = (cam) => {
+    if (hour !== G.tod?.name) {
+      hour = G.tod?.name;
+      face = -1;
+      lastCapture = -Infinity;
+    }
     const frame = G.time.frame;
     // the vehicle that matters: nearest to the camera, driven cars preferred, with hysteresis
     let best = null, bs = 1e9;
@@ -83,7 +91,7 @@ export function createProbe(G, mats, list) {
     // Keep the last complete reflection while collecting the next six faces, even after a camera cut.
     // Drawing six extra city views on a single driving frame made the car hitch at high speed.
     if (!second && frame - firstFrame >= 16) { second = true; begin(best, false); return; } // once more when the world's textures have arrived
-    if (moved > (sp > 3 ? 14 : 1.5)) begin(best, false);
+    if (moved > (sp > 3 ? 10 : 1.5) || G.time.t - lastCapture > 7) begin(best, false);
   };
   // cost of one full refresh (six faces + filter), GPU included, in ms
   api.bench = (n = 5) => {

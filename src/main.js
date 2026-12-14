@@ -213,7 +213,9 @@ async function main() {
         if (G.render.lightState) G.render.lightState.cat = name;   // lights registered while this module builds belong to it
         const mod = await (await moduleLoaders[path]()).create(G);
         G.mods[name] = mod; G[name] = mod;
-        if (mod && mod.update) G.onUpdate((dt) => mod.update(dt), i * 10, name);
+        // Player and crowd transforms must be final before planting feet.
+        const order = name === 'characters' ? WORLD_ORDER.length * 10 : i * 10;
+        if (mod && mod.update) G.onUpdate((dt) => mod.update(dt), order, name);
         if (params.bench) console.log(`[boot] ${name} ${(performance.now() - t0).toFixed(0)} ms`);
       } catch (e) { console.error(`[boot] module ${name} failed: ` + (e && e.stack || e)); }
     }

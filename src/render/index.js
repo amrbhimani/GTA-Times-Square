@@ -155,7 +155,7 @@ export async function create(G, canvas) {
   // shadow coordinate to every vertex of every lit mesh, and with 7 M triangles a frame that, not the
   // shadow maps themselves, is what they cost (measured with no pixels to fill: 1.9 ms for the four).
   const dense = (window.devicePixelRatio || 1) >= 1.5;
-  const shadowSpots = Math.min(nSpots, Math.max(0, num('spotshadows', q.name === 'low' ? 0 : q.name === 'medium' || dense ? 2 : 4)));
+  const shadowSpots = Math.min(nSpots, Math.max(0, num('spotshadows', q.name === 'low' ? 0 : q.name === 'medium' || (dense && q.name !== 'ultra') ? 2 : 4)));
   const lights = createLights(G, scene, { points: nPoints, spots: nSpots, fog: fogOpts, shadowSpots, shadowSize: q.name === 'medium' ? 512 : 1024, casterLayer: DETAIL_LAYER });
 
   // ---- targets ---------------------------------------------------------------------------------
@@ -383,7 +383,7 @@ export async function create(G, canvas) {
   let W = 4, H = 4, Wi = 4, Hi = 4, benchMs = 0;
   // ?upscale=0|1 switches the temporal upscaler (G.render.upscale, G.render.setUpscale(on)); ?upratio=<0.5..0.95> sets its internal scale
   const upRatio = Number(P.upratio) >= 0.5 && Number(P.upratio) <= 0.95 ? Number(P.upratio) : 0.7;
-  let upOn = P.upscale !== undefined ? P.upscale !== '0' : UPSCALE_DEFAULT, lastSize = [4, 4, 1];
+  let upOn = P.upscale !== undefined ? P.upscale !== '0' : q.name !== 'ultra' && UPSCALE_DEFAULT, lastSize = [4, 4, 1];
   // Textures are picked for the size they are drawn at, which under the upscaler is smaller than the size they
   // are shown at: they would come out half a mip level soft. The world materials scale their own gradients
   // (mipScale, a uniform they share); stock colour and emissive maps get a fixed bias, set when the page loads.
@@ -439,7 +439,7 @@ export async function create(G, canvas) {
       sceneRT.setSize(Wi, Hi); fxRT.setSize(Wi, Hi);
       // The wet-road mirror is a second render of the whole scene, and the road only ever shows it
       // blurred by the water film, so it does not follow the picture past 1x.
-      const mpr = Math.min(ipr, num('mirrorres', 1.0)) * (q.planar || 0.5);   // (was 1.25: with few lights and little geometry left in it, pixels are what the mirror costs)
+      const mpr = Math.min(ipr, num('mirrorres', q.name === 'ultra' ? 1.5 : 1.0)) * (q.planar || 0.5);   // (was 1.25: with few lights and little geometry left in it, pixels are what the mirror costs)
       // At the wheel on a dense display the mirror is drawn at 0.7 of that: driving is where the frame rate at
       // 3456x2234 fell short (the chase camera sees the most geometry, and the mirror draws it a second time), and
       // at road speed the reflections are streaks under the car. Interleaved runs with the whole mirror at 0.6:

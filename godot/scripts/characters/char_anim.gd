@@ -34,6 +34,12 @@ const ZXY := CharMath.ZXY
 const YXZ := CharMath.YXZ
 const ZYX := CharMath.ZYX
 const GRENADE_RELEASE := 0.39
+# ---- aiming a firearm (DESIGN values, judged on the strips of character_test.gd --seq and main_bot.gd --anim)
+const AIM_LEAN := 0.07       # rad the trunk leans into the gun, shared along the spine (he stood bolt upright, 3 degrees back)
+const AIM_LEAD := 0.7        # rad the gun may point off the body's facing while the body is still turning to the view
+const RECOIL_RISE := 0.025   # s for the kick to reach its peak
+const RECOIL_SNAP := 0.055   # s time constant of the sharp part's return
+const RECOIL_PUSH := 0.34    # s the slower push through arms and trunk lasts
 const MAG_DOWN := Vector3(0, -1, 0)
 const UMB := Vector3(0.17, 1.3, 0.2)   # where the umbrella handle is gripped, in rest-pose character space (x mirrored for the right hand)
 const XA := Vector3(1, 0, 0)
@@ -68,7 +74,7 @@ class Foot extends RefCounted:
 
 class JumpSt extends RefCounted:
 	var ph: String = ""
-	var lock: Array[bool] = [false, false]
+	var flew: bool = false
 	var last: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var n: int = 0
 
@@ -99,6 +105,13 @@ class State extends RefCounted:
 	var feet: Array[Foot] = [Foot.new(), Foot.new()]
 	var ws: float = 0.0
 	var lean: float = 0.0
+	var surge := 0.0
+	var follow := 0.0
+	var look_target := 0.0
+	var glance := 0.0
+	var glance_chest := 0.0
+	var noticed := false
+	var glance_end := 0.0
 	var grip_w: float = 0.0
 	var hit_x: float = 0.0
 	var hit_z: float = 1.0
@@ -583,11 +596,29 @@ static func animate(ch: GameCharacter, dt: float) -> void:
 			b.q[foot] = CharMath.qinv(ql) * CharMath.euler(p + p_add, sg * (0.16 + 0.2 * free) * (1.0 - move * 0.6) + fyaw, 0, YXZ)
 			b.set_e(toe, F.tb, 0, 0)
 		leg_states(b, s, side, dk2, seat)
+	# The eyes/head lead a glance and the shoulders follow, then ease back more slowly.
+	if not mo and not dead and (s.look_target != 0.0 or absf(s.glance) + absf(s.glance_chest) > 0.001):
+		s.glance += (s.look_target - s.glance) * (1.0 - exp(-dt * (11.0 if s.look_target != 0.0 else 5.0)))
+		s.glance_chest += (s.glance - s.glance_chest) * (1.0 - exp(-dt * 4.0))
+		b.add_e(SPINE3, 0, 0.16 * s.glance_chest, 0)
+		b.add_e(NECK, 0, 0.32 * s.glance, -0.045 * s.glance)
+		b.add_e(HEAD, 0, 0.52 * s.glance, 0)
 	# ---- the lead: motion capture over the procedural pose (which then only feeds the layers below)
 	if mo:
 		var t0 := Time.get_ticks_usec()
 		CharMocap.lead_pose(ch, s, {"dt": dt, "sc": sc, "spd": spd, "aim_w": aim_w, "guard_w": s.guard_w, "dir_a": s.dir_a, "intent": ch.move_intent if ch.move_intent >= 0.0 else (spd if tm > 0.05 else 0.0)})
-		_lead_arms(ch, b)
+		# Upper-body inertia over the capture, leaving the foot solver and turn bank intact.
+		var weight := 0.0 if dead or ch.jump != null or ch.bend != 0.0 or ch.reach != null else (1.0 - seat) * (1.0 - aim_w) * (1.0 - s.guard_w)
+		var push := clampf((tvz - s.vz) * 0.105, -0.135, 0.18)
+		s.surge += (push - s.surge) * (1.0 - exp(-dt * 14.0))
+		s.follow += (s.surge - s.follow) * (1.0 - exp(-dt * 6.0))
+		var tilt := weight * (1.55 * s.surge - 0.55 * s.follow)
+		b.add_e(SPINE1, tilt * 0.48, 0, 0)
+		b.add_e(SPINE2, tilt * 0.34, 0, 0)
+		b.add_e(SPINE3, tilt * 0.18, 0, 0)
+		b.add_e(NECK, -0.42 * tilt, 0, 0)
+		b.add_e(HEAD, -0.38 * tilt, 0, 0)
+		_lead_arms(ch, b, CharMath.sstep(1.8, 3.2, spd) if (holding and not H.get("two", false) and not dead) else 0.0)
 		root_states(b, s, sd, dk1, dk2, seat, ch.bend, dead, ch.bend_side)
 		if ch.mocap_feet:
 			CharMocap.lead_feet(ch, s, dt, (1.0 - dk2) * (1.0 - seat))
@@ -625,8 +656,9 @@ static func animate(ch: GameCharacter, dt: float) -> void:
 				b.q[toe] = CharMath.qslerp(qa, b.q[toe], w)
 	# ---- jump
 	if ch.jump != null and not dead and seat < 0.5:
-		jump_layer(ch, s, b, dt)
-		if mo:
+		if not mo:
+			jump_layer(ch, s, b, dt)   # (the lead's jump is the captured clip: CharMocap.lead_pose)
+		elif String(ch.jump["phase"]) == "air":
 			var jm: Dictionary = ch.jump
 			var m := -minf(0.0, float(jm.get("vy", 0.0))) * dt * 1.2
 			CharMocap.lead_ground(ch, (minf(0.0, float(jm.get("gy", 0.0))) + m) / sc + 0.002, jm.get("from", null), m)   # (the body moves after it is posed: the next frame's ground too)
@@ -786,12 +818,15 @@ static func _firearm(ch: GameCharacter, s: State, b: CharRig, H: Dictionary, gun
 	var two: float = 1.0 if HG.get("two", false) else 0.0
 	var kick: float = float(HG.get("kick", 1.0))
 	var pitch := clampf(s.pitch, -1.1, 1.1)
-	b.add_e(SPINE2, -pitch * 0.25 * aim_w, 0, 0)
-	b.add_e(SPINE3, -pitch * 0.25 * aim_w + 0.06 * aim_w, 0, 0)
+	# he leans into the gun (AIM_LEAN, shared along the trunk; the lead's pelvis and knees add theirs in
+	# CharMocap._combat_stance) and the head stays level
+	b.add_e(SPINE1, AIM_LEAN * 0.27 * aim_w, 0, 0)
+	b.add_e(SPINE2, (AIM_LEAN * 0.33 - pitch * 0.25) * aim_w, 0, 0)
+	b.add_e(SPINE3, (AIM_LEAN * 0.4 - pitch * 0.25) * aim_w, 0, 0)
 	b.blend_e(CLAV_L, 0, -0.18, 0.12, aim_w)
 	b.blend_e(CLAV_R, 0, 0.18, -0.12, aim_w)
 	var tw := 0.0
-	if two > 0.0 and aim_w > 0.001:
+	if aim_w > 0.001:
 		var want := float(HG.get("bladed", 0.66)) * aim_w
 		for it in 2:
 			b.fk(UPPERARM_L)
@@ -802,15 +837,26 @@ static func _firearm(ch: GameCharacter, s: State, b: CharRig, H: Dictionary, gun
 			b.add_e(SPINE2, 0, dy * 0.45, 0)
 			b.add_e(SPINE3, 0, dy * 0.55, 0)
 			tw += dy
-	b.add_e(NECK, -pitch * 0.2 * aim_w + 0.12 * aim_w * two, -tw * 0.47, -0.08 * aim_w * two)
-	b.add_e(HEAD, -pitch * 0.2 * aim_w - 0.05 * aim_w + 0.1 * aim_w * two, -tw * 0.47, -0.2 * aim_w * two)
-	var rk := exp(-s.shoot_t * 16.0) * minf(1.0, s.shoot_t * 60.0) if s.shoot_t < 0.3 else 0.0
+	b.add_e(NECK, (-pitch * 0.2 - AIM_LEAN * 0.45 + 0.12 * two) * aim_w, -tw * 0.47, -0.08 * aim_w * two)
+	b.add_e(HEAD, (-pitch * 0.2 - AIM_LEAN * 0.45 + 0.1 * two) * aim_w, -tw * 0.47, (-0.2 * two - 0.06 * (1.0 - two)) * aim_w)
+	# The kick. A sharp blow that is over in a tenth of a second (the gun driven back and its muzzle up) and a slower
+	# push that the arms, shoulders and trunk take and give back over a third of a second (RECOIL_*).
+	var st := s.shoot_t
+	var rk := minf(1.0, st / RECOIL_RISE) * exp(-maxf(0.0, st - RECOIL_RISE) / RECOIL_SNAP) if st < 0.6 else 0.0
+	var rk_slow := sin(PI * minf(1.0, st / RECOIL_PUSH)) * exp(-st / (RECOIL_PUSH * 0.45)) if st < RECOIL_PUSH else 0.0
 	var rk_a := rk * minf(kick, 1.7)
-	var rk_p := rk_a * 0.16 * (0.55 if two > 0.0 else 1.0)
+	var rk_b := rk_slow * minf(kick, 2.4)
+	var rk_p := (rk_a * 0.2 + rk_b * 0.05) * (0.5 if two > 0.0 else 1.0)
 	var cp_ := cos(pitch + rk_p)
 	var sp_ := sin(pitch + rk_p)
-	var gdir := Vector3(0, sp_, cp_)   # gun forward
-	var gup := Vector3(0, cp_, -sp_)   # gun up
+	# The body turns toward the view at a limited rate; the arms do not wait for it: the gun points where he looks at
+	# once, up to AIM_LEAD off the body's own facing.
+	var lag := clampf(CharMath.wrap_pi(ch.heading - ch.body_yaw), -AIM_LEAD, AIM_LEAD) * aim_w
+	var cl_ := cos(lag)
+	var sl_ := sin(lag)
+	var gdir := Vector3(sl_ * cp_, sp_, cl_ * cp_)   # gun forward
+	var gup := Vector3(-sl_ * sp_, cp_, -cl_ * sp_)   # gun up
+	var gside := Vector3(cl_, 0, -sl_)   # gun left
 	var gp: Vector3
 	var aim: Array = HG["aim"]
 	if two > 0.0 and not one_handed:
@@ -821,14 +867,13 @@ static func _firearm(ch: GameCharacter, s: State, b: CharRig, H: Dictionary, gun
 		b.fk(UPPERARM_R)
 		gp = b.fp
 		gp += q3 * Vector3(0.05, 0.005, 0.085)
-		gp += gdir * (-float(bt[2]) - rk_a * 0.022) + gup * (-float(bt[1]) + rk_a * 0.006)
-		gp.x -= float(bt[0])
+		gp += gdir * (-float(bt[2]) - rk_a * 0.022 - rk_b * 0.03) + gup * (-float(bt[1]) + rk_a * 0.006) - gside * float(bt[0])
 	else:
 		b.fk(HEAD)
 		var eye := b.fp + b.fq * Vector3(-0.012, 0.09, 0.07)
-		gp = eye + gdir * (float(aim[0]) - rk_a * 0.05) + gup * (float(aim[1]) + rk_a * 0.02)
-		gp.x = (gp.x - 0.1) if one_handed else ((gp.x + float(aim[2])) if two > 0.0 else _lerp(gp.x, 0.0, 0.5))
-	var gq := CharMath.basis_quat(XA, gup, gdir)
+		gp = eye + gdir * (float(aim[0]) - rk_a * 0.045 - rk_b * 0.035) + gup * (float(aim[1]) + rk_a * 0.02 + rk_b * 0.012)
+		gp += gside * (-0.1 if one_handed else float(aim[2]))
+	var gq := CharMath.basis_quat(gside, gup, gdir)
 	if two > 0.0 and aim_w < 0.999:
 		# carried: the grip at the right of the waist, the gun across the body to the left
 		b.fk(SPINE3)
@@ -901,17 +946,37 @@ static func _firearm(ch: GameCharacter, s: State, b: CharRig, H: Dictionary, gun
 			b.q[up] = CharMath.qslerp(q2, b.q[up], arm_w)
 			b.q[fo] = CharMath.qslerp(q3, b.q[fo], arm_w)
 			b.q[ha] = CharMath.qslerp(qs, b.q[ha], arm_w)
-	if rk != 0.0:
-		b.add_e(SPINE3, -0.03 * rk_a, 0, 0)
-		b.add_e(HEAD, 0.02 * rk_a, 0, 0)
-		b.add_e(CLAV_R, 0, 0, -0.05 * rk_a)   # the kick runs up the arms into the shoulders
+	if rk != 0.0 or rk_slow != 0.0:   # the kick runs up the arms into the shoulders and rocks the trunk back
+		b.add_e(SPINE1, -0.022 * rk_b, 0, 0)
+		b.add_e(SPINE2, -0.03 * rk_b, 0.02 * rk_b * two, 0)
+		b.add_e(SPINE3, -0.02 * rk_a - 0.03 * rk_b, 0.03 * rk_b * two, 0)
+		b.add_e(HEAD, 0.02 * rk_a + 0.04 * rk_b, 0, 0)
+		b.add_e(CLAV_R, 0, 0, -0.05 * rk_a - 0.04 * rk_b)
 	if ch.slide != null and gun and slide != null:
 		ch.slide.position.z = -float(slide[2]) * sv
+
+# s from the punch to the fist's arrival: the fists' hit_at (weapons.gd, weapons.js), when the blow lands
+const PUNCH_HIT := 0.09
+# The fists' guard and blows (DESIGN, against a trained fighter's orthodox guard; measured by the character test's GUARD
+# report): the wrists, in the chest's (spine3) frame, put the lead (left) fist at cheek height and the rear one at the
+# chin, a forearm's width apart, the lead further out; the elbows hang down and in by the ribs (GUARD_POLE, x towards
+# the midline); the trunk stands up over the stance (CharMocap._combat_stance) with the shoulders down. A jab or a cross
+# drives the fist straight out from the shoulder at chin height (the arm then straight) while the shoulders turn through
+# (JAB_TURN, CROSS_TURN; the rear hand's blow turns them further, as a cross does), and both come back to the guard.
+const GUARD_LEAD := Vector3(0.09, 0.195, 0.35)
+const GUARD_REAR := Vector3(-0.08, 0.205, 0.26)
+const GUARD_POLE := Vector3(-0.15, -1.0, 0.1)
+const GUARD_BLADE := -0.14       # rad the shoulders stand turned, the left ahead
+const GUARD_SHRUG := 0.08        # rad the collarbones are drawn down
+const JAB_REACH := Vector3(-0.07, 0.11, 0.38)    # added to the lead wrist at full extension (x: towards the midline)
+const CROSS_REACH := Vector3(0.1, 0.1, 0.46)
+const JAB_TURN := 0.3
+const CROSS_TURN := 0.7
 
 static func _melee_throw(s: State, b: CharRig, H: Dictionary, gw: float, thw: float) -> void:
 	var knife: bool = H.has("blade")
 	var pt := s.punch_t
-	var pe := 0.0 if knife else (CharMath.sstep(0.0, 0.09, pt) if pt < 0.09 else 1.0 - CharMath.sstep(0.1, 0.36, pt))
+	var pe := 0.0 if knife else (CharMath.sstep(0.0, PUNCH_HIT, pt) if pt < PUNCH_HIT else 1.0 - CharMath.sstep(0.1, 0.36, pt))
 	var psg := -1 if s.punch_side != 0 else 1
 	var sq := CharMath.sstep(0.0, 0.22, pt) if knife else 0.0
 	var sa := ((CharMath.sstep(0.0, 0.05, pt) if pt < 0.24 else 1.0 - CharMath.sstep(0.24, 0.46, pt)) if knife else 0.0)
@@ -920,12 +985,15 @@ static func _melee_throw(s: State, b: CharRig, H: Dictionary, gw: float, thw: fl
 	var cast := throw_cast(tt)
 	var follow := throw_follow(tt)
 	# the shoulders go with the blow: the punching side comes forward; a throw winds back, then through
-	var tw := gw * (-0.14 + 0.46 * pe * psg + 0.3 * sa * (sq - 0.35)) + thw * _lerp(-0.66 * wind, 0.64, cast)
+	var turn := (JAB_TURN if s.punch_side != 0 else CROSS_TURN) * pe * psg
+	var tw := gw * (GUARD_BLADE + turn + 0.3 * sa * (sq - 0.35)) + thw * _lerp(-0.66 * wind, 0.64, cast)
 	b.add_e(SPINE1, thw * (-0.14 * wind + 0.35 * follow), tw * 0.25, thw * (0.09 * wind - 0.14 * follow))
 	b.add_e(SPINE2, 0, tw * 0.35, 0)
-	b.add_e(SPINE3, 0.05 * gw, tw * 0.4, 0)
+	b.add_e(SPINE3, 0, tw * 0.4, 0)
 	b.add_e(NECK, 0, -tw * 0.5, 0)
 	b.add_e(HEAD, 0, -tw * 0.5, 0)
+	b.add_e(CLAV_L, 0, 0, -GUARD_SHRUG * gw)
+	b.add_e(CLAV_R, 0, 0, GUARD_SHRUG * gw)
 	b.fk(SPINE3)
 	var cp := b.fp
 	var cq := b.fq
@@ -935,17 +1003,15 @@ static func _melee_throw(s: State, b: CharRig, H: Dictionary, gw: float, thw: fl
 		var fo := FOREARM_L if side else FOREARM_R
 		var ha := HAND_L if side else HAND_R
 		var w := gw
-		# the guard: both fists up by the chin, the left a little ahead; a straight punch drives the fist out at chin height
 		var hp: Vector3
-		if side:
-			hp = Vector3(0.1, 0.0 if knife else 0.19, 0.23 if knife else 0.27)
+		if knife:
+			hp = Vector3(0.1, 0.0, 0.23) if side else Vector3(-0.12, -0.07, 0.3)
 		else:
-			hp = Vector3(-0.12, -0.07 if knife else 0.16, 0.3 if knife else 0.2)
+			hp = GUARD_LEAD if side else GUARD_REAR
 		var mine := pe if (not knife and pe > 0.0 and s.punch_side == side) else 0.0
 		if mine != 0.0:
-			hp.x -= sg * (0.08 if side else 0.1) * mine
-			hp.y += 0.04 * mine
-			hp.z += (0.34 if side else 0.43) * mine
+			var r := JAB_REACH if side else CROSS_REACH
+			hp += Vector3(-sg * absf(r.x), r.y, r.z) * mine
 		if knife and side == 0 and sa > 0.0:
 			var kt := Vector3(_lerp(-0.36, 0.2, sq), _lerp(0.13, -0.15, sq), 0.3 + 0.2 * sin(PI * sq))
 			hp = hp.lerp(kt, sa)
@@ -968,7 +1034,8 @@ static func _melee_throw(s: State, b: CharRig, H: Dictionary, gw: float, thw: fl
 		var q2 := b.q[up]
 		var q3 := b.q[fo]
 		var qs := b.q[ha]
-		b.ik2(up, fo, ha, hp, Vector3(sg * (0.62 if knife else 0.35), -1, -0.25 if knife else -0.12).normalized(), 1.0)   # (elbows down and in to guard the ribs)
+		var pole := Vector3(sg * 0.62, -1, -0.25) if knife else Vector3(sg * GUARD_POLE.x, GUARD_POLE.y, GUARD_POLE.z)
+		b.ik2(up, fo, ha, hp, pole.normalized(), 1.0)   # (elbows down and in to guard the ribs)
 		var hy := 0.5 if (knife and side == 0) else 0.2 - (0.0 if knife else 1.3 * mine)
 		b.set_e(ha, 0, sg * hy, 0)   # the fist in line with the forearm, palm in; punching, it turns palm down
 		if w < 0.999:
@@ -984,7 +1051,14 @@ static func _melee_throw(s: State, b: CharRig, H: Dictionary, gw: float, thw: fl
 ## the hand in line. The forearm's twist that the hand bone carries is kept.
 const LEAD_WRIST_KEEP := 0.35   # DESIGN: the part of the clip's wrist bend kept (some give in the wrist as he walks)
 
-static func _lead_arms(ch: GameCharacter, b: CharRig) -> void:
+# Running with a gun in one hand. A runner's elbow is bent 100 to 140 degrees (the jog and run clips; character_test GAIT
+# "elbow"), which carries a pistol up beside his jaw, pointing at the sky. The gun hand runs lower and swings less
+# (DESIGN): the elbow keeps GUN_RUN_ELBOW of the clip's bend and the upper arm GUN_RUN_SWING of its swing about a hang a
+# little behind the hip, so the pistol rides at the waist pointing ahead and down.
+const GUN_RUN_ELBOW := 0.55
+const GUN_RUN_SWING := 0.6
+
+static func _lead_arms(ch: GameCharacter, b: CharRig, gun_run: float = 0.0) -> void:
 	for side in 2:
 		var sg := -1.0 if side else 1.0
 		var up := UPPERARM_R if side else UPPERARM_L
@@ -993,6 +1067,10 @@ static func _lead_arms(ch: GameCharacter, b: CharRig) -> void:
 		var q: Quaternion = b.q[ha]
 		var twist := CharMath.qnorm(Quaternion(0, q.y, 0, q.w))   # about the hand bone's own axis (Y)
 		b.q[ha] = CharMath.qslerp(Quaternion.IDENTITY, q * CharMath.qinv(twist), LEAD_WRIST_KEEP) * twist
+	if gun_run > 0.001:
+		var hang := CharMath.euler(0.12, -0.05, -ch.arm_out - 0.06, ZXY)
+		b.q[UPPERARM_R] = CharMath.qslerp(b.q[UPPERARM_R], CharMath.qslerp(hang, b.q[UPPERARM_R], GUN_RUN_SWING), gun_run)
+		b.q[FOREARM_R] = CharMath.qslerp(b.q[FOREARM_R], CharMath.qslerp(Quaternion.IDENTITY, b.q[FOREARM_R], GUN_RUN_ELBOW), gun_run)
 
 static func _fingers(ch: GameCharacter, s: State, b: CharRig, H: Dictionary, gun: bool, holding: bool, aim_w: float, seat: float) -> void:
 	var dead := s.die_t >= 0.0
@@ -1008,11 +1086,17 @@ static func _fingers(ch: GameCharacter, s: State, b: CharRig, H: Dictionary, gun
 	var su := (maxf(aim_w if gun else 0.0, s.carry_w) * (1.0 - seat)) if not ch.one_handed else 0.0
 	var fi := s.guard_w * (1.0 - seat)
 	var fi_r := 0.0 if H.has("blade") else fi
+	var curl := 0.0
+	if not holding and ch.reach == null and s.die_t < 0.0:
+		curl = (0.18 + 0.49 * CharMath.sstep(2.6, 4.6, s.spd_s)) * (1.0 - seat) * (1.0 - s.hands_w)
 	var qr: Array = CharFingers.finger_quats("relaxed", -1.0)
 	var ql: Array = CharFingers.finger_quats("relaxed", 1.0)
 	for i in 15:
 		var r: Quaternion = qr[i]
 		var l: Quaternion = ql[i]
+		if curl > 0.0:
+			r = CharMath.qslerp(r, CharFingers.finger_quats("fist", -1.0)[i], curl)
+			l = CharMath.qslerp(l, CharFingers.finger_quats("fist", 1.0)[i], curl)
 		if gr > 0.001:
 			r = CharMath.qslerp(r, CharFingers.finger_quats("grip", -1.0)[i], gr)
 		if fi_r > 0.001:
@@ -1156,13 +1240,53 @@ static func leg_states(b: CharRig, s: State, side: int, dk2: float, seat: float)
 		b.blend_e(foot, -0.5 if side else -0.25, 0, 0, seat)
 		b.blend_e(toe, 0, 0, 0, seat)
 
-# ---- the jump clip ------------------------------------------------------------------------------------
+# ---- the jump ---------------------------------------------------------------------------------------------
 # Laid over the gait after the legs are solved. The game drives it through ch.jump (Player): { phase: 'pre' | 'air' | 'land',
-# t, dur, vy, run, gy, drop, fall }.
+# t, dur, vy, vy0, run, gy, drop, fall, impact }. The flight is posed by where he is on his arc, u: 0 leaving the ground,
+# 0.5 at the top, 1 back at the height he left (from the vertical speed, so it holds for any height and gravity), and
+# pulled on to 1 when ground comes up under him sooner. Two jumps are blended by how fast he was going (JUMP_LEAP_*):
+#   the hop, standing: a crouch with the arms drawn back, a push to full stretch with the arms thrown up, the knees
+#     drawn up at the top, the legs let down to meet the ground, a deep bend on landing;
+#   the leap, running: off the right foot, the left knee driven up and through, the right arm with it, the trailing leg
+#     brought under him on the way down, landing on the left foot and running on.
+# Each curve is [u, value, u, value, ...], eased between its keys (_curve). DESIGN values, judged on the review strips
+# (character_test.gd --seq: jump_stand, jump_jog, jump_sprint; main_bot.gd --anim).
+const JUMP_LEAP_FROM := 0.12   # the share of sprinting speed (Player's `run`) below which it is a hop
+const JUMP_LEAP_FULL := 0.5    # ... and from which it is the full leap (about a jog)
+# ankle below the hips bone (m; 0.895 is a straight leg), ahead of it (m), toes pointed down (rad)
+const HOP_DY: Array[float] = [0.0, 0.885, 0.2, 0.8, 0.5, 0.63, 0.8, 0.74, 1.0, 0.85]
+const HOP_DZ: Array[float] = [0.0, -0.04, 0.5, 0.11, 1.0, 0.05]
+const HOP_POINT: Array[float] = [0.0, 0.8, 0.3, 0.45, 0.8, 0.12, 1.0, -0.05]
+const LEAP_DY: Array = [[0.0, 0.62, 0.3, 0.5, 0.65, 0.6, 1.0, 0.84], [0.0, 0.84, 0.3, 0.66, 0.65, 0.6, 1.0, 0.68]]
+const LEAP_DZ: Array = [[0.0, 0.2, 0.3, 0.42, 0.65, 0.44, 1.0, 0.3], [0.0, -0.3, 0.3, -0.5, 0.65, -0.28, 1.0, -0.06]]
+const LEAP_POINT: Array = [[0.0, 0.3, 0.5, 0.1, 1.0, -0.2], [0.0, 0.8, 0.4, 0.6, 1.0, 0.2]]
+# upper arms about the shoulder (rad, - = forward and up), elbows (rad, - = bent), arms out from the sides (rad)
+const HOP_ARM: Array[float] = [0.0, -0.5, 0.18, -1.05, 0.5, -0.7, 1.0, -0.4]
+const HOP_ELBOW: Array[float] = [0.0, -0.45, 0.2, -0.6, 0.5, -1.1, 1.0, -0.7]
+const HOP_OUT: Array[float] = [0.0, 0.1, 0.5, 0.16, 1.0, 0.34]
+const LEAP_ARM: Array = [[0.0, 0.25, 0.3, 0.7, 1.0, -0.3], [0.0, -0.45, 0.3, -1.1, 1.0, -0.35]]
+const LEAP_ELBOW: Array[float] = [0.0, -1.25, 0.5, -1.15, 1.0, -0.8]
+const LEAP_OUT: Array[float] = [0.0, 0.12, 1.0, 0.35]
+# the trunk's lean forward (rad, shared between the pelvis and the spine)
+const HOP_LEAN: Array[float] = [0.0, 0.14, 0.2, -0.06, 0.5, 0.1, 1.0, 0.24]
+const LEAP_LEAN: Array[float] = [0.0, 0.2, 0.5, 0.15, 1.0, 0.26]
+const PRE_DROP: Array[float] = [0.22, 0.07]    # m the hips sink in the gather: hop, leap
+const PRE_LEAN: Array[float] = [0.6, 0.14]     # rad the trunk folds forward over the knees in it
+const LAND_GIVE := 0.2                         # the share of the landing by which the knees have bent their deepest
+
+static func _curve(k: Array, u: float) -> float:
+	if u <= float(k[0]):
+		return k[1]
+	for i in range(2, k.size(), 2):
+		if u <= float(k[i]):
+			return lerpf(k[i - 1], k[i + 1], CharMath.sstep(k[i - 2], k[i], u))
+	return k[k.size() - 1]
+
 static func jump_layer(ch: GameCharacter, s: State, b: CharRig, dt: float) -> void:
 	var J: Dictionary = ch.jump
 	var sc: float = ch.sc
 	var run := clampf(float(J.get("run", 0.0)), 0.0, 1.0)
+	var leap := CharMath.sstep(JUMP_LEAP_FROM, JUMP_LEAP_FULL, run)
 	var gy := minf(0.0, float(J.get("gy", 0.0))) / sc
 	var legs := [[THIGH_L, SHIN_L, FOOT_L, TOE_L], [THIGH_R, SHIN_R, FOOT_R, TOE_R]]
 	if s.jump == null:
@@ -1177,92 +1301,104 @@ static func jump_layer(ch: GameCharacter, s: State, b: CharRig, dt: float) -> vo
 		b.fk(legs[i][2])   # the ankles where the gait put them, in character space
 		jp[i] = b.fp
 		jq[i] = b.fq
-	var drop := float(J.get("drop", 0.0)) / sc
-	var hp := b.pos[HIPS]
-	hp.y -= drop
-	b.pos[HIPS] = hp
-	var lean := drop * 1.6
-	var arm_x := 0.0
-	var arm_out := 0.0
-	var arm_w := 0.0
-	var want_x := [0.0, 0.0]
-	var forearm := 0.0
+	var t := float(J.get("t", 0.0))
+	var k := t / maxf(0.01, float(J.get("dur", 0.2)))
 	var vy := float(J.get("vy", 0.0))
+	var fall: bool = J.get("fall", false)
+	# ---- where he is in the jump
+	var u := 0.0
+	var ta := 0.0     # out of the gait's legs and arms, into the jump's
+	var near := 0.0   # the ground is close under falling feet
+	var drop := 0.0
+	var lean := 0.0
+	var give := 0.0
 	if phase == "pre":
-		var e := CharMath.sstep(0.0, 1.0, float(J.get("t", 0.0)) / maxf(0.01, float(J.get("dur", 0.1))))
-		arm_w = e * 0.8
-		want_x = [0.55, 0.55 - 0.25 * run]
-		forearm = -0.5
+		var e := CharMath.sstep(0.0, 1.0, k)
+		drop = _lerp(PRE_DROP[0], PRE_DROP[1], leap) * e
+		lean = _lerp(PRE_LEAN[0], PRE_LEAN[1], leap) * e
+	elif phase == "air":
+		var vy0 := float(J.get("vy0", 0.0))
+		u = clampf((vy0 - vy) / (2.0 * vy0), 0.0, 1.0) if (vy0 > 0.1 and not fall) else 0.55 + 0.45 * CharMath.sstep(0.0, 6.0, -vy)
+		ta = CharMath.sstep(0.0, 0.25 if fall else 0.1, t)
+		if vy < 0.0:
+			near = 1.0 - CharMath.sstep(0.1, 0.55, maxf(0.0, -gy))
+			u = _lerp(u, 1.0, near)
+		lean = _lerp(_curve(HOP_LEAN, u), _curve(LEAP_LEAN, u), leap) * ta
+	elif phase == "land":
+		give = CharMath.sstep(0.0, LAND_GIVE, k) if k < LAND_GIVE else 1.0 - CharMath.sstep(LAND_GIVE, 1.0, k)
+		drop = clampf(0.05 + 0.03 * float(J.get("impact", 4.0)), 0.1, 0.32) * _lerp(1.0, 0.4, leap) * give
+		lean = _lerp(HOP_LEAN[HOP_LEAN.size() - 1], LEAP_LEAN[LEAP_LEAN.size() - 1], leap) * (1.0 - CharMath.sstep(0.0, 1.0, k)) + drop * _lerp(1.5, 0.6, leap)
+	# ---- the hips: down into the bend, tipped forward with the trunk; then the legs from them
+	var hp := b.pos[HIPS]
+	hp.y -= drop / sc
+	hp.z -= 0.3 * drop / sc * (1.0 - leap)
+	b.pos[HIPS] = hp
+	b.q[HIPS] = b.q[HIPS] * CharMath.euler(lean * 0.25, 0, 0)
+	if phase == "pre":
 		for i in 2:
 			var jt := jp[i]
 			jt.y = maxf(jt.y, gy + 0.085)
 			_leg_ik(b, legs[i], jt, jq[i], true, i, 0.0)
 	elif phase == "air":
-		var h := maxf(0.0, -gy)
-		var fall: bool = J.get("fall", false)
-		var jt_t := float(J.get("t", 0.0))
-		var ta := CharMath.sstep(0.0, 0.25, jt_t) if fall else CharMath.sstep(0.0, 0.12, jt_t)
-		# reach: the legs open toward the ground as it comes up under him (and on the way down from any height)
-		var reach := maxf(1.0 - CharMath.sstep(0.12, 0.75, h), CharMath.sstep(0.0, -5.0, vy) * 0.6) if vy < 0.0 else 0.0
 		for i in 2:
 			var sg := -1.0 if i else 1.0
-			var lead_leg := i == 0
-			# tucked (rising, apex) and reaching (coming down) targets for this ankle, relative to the hips
-			var tz := _lerp(0.04, 0.34 if lead_leg else -0.4, run)
-			var ty := _lerp(0.6, 0.48 if lead_leg else 0.7, run)
-			var rz := _lerp(0.03, 0.22 if lead_leg else -0.16, run)
-			var ryy := _lerp(0.84, 0.86 if lead_leg else 0.74, run)
-			var jo := Vector3(sg * 0.105 + hp.x, hp.y - _lerp(ty, ryy, reach), hp.z + _lerp(tz, rz, reach))
-			if run < 0.3:   # a hop comes down where the feet stand
-				var kk := reach * (1.0 - run / 0.3)
-				jo.x = _lerp(jo.x, jp[i].x, kk)
-				jo.z = _lerp(jo.z, jp[i].z, kk)
+			var jo := Vector3(sg * 0.105 + hp.x,
+				hp.y - _lerp(_curve(HOP_DY, u), _curve(LEAP_DY[i], u), leap),
+				hp.z + _lerp(_curve(HOP_DZ, u), _curve(LEAP_DZ[i], u), leap))
+			# a hop comes down where the feet stand
+			var home := near * (1.0 - leap)
+			jo.x = _lerp(jo.x, jp[i].x, maxf(home, 1.0 - leap))
+			jo.z = _lerp(jo.z, jp[i].z, home)
 			var jt := jp[i].lerp(jo, ta)
 			# an ankle is never below the ground under him, nor below where the ground will be when he has fallen one more step
-			jt.y = maxf(jt.y, gy + 0.085 + 0.04 * (1.0 - reach) - minf(0.0, vy) * dt * 1.2 / sc)
+			jt.y = maxf(jt.y, gy + 0.085 + 0.03 * (1.0 - near) - minf(0.0, vy) * dt * 1.2 / sc)
 			st.last[i] = jt
-			_leg_ik(b, legs[i], jt, Quaternion.IDENTITY, false, i, 0.42 * ta * (1.0 - reach))   # toes pointed in flight, flat again to land
+			st.flew = true
+			_leg_ik(b, legs[i], jt, Quaternion.IDENTITY, false, i, _lerp(_curve(HOP_POINT, u), _curve(LEAP_POINT[i], u), leap) * ta)
 		# the gait waits in the air with the left foot about to come down, so on landing it runs on from that step
-		if run > 0.3:
+		if leap > 0.5:
 			if enter:
 				st.n = int(floorf(s.phase))
 			s.phase = st.n + 0.96
-		lean += (0.06 + 0.12 * run) * ta
-		arm_w = ta
-		forearm = -0.55 if run > 0.3 else -0.95
-		var up := 1.0 - reach
-		if run > 0.3:
-			want_x = [_lerp(0.55, 0.15, reach), _lerp(-1.0, -0.55, reach)]
-		else:
-			want_x = [_lerp(-0.45, -0.2, reach), _lerp(-0.5, -0.2, reach)]
-		arm_out = 0.15 + 0.45 * reach * (1.0 - run * 0.5)
-		arm_x = up
 	elif phase == "land":
-		if enter:
-			# the feet that are down are held there in the world: standing, both feet; from a run, the leading (left) one
-			for i in 2:
-				st.lock[i] = run < 0.3 or i == 0
-		var k := float(J.get("t", 0.0)) / maxf(0.01, float(J.get("dur", 0.25)))
 		for i in 2:
-			var jt := jp[i]
-			if not st.lock[i]:
-				jt = jt.lerp(st.last[i], 1.0 - CharMath.sstep(0.0, 0.35, k))
+			# the feet come from where the flight put them down onto the gait's own over the first third of the landing
+			var jt := jp[i].lerp(st.last[i], 1.0 - CharMath.sstep(0.0, 0.35, k)) if st.flew else jp[i]
 			jt.y = maxf(jt.y, maxf(jp[i].y, gy + 0.085))   # (the foot keeps the gait's own tilt, so it keeps the gait's height too)
 			_leg_ik(b, legs[i], jt, jq[i], true, i, 0.0)
-		arm_w = (1.0 - CharMath.sstep(0.3, 1.0, k)) * 0.7
-		want_x = [-0.25, -0.25 + 0.3 * run]
-		arm_out = 0.3 * (1.0 - run)
-		forearm = -0.4
-	b.add_e(SPINE1, lean * 0.35, 0, 0)
-	b.add_e(SPINE2, lean * 0.35, 0, 0)
-	b.add_e(SPINE3, lean * 0.2, 0, 0)
-	b.add_e(NECK, -lean * 0.4, 0, 0)
-	b.add_e(HEAD, -lean * 0.3, 0, 0)
+	# ---- the trunk and the head
+	b.add_e(SPINE1, lean * 0.3, 0, 0)
+	b.add_e(SPINE2, lean * 0.3, 0, 0)
+	b.add_e(SPINE3, lean * 0.15, 0, 0)
+	b.add_e(NECK, -lean * 0.45, 0, 0)
+	b.add_e(HEAD, -lean * 0.4, 0, 0)
+	# ---- the arms
+	var arm_w := 0.0
+	var arm: Array[float] = [0.0, 0.0]
+	var elbow := 0.0
+	var out := 0.0
+	if phase == "pre":   # drawn back for the throw upward (a runner's arms keep running)
+		arm_w = CharMath.sstep(0.0, 0.7, k) * (1.0 - leap)
+		arm = [0.75, 0.75]
+		elbow = -0.3
+		out = 0.12
+	elif phase == "air":
+		arm_w = ta
+		for i in 2:
+			arm[i] = _lerp(_curve(HOP_ARM, u), _curve(LEAP_ARM[i], u), leap)
+		elbow = _lerp(_curve(HOP_ELBOW, u), _curve(LEAP_ELBOW, u), leap)
+		out = _lerp(_curve(HOP_OUT, u), _curve(LEAP_OUT, u), leap)
+	elif phase == "land":   # forward and out for balance as the knees give, then down
+		arm_w = 1.0 - CharMath.sstep(_lerp(0.3, 0.0, leap), _lerp(1.0, 0.6, leap), k)
+		for i in 2:
+			arm[i] = _lerp(HOP_ARM[HOP_ARM.size() - 1] - 0.25 * give, (LEAP_ARM[i] as Array)[(LEAP_ARM[i] as Array).size() - 1], leap)
+		elbow = _lerp(-0.7, -0.8, leap)
+		out = _lerp(0.5, 0.3, leap)
 	if arm_w > 0.001:
-		b.blend_e(UPPERARM_L, want_x[0], 0.05, 0.08 + arm_out, arm_w, ZXY)
-		b.blend_e(UPPERARM_R, want_x[1], -0.05, -0.08 - arm_out, arm_w, ZXY)
-		b.blend_e(FOREARM_L, forearm - 0.2 * arm_x, 0, 0, arm_w)
-		b.blend_e(FOREARM_R, forearm - 0.2 * arm_x, 0, 0, arm_w)
+		b.blend_e(UPPERARM_L, arm[0], 0.05, 0.08 + out, arm_w, ZXY)
+		b.blend_e(UPPERARM_R, arm[1], -0.05, -0.08 - out, arm_w, ZXY)
+		b.blend_e(FOREARM_L, elbow, 0, 0, arm_w)
+		b.blend_e(FOREARM_R, elbow, 0, 0, arm_w)
 
 # one leg to an ankle target in character space; keep_q: keep that character-space orientation of the foot, else the foot
 # follows the hips' facing with its toes pointed down by `point` radians

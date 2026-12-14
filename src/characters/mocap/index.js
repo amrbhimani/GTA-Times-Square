@@ -1,7 +1,7 @@
 // Motion-capture clips for the lead (CMU Graphics Lab Motion Capture Database, retargeted to the game's skeleton by
 // tools/mocap/bake.mjs). Decoded once at load; sampled into flat pose buffers (a quaternion per bone + the hips'
 // position, in the skeleton's own model space) that are blended and written to the bones by ./lead.js.
-import DATA from './clips.json';
+import DATA from './clips.json' with { type: 'json' };
 
 const dec = (b64, T) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); };
 export const BONES = DATA.bones, NB = BONES.length;
@@ -11,10 +11,23 @@ for (const [name, c] of Object.entries(DATA.clips)) {
   const pi = dec(c.p, Int16Array), p = new Float32Array(pi.length); for (let i = 0; i < pi.length; i++) p[i] = pi[i] / 1000;
   const o = { name, kind: c.kind, n: c.n, dur: c.dur, q, p, c: dec(c.c, Uint8Array), speed: c.speed || 0, stride: (c.speed || 0) * c.dur, rStrike: c.rStrike, src: c.src };
   if (c.root) { const ri = dec(c.root, Int16Array), r = new Float32Array(ri.length); for (let i = 0; i < ri.length; i += 3) { r[i] = ri[i] / 1000; r[i + 1] = ri[i + 1] / 1000; r[i + 2] = ri[i + 2] / 10000; } o.root = r; o.phase = c.phase; o.speedCurve = c.speedCurve; o.turn = c.turn; }
+  if (c.kind === 'jump') { o.take = c.take; o.land = c.land; o.tuck = c.tuck; }   // frames he leaves the ground and lands at; per frame, how far his soles are above the root in the air
   CLIPS[name] = o;
 }
 // locomotion loops in order of speed (model-space m/s)
-export const LOOPS = ['walk_slow', 'walk', 'jog', 'run', 'sprint'].map((k) => CLIPS[k]).filter(Boolean).sort((a, b) => a.speed - b.speed);
+export const LOOPS = ['walk_slow', 'walk', 'jog', 'run'].map((k) => CLIPS[k]).filter(Boolean).sort((a, b) => a.speed - b.speed);
+
+// A start clip is entered where it first moves at START_FLOOR, less START_LEAD of its lean-in (the game's speed follows
+// the clip from that frame: src/game/locomotion.js).
+export const START_FLOOR = 0.3;   // m/s
+export const START_LEAD = 0.1;    // s. DESIGN
+const startX = {};
+export function startFrame(k) {
+  if (k in startX) return startX[k];
+  const c = CLIPS[k]; let out = 0;
+  if (c) { const fps = (c.n - 1) / c.dur, i = Math.max(0, c.speedCurve.findIndex((v) => v > START_FLOOR)); out = Math.max(0, Math.floor(i - START_LEAD * fps)); }
+  return (startX[k] = out);
+}
 
 export const makePose = () => ({ q: new Float32Array(NB * 4), p: new Float32Array(3), c: new Float32Array(2) });
 

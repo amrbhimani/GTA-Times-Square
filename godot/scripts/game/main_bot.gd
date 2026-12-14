@@ -11,7 +11,9 @@ extends Node
 ## Prints `BOT PASS (n checks, 0 failed)` or `BOT FAIL` and quits with 0 / 1.
 ## Options: --shots (windowed only: godot/shots/main_*.png), --perf=SECONDS (measure the frame time instead of playing:
 ## prints average / 1 % low fps and the GameSession.prof breakdown; use windowed with --disable-vsync),
-## --feel=CSV_PATH (on-foot movement and camera probe: a fixed input script, one CSV row per frame; see _feel()).
+## --feel=CSV_PATH (on-foot movement and camera probe: a fixed input script, one CSV row per frame; see _feel()),
+## --anim=DIR (animation review in the real game: a fixed input script, each motion saved as a strip of frames from the
+## game's own camera; see _anim()).
 ## Run: godot --headless --path godot --fixed-fps 60 res://scenes/main.tscn -- --bot
 ##      godot --path godot --fixed-fps 60 res://scenes/main.tscn -- --bot --shots
 
@@ -49,6 +51,7 @@ var _perf_secs: float = 0.0
 var _feel_path: String = ""
 var _feel_rows: PackedStringArray = []
 var _feel_phase: String = ""
+var _anim_dir: String = ""
 # monitors
 var _red_viol: int = 0
 var _red_log: Array[String] = []
@@ -76,6 +79,8 @@ func start(m: Main, args: PackedStringArray) -> void:
 			_perf_secs = float(a.substr(7))
 		if a.begins_with("--feel="):
 			_feel_path = a.substr(7)
+		if a.begins_with("--anim="):
+			_anim_dir = a.substr(7)
 	OS.add_logger(_log)
 	S.frame_done.connect(_on_step)
 	_run()
@@ -201,6 +206,9 @@ func _run() -> void:
 		return
 	if _feel_path != "":
 		await _feel()
+		return
+	if _anim_dir != "":
+		await _anim()
 		return
 	var level := M.level
 	var sp: Dictionary = level["spawn"]["player"]
@@ -605,6 +613,123 @@ func _road_clear_at(x: float, z: float, heading: float) -> bool:
 			if ahead > 0.0 and ahead < 110.0 and side < 4.0:
 				return false
 	return true
+
+# ---- animation review ----------------------------------------------------------------------------------------
+## The lead's motions in the real game, through the real inputs and the game's own camera: each motion is a few set-up
+## inputs and then a strip of pictures (DIR/<motion>_game_NN.jpg, every `every` frames; tile them with ffmpeg). Stills
+## hide animation faults; strips do not. Run at 60: godot --path godot --fixed-fps 60 res://scenes/main.tscn -- --bot --anim=DIR
+func _anim() -> void:
+	await _until(func() -> bool: return M.streamer.is_complete(), 90.0)
+	M.tod.set_preset("midday")
+	await _secs(1.0)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_anim_dir))
+	var I := P.input
+	var home := P.pos
+	var home_yaw := P.yaw
+	# [name, [[seconds, inputs], ...] set-up, inputs at the first picture, frames between pictures, pictures]
+	var motions: Array = [
+		["walk", [[2.5, func(): I.hold("move_forward")]], func(): pass, 6, 10],
+		["jog", [[0.5, func(): I.hold("move_forward")], [2.5, func(): I.tap("sprint")]], func(): pass, 4, 10],
+		["sprint", [[3.0, func(): I.hold("move_forward"); I.hold("sprint")]], func(): pass, 3, 10],
+		["stop_sprint", [[3.0, func(): I.hold("move_forward"); I.hold("sprint")]], func(): I.clear(), 7, 10],
+		["jump_stand", [[1.0, func(): pass]], func(): I.tap("jump"), 5, 12],
+		["jump_walk", [[2.5, func(): I.hold("move_forward")]], func(): I.tap("jump"), 5, 12],
+		["jump_jog", [[0.5, func(): I.hold("move_forward")], [2.5, func(): I.tap("sprint")]], func(): I.tap("jump"), 5, 12],
+		["jump_sprint", [[3.0, func(): I.hold("move_forward"); I.hold("sprint")]], func(): I.tap("jump"), 5, 12],
+		["pistol_jog", [[0.3, func(): I.tap("slot_3")], [0.5, func(): I.hold("move_forward")], [2.0, func(): I.tap("sprint")]], func(): pass, 4, 10],
+		["pistol_aim_fire", [[0.3, func(): I.tap("slot_3")], [1.0, func(): I.hold("aim")]], func(): I.tap("fire"), 2, 10],
+		["pistol_hip_fire", [[1.0, func(): I.tap("slot_3")]], func(): I.tap("fire"), 3, 10],
+		["pistol_strafe", [[0.3, func(): I.tap("slot_3")], [2.0, func(): I.hold("aim"); I.hold("move_left")]], func(): pass, 6, 10],
+		["pistol_reload", [[0.3, func(): I.tap("slot_3")], [0.3, func(): I.tap("fire")], [0.8, func(): I.hold("aim")]], func(): I.tap("reload"), 8, 10],
+		["rifle_aim_fire", [[0.3, func(): I.tap("slot_6")], [1.2, func(): I.hold("aim")]], func(): I.hold("fire"), 3, 10],
+		["rifle_jog", [[0.3, func(): I.tap("slot_6")], [0.5, func(): I.hold("move_forward")], [2.0, func(): I.tap("sprint")]], func(): pass, 4, 10],
+		["shotgun_aim_fire", [[0.3, func(): I.tap("slot_5")], [1.2, func(): I.hold("aim")]], func(): I.tap("fire"), 4, 10],
+		["launcher_aim", [[0.3, func(): I.tap("slot_4")], [0.3, func(): pass]], func(): I.hold("aim"), 4, 10],
+		["punch", [[0.8, func(): I.tap("slot_1")]], func(): I.tap("fire"), 3, 10],
+		# a jab and then a cross, one fists interval apart (weapons.gd "interval" 0.42 s), the guard up (aim held)
+		["jab_cross", [[0.8, func(): I.tap("slot_1")], [0.8, func(): I.hold("aim")]], func(): I.tap("fire"); get_tree().create_timer(0.45).timeout.connect(func(): I.tap("fire")), 3, 16],
+		["grenade", [[0.8, func(): I.tap("slot_8")]], func(): I.tap("fire"), 5, 10],
+	]
+	var only := PackedStringArray()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--anim-only="):
+			only = a.substr(12).split(",", false)
+	for m in motions:
+		if not only.is_empty() and not only.has(String(m[0])):
+			continue
+		I.clear()
+		ctx.wanted.set_level(0, "animation review")   # (the shots below are not a chase)
+		P.cancel_jump()
+		P.pos = home
+		P.yaw = home_yaw
+		P.pitch = -0.1
+		P.move_heading = home_yaw
+		P.speed = 0.0
+		P.character.heading = home_yaw
+		P.snap_camera()
+		await _secs(0.4)
+		for st in m[1]:
+			(st[1] as Callable).call()
+			await _secs(float(st[0]))
+		(m[2] as Callable).call()
+		await _anim_strip(String(m[0]), int(m[3]), int(m[4]))
+		I.clear()
+		await _secs(0.3)
+		I.tap("slot_1")
+	if only.is_empty() or only.has("car"):
+		await _anim_car()
+	print("animation review: %d motions -> %s" % [motions.size(), _anim_dir])
+	get_tree().quit(0)
+
+# pictures of him, `between` frames apart, starting with the next frame (tall: the share of the screen's height in each)
+func _anim_strip(motion: String, between: int, count: int, tall: float = 0.8) -> void:
+	for k in count:
+		await _frames(1)   # (the picture is of the frame the inputs before it have been through)
+		RenderingServer.force_draw(false)
+		var img := get_viewport().get_texture().get_image()
+		if k == 2:   # one whole picture per motion: the framing, the crosshair, the HUD
+			var whole: Image = img.duplicate()
+			whole.resize(960, 540, Image.INTERPOLATE_LANCZOS)
+			whole.save_jpg(ProjectSettings.globalize_path("%s/full_%s.jpg" % [_anim_dir, motion]), 0.88)
+		# the part of the picture he is in: 3:4, centred on his chest
+		var c := P.camera.unproject_position((P.character as Node3D).global_position + Vector3(0, 1.0, 0)) * (Vector2(img.get_size()) / get_viewport().get_visible_rect().size)
+		var h := int(img.get_height() * tall)
+		var w := h * 3 / 4
+		var x0 := clampi(int(c.x) - w / 2, 0, img.get_width() - w)
+		var y0 := clampi(int(c.y) - h / 2, 0, img.get_height() - h)
+		img = img.get_region(Rect2i(x0, y0, w, h))
+		img.resize(300, 400, Image.INTERPOLATE_LANCZOS)
+		img.save_jpg(ProjectSettings.globalize_path("%s/%s_game_%02d.jpg" % [_anim_dir, motion, k]), 0.9)
+		for f in between - 1:
+			await S.frame_done
+
+# getting into the nearest parked car, sitting in it, getting out (the same way in as the drive test)
+func _anim_car() -> void:
+	var spot: Dictionary = {}
+	for pc: Dictionary in M.level["parked"]:
+		if not pc.get("hero", false) and (spot.is_empty() or _dist2(Vector3(float(pc["x"]), 0.0, float(pc["z"])), P.pos) < _dist2(Vector3(float(spot["x"]), 0.0, float(spot["z"])), P.pos)):
+			spot = pc
+	var car: Vehicle = null
+	if not spot.is_empty():   # (the game spawns the car as he comes near)
+		P.spawn_at(float(spot["x"]) - sin(float(spot["heading"])) * 6.0, float(spot["z"]) - cos(float(spot["heading"])) * 6.0, float(spot["heading"]))
+		await _secs(1.5)
+		for v in S.sys.vehicles:
+			if not v.is_police and absf(v.pos.x - float(spot["x"])) < 0.8 and absf(v.pos.z - float(spot["z"])) < 0.8:
+				car = v
+	if car == null:
+		print("animation review: no parked car near him")
+		return
+	var door := car.door_pos("L")
+	P.spawn_at(door.x, door.z, car.heading)
+	P.snap_camera()
+	await _secs(0.8)   # (his feet settle after the move)
+	P.input.tap("enter")
+	await _anim_strip("car_enter", 6, 16, 0.45)
+	await _until(func() -> bool: return P.mode == "car", 3.0)
+	await _secs(1.0)
+	await _anim_strip("car_seated", 10, 2, 0.45)
+	P.input.tap("exit")
+	await _anim_strip("car_exit", 6, 18, 0.45)
 
 # ---- performance ---------------------------------------------------------------------------------------------
 ## On-foot feel probe: plays a fixed input script (walk, jog, sprint, a diagonal, a reversal, a 90-degree mouse turn, a

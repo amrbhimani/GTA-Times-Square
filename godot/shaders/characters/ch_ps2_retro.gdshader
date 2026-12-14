@@ -1,8 +1,7 @@
 shader_type spatial;
 render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
-// ch_ps2_retro: the one material every retro character is drawn with (src/characters/retro/mat.js): its painted atlas,
-// diffuse light only (the city's lamps, sun, shadows and sky light all still fall on it), and next to no specular return:
-// the look of a console game of the early 2000s, where a character's shine and creases were painted, not lit.
+// Painted NPC atlases. Use value variation for response of the rough fabric and
+// a broad secondary lobe to pick up street lamps on turning shoulders.
 // The Blender-painted atlases are filtered as the consoles of the time filtered them: bilinear with mipmaps (crisp = 0);
 // `crisp` = 1 draws each texel as a square with a one-pixel soft edge (the code-built atlases of the JS).
 #include "res://shaders/characters/ch_common.gdshaderinc"
@@ -10,7 +9,7 @@ render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float tex_size = 256.0;
 uniform float crisp = 0.0;
-uniform float spec = 0.05;
+uniform float spec = 0.34;
 uniform float sat = 0.5;
 uniform vec3 ch_fill = vec3(0.0);   // the screens' fill colour, already scaled by FILL * k (set by GameCharacter.set_fill)
 uniform float knee = 0.35;
@@ -38,14 +37,15 @@ void fragment() {
 		c = texture(atlas, UV);
 	}
 	ALBEDO = c.rgb;
-	ROUGHNESS = 0.92;
+	float value = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+	ROUGHNESS = mix(0.62, 0.83, smoothstep(0.04, 0.52, value));
 	METALLIC = 0.0;
 	SPECULAR = spec;
 	EMISSION += ch_fill_light(ch_fill, normalize(v_world_n)) * ALBEDO;
 }
 
 void light() {
-	float nl = max(dot(NORMAL, LIGHT), 0.0);
+	float nl = max((dot(NORMAL, LIGHT) + 0.095) / 1.095, 0.0);
 	// coloured light tints people only half as much as it would a wall: under neon a painted face and jacket keep their
 	// own colours and stay readable; the light's brightness is kept
 	vec3 dl = ch_desat(ATTENUATION * LIGHT_COLOR / PI * nl, sat);
@@ -58,4 +58,7 @@ void light() {
 		dl *= k;
 	}
 	DIFFUSE_LIGHT += dl;
+	vec3 lobe = ch_spec_ggx(NORMAL, LIGHT, VIEW, ROUGHNESS, vec3(0.018));
+	lobe += ch_sheen(NORMAL, LIGHT, VIEW, 0.8, vec3(0.072, 0.078, 0.09));
+	SPECULAR_LIGHT += ch_knee(lobe * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT, 0.2, 0.45);
 }

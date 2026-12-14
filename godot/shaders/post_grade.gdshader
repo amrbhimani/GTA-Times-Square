@@ -19,6 +19,7 @@ uniform float white = 1.1;
 uniform float shoulder = 0.0;
 uniform vec3 tone_lo = vec3(0.95, 1.0, 1.07);
 uniform vec3 tone_hi = vec3(1.04, 1.0, 0.95);
+uniform vec3 wb = vec3(1.0);        // white balance gains (TodLook "wb"), applied with the tone tint
 uniform float agx_punch = 1.0;   // 1 = apply the JS AgX variant's extra punch (pow 1.12, saturation 1.22) on top of Godot's stock AgX
 uniform float grade_mix = 1.0;      // ?grade= in the JS: 0 shows the plain tone-mapped picture
 uniform float grain = 0.014;
@@ -63,7 +64,7 @@ void fragment() {
 	// ---- grade, in display-linear (post.js composite)
 	float l = luma(c);
 	vec3 graded = c;
-	graded *= mix(tone_lo, tone_hi, smoothstep(0.02, 0.6, l));
+	graded *= mix(tone_lo, tone_hi, smoothstep(0.02, 0.6, l)) * wb;
 	graded = max(graded - black, 0.0) / (1.0 - black);
 	float gl = sqrt(clamp(luma(graded), 0.0, 1.0));
 	float gp = pivot;

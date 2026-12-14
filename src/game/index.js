@@ -160,13 +160,13 @@ export async function create(G) {
     },
     // What the automated playthrough reads. Positions come straight from the scene objects.
     debugState() {
-      const rob = mission.cast.get('robber').actor, car = mission.cast.get('getaway').vehicle;
+      const rob = mission.cast.get('robber')?.actor, car = mission.cast.get('getaway')?.vehicle;
       return {
         phase: mission.phase, tod: G.tod?.name, step: mission.step?.id || null, fail: mission.failReason, wanted: wanted.level, peak: wanted.peak, seen: wanted.seen, unseenFor: +wanted.unseenFor.toFixed(2),
         player: { x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), mode: player.mode, health: Math.round(player.health), ammo: player.ammo, yaw: +player.yaw.toFixed(4), pitch: +player.pitch.toFixed(4), alive: player.alive, shots: player.shotsFired, fp: player.fp, weapon: player.weapons.cur.id, reserve: player.reserve === Infinity ? 'unlimited' : player.reserve },
         wheel: world.wheel.open, timeScale: G.timeScale, screen: world.downed.kind, xfer: player.xfer ? player.xfer.kind + ':' + player.xfer.phase : null, respawns: world.downed.S.respawns,
-        robber: { x: +rob.char.pos.x.toFixed(2), y: +rob.char.pos.y.toFixed(2), z: +rob.char.pos.z.toFixed(2), alive: rob.alive, active: rob.active },
-        car: { x: +car.pos.x.toFixed(2), z: +car.pos.z.toFixed(2), speed: +car.speed.toFixed(2), heading: +car.heading.toFixed(3) },
+        robber: rob && { x: +rob.char.pos.x.toFixed(2), y: +rob.char.pos.y.toFixed(2), z: +rob.char.pos.z.toFixed(2), alive: rob.alive, active: rob.active },
+        car: car && { x: +car.pos.x.toFixed(2), z: +car.pos.z.toFixed(2), speed: +car.speed.toFixed(2), heading: +car.heading.toFixed(3) },
         cops: police.units.map((u) => ({ x: +u.v.pos.x.toFixed(1), z: +u.v.pos.z.toFixed(1), speed: +u.v.speed.toFixed(1), state: u.state })),
         traffic: world.traffic.cars.map((v) => ({ x: +v.pos.x.toFixed(1), z: +v.pos.z.toFixed(1) })),
         officers: police.officers.length, peds: peds.peds.filter((p) => p.alive).length,

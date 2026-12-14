@@ -12,8 +12,36 @@ same bytes).
 | `prep_views.py` | Python 3 | the concept turnaround (`concept-art/lead-v2/02_turnaround.png`) | single front / three-quarter / side / back views for image-to-3D |
 | `project_views.py` | Blender | `src/hunyuan21_shape.glb`, the views | `build/hy_uv.glb` (the shape reduced to 40k triangles and unwrapped), `build/hy_albedo.png` (the front, back and side views projected onto it), `build/hy_align_*.png` (placement checks) |
 | `material_ids.py` | Blender | `build/hy_uv.glb`, `build/hy_albedo.png` | `build/hy_matid.npy` (the material of every texel: denim, leather, tee, boots), `build/hy_skin.npy` (the texels the drawing shows as skin), `build/hy_materials.png` (review) |
-| `fit_rig.py` | Blender | `src/kofi_base.glb`, `src/kofi_base.json`, `build/hy_uv.glb`, `build/hy_skin.npy` | `build/kofi.glb`: the outfit fitted to Kofi's rig with his own head, hands, hair and eyes. Joints are found on the shape (shoulders and the base of the neck measured against kofi_base's jacket), the shape is skinned and posed onto the rig's rest pose, brought to the build (shoulders and hips), cut at the hands and neck; Kofi's body is cut to his hands, the neck opening is fitted and a neck is built from his head into it. `build/hero.json` (the game's record of the model: triangle counts per part and level of detail, file size), `build/fit_report.json`, `build/fit_joints.png` (review) |
+| `fit_rig.py` | Blender | `src/kofi_base.glb`, `src/kofi_base.json`, `build/hy_uv.glb`, `build/hy_skin.npy` | `build/kofi.glb`: the outfit fitted to Kofi's rig with his own head, hands, hair and eyes. Joints are found on the shape (forearms through the middles of the sleeves' own sections, shoulders and the base of the neck measured against kofi_base's jacket), the shape is skinned and posed onto the rig's rest pose, brought to the build (shoulders and hips), its shoulders re-skinned (see below), cut at the hands and neck; Kofi's body is cut to his hands, the neck opening is fitted and a neck is built from his head into it. `build/hero.json` (the game's record of the model: triangle counts per part and level of detail, file size), `build/fit_report.json`, `build/fit_joints.png` (review) |
 | `cloth_maps.py` | Python 3 (numpy, Pillow) | `build/hy_albedo.png`, `build/hy_matid.npy` | `build/kofi_cloth_{albedo,normal,orm}.jpg`: per-material colour with the drawing's painted light taken out, roughness and a leather mask (normal flat for now) |
+
+### What the fit guarantees (`fit_rig.py`)
+
+The rig's joints are never moved: the outfit is fitted to them. The shape is near symmetric (90 % of its vertices lie
+within 1.2 cm of the mirror image of another), so the joints found on its two arms must mirror each other within 3 cm
+(`ARM_MIRROR_TOL`), and each arm keeps its own so that posing takes each sleeve onto the rig round its own bones. The
+forearm line goes through the middles of the sleeve's closed loops in horizontal sections, from 4 cm above the wrist
+(the cuff) to where the sleeve joins the body; it used to be fitted to the vertex means of a 12 cm stretch over the
+cuff, which put the elbows 4-5 cm behind the sleeve and 2.7 cm apart from side to side, so the posed arms came out
+asymmetric and off their bones.
+
+Skinning: Blender's automatic weights are taken in the shape's A pose, where its upper arm is joined to its body down
+to the elbow; they bound the top of the shoulder 57 % to the upper arm and the chest 15-40 % to it, so a raised arm
+lifted the shoulder into a hump and dragged the chest. `arm_weights` sets each arm's share again, in the rest pose,
+from the top of the shoulder to the wrist: a share along the arm (`SHOULDER_RAMP`: under a tenth on the top of the
+shoulder, which follows the clavicle like a yoke, rising to full a little past the middle of the upper arm) times a
+share across from the body to the sleeve by distance over the surface (`ARM_CORE_U`, `BODY_CORE_U`: the body more than
+12 cm inside the bones' line carries nothing on the arm). The arm's own bones and the trunk's keep their automatic
+split of their shares; at most 4 bones per vertex, normalised. The join between sleeve and body has to stretch when the
+arm rises; the band is set so that it stretches no more than with the automatic weights (arms overhead, 95th
+percentile edge stretch 2.9 against 3.3).
+
+`fit_checks` measures every level of detail in the rest pose and the stage fails unless: the upper sleeves' outer reach
+agrees left to right within 6 mm and the forearm sleeves' widths within 15 mm (the shape's own left forearm is 5-8 mm
+wider); every arm bone lies within 1.2 cm of its sleeve's middle in x and front to back (forearm: the sleeve's own
+loop; upper arm, below the deltoid: the half of the section outside the bone); the top of the shoulder (more than 3 cm
+above the joint) averages at most 15 % on the arm and the body beside the arm at most 10 %. The numbers are in
+`build/fit_report.json` (`checks`, `shoulder_weights`, `arm_mirror_m`).
 
 `src/hunyuan21_shape.glb` is the outfit's shape: Tencent Hunyuan3D 2.1 from `kofi_front.png`, untextured (its
 settings and licence are in `src/hunyuan21_shape.json`; the licence does not cover the EU, the UK or South Korea; see

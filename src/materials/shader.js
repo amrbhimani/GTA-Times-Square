@@ -514,6 +514,10 @@ void rfSurface() {
   rfFilmK = damp * (0.3 + 0.7 * pit) * (1.0 - water) * waterK;
   rfNVar = sqrt(max(dot(vx, vx), dot(vy, vy)));
   rough += min(rfNVar * 0.9, 0.34) * (1.0 - water);
+  // The same water film as Godot. Leave dry ridges rough and the pooled margins smooth.
+  float coatFilm = waterK * smoothstep(0.22, 0.93, damp) * (0.36 + 0.64 * pit);
+  rough = mix(rough, min(rough, 0.22), coatFilm * 0.86);
+  base *= 1.0 - 0.26 * coatFilm;
   // Direct light (lamps, headlights) sees the road's large-scale unevenness as well, so its highlight is a
   // long soft streak, never a mirror-sharp burn: floor the roughness the light loop uses. The mirror
   // lookup keeps its own, lower value (rfRoughM), so reflections stay crisp.

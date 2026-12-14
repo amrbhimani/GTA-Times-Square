@@ -235,6 +235,22 @@ export function makePeds(G, world) {
           else { const far = d2 > 140 * 140; if (c.group.visible === far) c.group.visible = !far; }
         }
         if (ped.tier > 1) { ped.acc += dt0; if ((frame + k) % ped.tier) continue; dt = ped.acc; ped.acc = 0; } else dt = dt0;
+        // One glance per encounter, with a wider release radius to prevent repeated
+        // triggers as somebody walks alongside us. Leave posed and fleeing actors alone.
+        if (c.anim) {
+          const a = c.anim, dx = pl.pos.x - pos.x, dz = pl.pos.z - pos.z, d2 = dx * dx + dz * dz;
+          a.lookTarget = 0;
+          if (d2 > 49) a.noticed = false;
+          if (!c.pose && ped.state !== 'flee' && d2 > 0.16 && d2 < (onFoot ? 16 : 36)) {
+            const yaw = Math.atan2(dx, dz) - c.heading;
+            const angle = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+            if (!a.noticed && Math.abs(angle) < 1.45) {
+              a.noticed = true;
+              a.glanceEnd = G.time.t + 0.6 + (k % 6) * 0.13;
+            }
+            if (a.glanceEnd > G.time.t && Math.abs(angle) < 1.95) a.lookTarget = Math.max(-0.89, Math.min(0.89, angle));
+          }
+        }
         if (ped.state === 'flee' && G.time.t > ped.fleeUntil) ped.state = 'walk';
         if (ped.state !== 'stand') {
           const L = ped.line, ax = L.axis === 'x', s = ax ? pos.x : pos.z, running = ped.state === 'flee';

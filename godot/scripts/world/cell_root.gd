@@ -35,6 +35,7 @@ func _ready() -> void:
 				_halo_cats.append(cat)
 		elif ch.name == "Lights":
 			for l in ch.get_children():
+				l.set_meta("col", (l as Light3D).light_color)
 				_lights.append(l)
 
 func _setup_chunk(g: GeometryInstance3D) -> void:
@@ -48,6 +49,11 @@ func _setup_chunk(g: GeometryInstance3D) -> void:
 			mat = mat.duplicate()
 			(mat as ShaderMaterial).set_shader_parameter("idata", itex)
 	g.material_override = mat
+	# Only luminous geometry goes into the LED reflection pass. Keep the normal camera layer too.
+	if String(g.get_meta("shader", "")) in ["billboard_screens", "billboard_feature", "bld_sign", "bld_interior"]:
+		g.layers |= ScreenLights.REFLECT_LAYER
+	if String(g.get_meta("shader", "")) == "billboard_screens":
+		ScreenLights.register_chunk(g)
 	var lod: String = String(g.get_meta("lod", "always"))
 	if lod == "detail" or lod == "far":
 		_entries.append({"node": g, "mode": lod, "range": float(g.get_meta("range", cell_range)), "near": null})
@@ -84,12 +90,18 @@ func _apply_gains() -> void:
 	if _tod == null:
 		return
 	var gains := {}
+	# street lamps: the exported 3000 K colour blended toward the look's white (TodLook street_white / street_white_k)
+	var white: Color = _tod.look("street_white", Color.WHITE)
+	var wk := float(_tod.look("street_white_k", 0.0))
 	for l in _lights:
 		var cat: String = l.get_meta("cat")
 		if not gains.has(cat):
 			gains[cat] = _tod.light_gain(_gain_cat(cat))
 		(l as Light3D).light_energy = float(l.get_meta("e")) * gains[cat] * light_scale
 		(l as Light3D).visible = gains[cat] > 0.001
+		if cat == "street":
+			(l as Light3D).light_energy *= float(_tod.look("street_gain", 1.0))
+			(l as Light3D).light_color = (l.get_meta("col") as Color).lerp(white, wk)
 	for cat in _halo_cats:
 		WorldMaterials.set_halo_gain(cat, _tod.light_gain(_gain_cat(cat)))
 

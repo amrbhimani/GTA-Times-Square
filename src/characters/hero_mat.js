@@ -17,7 +17,25 @@ const DIFF_KNEE = 0.42, DIFF_MAX = 1.0, SPEC_KNEE = 0.55, SPEC_MAX = 1.4;   // a
 // The cloth maps' B marks leather inside one outfit texture (tools/kofi_v2/cloth_maps.py; the old outfit's maps have
 // B = 0): it gets LEATHER_COAT and no cloth sheen there, as in ch_hero_cloth.gdshader. (B is not metalness: the
 // outfit has no metal.)
-const LEATHER_COAT = 0.05;   // DESIGN: a faint finish on worn leather (the old jacket's 0.15 read as satin)
+const LEATHER_COAT = 0.024;   // DESIGN: a faint finish on worn leather (the old jacket's 0.15 read as satin)
+// Cut the panels in bind space so the seams follow the skinned sleeves.
+const TAILOR = `
+  vec3 sew = vTailor;
+  float coat = smoothstep(.22,.78,texture2D(roughnessMap,vRoughnessMapUv).b);
+  float yoke = sew.y - 1.33 + .30*abs(sew.x);
+  float seam = max(fwidth(yoke), .0007);
+  float tape = 1. - smoothstep(.003,.003+seam,abs(yoke));
+  float band = smoothstep(.987,1.,sew.y);
+  vec3 leatherDye = mix(vec3(.20,.24,.31),vec3(3.8,.39,.29),
+                       band*(1.-smoothstep(-seam,seam,yoke)));
+  vec3 dyed = mix(diffuseColor.rgb * leatherDye, vec3(.44,.32,.18), tape*.83);
+  // Ribbing on the knitted sleeve cuffs, filtered at distance.
+  float rib = sin(sew.x * 940.) * (1. - smoothstep(.001,.004,fwidth(sew.x)));
+  dyed *= 1. + .16 * rib * (1. - band);
+  vec3 denim = mix(vec3(.40,.45,.41),vec3(.29,.32,.33),smoothstep(.8,.98,sew.y));
+  vec3 sole = mix(vec3(.10,.09,.09),vec3(.64,.44,.27),smoothstep(.026,.031,sew.y));
+  diffuseColor.rgb = mix(diffuseColor.rgb * mix(sole,denim,smoothstep(.11,.16,sew.y)),dyed,coat);
+`;
 const CLOTH_LEATHER = `#ifdef USE_ROUGHNESSMAP
   { float hLeather = texture2D( roughnessMap, vRoughnessMapUv ).b;
   #ifdef USE_CLEARCOAT
@@ -39,13 +57,19 @@ const f3 = (v) => v.toFixed(3);
 // as the source reflects it, no flat fill, a plain shade fill, a light wrap, and the diffuse ceiling raised so the lit
 // side keeps its modelling. Before -> after against the source: night value x1.50 -> x0.99, contrast x0.61 -> x0.96,
 // saturation x0.62 -> x1.02; midday and sunset stay within the limits.
-let LEAD3_AMB = 0.9, LEAD3_CHROMA = 1.0, LEAD3_SSS = 0.06, LEAD3_ENV = 1.6, LEAD3_FILL = 0, LEAD3_KNEE = 0.3;
+let LEAD3_AMB = 0.9, LEAD3_CHROMA = 1.0, LEAD3_SSS = 0.06, LEAD3_ENV = 1.6, LEAD3_FILL = 0.42, LEAD3_KNEE = 0.3;
 { const m = typeof location !== 'undefined' && /[?&]skinq=([\d.,]+)/.exec(location.search); if (m) [LEAD3_AMB, LEAD3_CHROMA, LEAD3_SSS, LEAD3_ENV, LEAD3_FILL = 1, LEAD3_KNEE = 0] = m[1].split(',').map(Number); }   // (?skinq=amb,chroma,sss,env,fill,knee: for tuning against tools/lead_motion.mjs face --ref)
 const COMMON = `
   reflectedLight.indirectDiffuse *= uHeroAmb;     // the sky and the street's bounce light in shade (more on skin: it is lit through, and dark skin is otherwise a silhouette)
   reflectedLight.indirectSpecular *= uHeroEnv;   // the sky's reflection, occluded by the street (the environment map has no buildings in it)
   { vec3 chFn = inverseTransformDirection( normalize( vNormal ), viewMatrix );
     reflectedLight.indirectDiffuse += uHeroFill * uChFill * diffuseColor.rgb * ( 0.42 + 0.58 * clamp( 0.5 + 0.5 * chFn.y, 0.0, 1.0 ) ) * ( vec3( 1.0 ) + 0.22 * chFn.x * vec3( 1.0, -0.15, -1.0 ) ); }
+  // Soft shop-window edge light. Directional and view-dependent, so the folds
+  // crossing a silhouette pick up different highlights as the shoulder turns.
+  { float side = max(0.0, dot(normal, normalize(vec3(-0.75, 0.65, -0.18))));
+    float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
+    reflectedLight.indirectSpecular += uChFill * vec3(0.115,0.17,0.235) * rim * side;
+  }
   { vec3 chW = vec3( 0.2126, 0.7152, 0.0722 );
     #ifdef HERO_LIGHT_SAT
     // (the light's colour only is held back: the skin keeps its own; desaturating the product greys brown skin)
@@ -143,15 +167,23 @@ export function heroMaterials(T, key, info = {}) {
   const breath = { value: 0 };
   // lead3: the source's own maps as they are (glTF normal map, its roughness in G); the light keeps its colour (uHeroSat 1); see LEAD3_* above
   const skin = (a, n, r, name) => hook(N(Object.assign(new THREE.MeshPhysicalMaterial({
-    map: tex(a, true), normalMap: tex(n), normalScale: lead3 ? new THREE.Vector2(1, -1) : new THREE.Vector2(1.4, -1.4), roughnessMap: tex(r), aoMap: lead3 ? null : r, aoMapIntensity: 0.65, roughness: 1, metalness: 0,
+    color: dark ? 0xe0c9bb : 0xffffff, map: tex(a, true), normalMap: tex(n), normalScale: lead3 ? new THREE.Vector2(1, -1) : new THREE.Vector2(1.4, -1.4), roughnessMap: tex(r), aoMap: lead3 ? null : r, aoMapIntensity: 0.65, roughness: 1, metalness: 0,
     side: lead2 ? THREE.DoubleSide : THREE.FrontSide,   // (lead2's scanned mesh has a few triangles wound the wrong way; lead3's are turned outward in the build)
     specularIntensity: 0.6, sheen: dark ? 0 : 0.12, sheenRoughness: 0.45, sheenColor: new THREE.Color(0.25, 0.22, 0.2),
   }), { name })), 'skin', lead3 ? { breath, env: LEAD3_ENV, sss: [LEAD3_SSS, LEAD3_SSS, LEAD3_SSS], amb: LEAD3_AMB, sat: 1.0, jawDiffusion: !info.lead4 && (name === 'head' || name === 'body'), chroma: LEAD3_CHROMA, fill: LEAD3_FILL, knee: LEAD3_KNEE }
-    : { breath, env: dark ? 0.28 : 0.45, sss: lead2 ? [0.22, 0.07, 0.03] : sss, amb: lead2 ? 1.5 : dark ? 2.3 : 1.5, lightSat: lead2 });
+    : { breath, env: dark ? 0.28 : 0.45, sss: lead2 ? [0.22, 0.07, 0.03] : sss, amb: dark ? 1.8 : 1.5, fill: 1.16, lightSat: true,
+        // Cool reflected shop light on the cheek facing the street.
+        frag: `{
+          float bounce = max(dot(normal,normalize(vec3(.65,.38,.68))),0.);
+          reflectedLight.indirectDiffuse += uChFill * diffuseColor.rgb * vec3(.29,.41,.53) * bounce;
+        }` });
   const cloth = (a, n, orm, name, leather) => hook(N(Object.assign(new THREE.MeshPhysicalMaterial({
     map: tex(a, true), normalMap: tex(n), normalScale: new THREE.Vector2(1, -1), roughnessMap: tex(orm), aoMap: orm, aoMapIntensity: 1, roughness: 1, metalness: 0,
     side: THREE.DoubleSide, sheen: leather ? 0 : 0.12, sheenRoughness: 0.85, sheenColor: new THREE.Color(0.3, 0.3, 0.31), clearcoat: leather ? 0.15 : LEATHER_COAT, clearcoatRoughness: 0.5,
-  }), { name })), leather ? 'leather' : 'cloth', { breath, env: leather ? 0.45 : 0.25, fragPhysical: leather ? '' : CLOTH_LEATHER });
+  }), { name })), leather ? 'leather' : 'cloth', { breath, env: 0.2, sat: 0.95,
+    vertPars: 'varying vec3 vTailor;', vert: 'vTailor = position;',
+    fragPars: 'varying vec3 vTailor;',
+    fragMap: leather ? '' : TAILOR, fragPhysical: leather ? '' : CLOTH_LEATHER });
   const mats = {
     head: skin(T.head_albedo, T.head_normal, T.head_rough, 'head'),
     body: skin(T.body_albedo, T.body_normal, T.body_rough, 'body'),

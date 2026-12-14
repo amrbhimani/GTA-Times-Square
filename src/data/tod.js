@@ -137,23 +137,24 @@ export const TOD_LEVEL = {
       sky: { gain: 1.74, sat: 1.08, env: 2.8, envCity: 1.4, envFloor: .60 },
       sun: { azimuth: Math.PI * .64, minElevation: .70, maxElevation: .76, color: 0xffe5c5, intensity: 36 },
       fog: { density: .00094, cool: .92, warm: .34 },
-      post: { exposure: 1.30, bloom: .15, bloomThresh: 2.35, vignette: .17, black: .0006, pivot: .40, contrast: 1.10, sat: 1.10, white: 1.02, rays: .25, shoulder: .44, tone: [.94,1,1.065,1.045,1,.95] },
+      post: { exposure: 1.21, bloom: .16, bloomThresh: 2.35, vignette: .17, black: .0006, pivot: .40, contrast: 1.14, sat: 1.055, white: 1.02, rays: .25, shoulder: .44, tone: [.94,1,1.065,1.045,1,.95] },
       rainLook: { exposure: 1.09, bloom: 1.20, fog: 1.95, skyMix: 1, skyGain: .54 },
       wetness: .10, glassSky: .70,
     },
     sunset: {
       sky: { gain: .97, sat: 1.43, contrast: 1.13, env: 1.55 },
       fog: { density: .00128 },
+      wetness: .33,
       post: { exposure: 1.13, bloom: .28, bloomThresh: 1.60, vignette: .23, black: .0008, contrast: 1.10, sat: 1.12, white: 1.04, shoulder: .46, tone: [.94,.97,1.095,1.095,1.01,.905] },
       rainLook: { exposure: 1.09, bloom: 1.20, fog: 1.32, skyMix: .62, skyGain: .68 },
     },
     night: {
       // Leave a little blue in the sky behind the rooflines; street lamps still carry the exposure.
-      sky: { gain: .095, env: .62, sat: .88, horizon: 1.75 },
+      sky: { gain: .095, env: .73, sat: .85, horizon: 1.75 },
       fog: { density: .00140 },
-      post: { exposure: 1.06, bloom: .32, bloomThresh: 1.65, vignette: .26, black: .00045, contrast: 1.10, sat: 1.16, white: 1.06, shoulder: .54, tone: [.91,.97,1.10,1.045,1,.955] },
+      post: { exposure: 1.09, bloom: .39, bloomThresh: 1.48, vignette: .26, black: .00045, contrast: 1.10, sat: 1.16, white: 1.06, shoulder: .54, tone: [.88,1.01,1.155,1.02,1,.94] },
       rainLook: { exposure: 1.04, bloom: 1.30, fog: 1.68, skyMix: .78, skyGain: .49 },
-      wetness: .24,
+      wetness: .76,
     },
   },
 };

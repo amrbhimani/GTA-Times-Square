@@ -10,7 +10,7 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D orm_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float normal_scale = 1.0;
-uniform float sat = 0.6;
+uniform float sat = 0.95;
 uniform float sheen = 0.12;
 uniform float clearcoat = 0.0;
 uniform float leather_coat = 0.05;   // DESIGN: a faint finish on worn leather (the old jacket's 0.15 read as satin)
@@ -37,7 +37,16 @@ void fragment() {
 		n = -n;
 	}
 	NORMAL = ch_perturb(normalize(n), VERTEX, UV, normalize(mn), normal_scale);
-	ALBEDO = a.rgb;
+	// UV2 carries the bind-space pattern coordinates (as vTailor on the web).
+	float yoke = UV2.y - 1.33 + 0.30 * abs(UV2.x);
+	float seam = max(fwidth(yoke), 0.0007);
+	float tape = 1.0 - smoothstep(0.003, 0.003 + seam, abs(yoke));
+	float band = smoothstep(0.987, 1.0, UV2.y);
+	vec3 leather = mix(vec3(0.20,0.24,0.31), vec3(3.8,0.39,0.29), band * (1.0 - smoothstep(-seam,seam,yoke)));
+	vec3 dyed = mix(a.rgb * leather,vec3(0.44,0.32,0.18),tape * 0.83);
+	vec3 denim = mix(vec3(0.40,0.45,0.41),vec3(0.29,0.32,0.33),smoothstep(0.8,0.98,UV2.y));
+	vec3 sole = mix(vec3(0.10,0.09,0.09),vec3(0.64,0.44,0.27),smoothstep(0.026,0.031,UV2.y));
+	ALBEDO = mix(a.rgb * mix(sole,denim,smoothstep(0.11,0.16,UV2.y)),dyed,smoothstep(0.22,0.78,o.b));
 	ROUGHNESS = clamp(o.g, 0.05, 1.0);
 	v_leather = o.b;
 	METALLIC = 0.0;

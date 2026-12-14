@@ -265,9 +265,10 @@ left, heading 0, chassis at rest, doors shut, wheels at ride height; same bin la
 
 - `rig.json`: `bones[]` `{index, name, parent, parentIndex, rest [x,y,z] (model space), local [dx,dy,dz]}`: 52 bones (the 22 body bones of
   mocap + fingers). Every rest rotation is identity; axes = character axes (+X left, +Y up, +Z forward), feet on y = 0.
-- `mocap.json`: `{fps, bones[22] (names, = the first bones of the rig), clips: {name: {kind: idle|loop|move|turn, fps, frames, duration, loop, quats
+- `mocap.json`: `{fps, bones[22] (names, = the first bones of the rig), clips: {name: {kind: idle|loop|move|turn|jump, fps, frames, duration, loop, quats
   [frames*22*4] (local x y z w per bone, written straight to the bone), hipsPos [frames*3], contacts [frames] (bit0 left foot planted, bit1 right),
-  speed, stride, rightStrikePhase (loops), rootMotion [frames*3] (x, z, yaw relative to frame 0; moves and turns), phase, speedCurve, turn}}}`.
+  speed, stride, rightStrikePhase (loops), rootMotion [frames*3] (x, z, yaw relative to frame 0; moves, turns and jumps), phase, speedCurve, turn,
+  take, land (jumps: the frames he leaves the ground and lands at), tuck [frames] (jumps: m the soles are above the root in the air)}}}`.
   Sampling: nlerp the two neighbouring frames per bone (shortest way round), loops wrap, others clamp (`src/characters/mocap/index.js sample()`).
   Quaternions rounded to 5 decimals.
 - `index.json`: `models {key: {glb, tris, atlas, kind}}` (cop0-4, ped0-N, kofi), `hero {kofi: {glb, info}}`, `kinds`, `specs` (the retro specs: colours,
@@ -287,11 +288,17 @@ left, heading 0, chassis at rest, doors shut, wheels at ride height; same bin la
   of the node graphs (src/audio/loops.js) cut to `loopEnd` seconds and cross-faded into themselves so the seam is continuous; each is normalised to peak 0.9, so
   in-game level = file x `gain` x `level` (bus gain, then master chain `0.685 * 0.85`). Loops: `siren_wail` (exactly 2 LFO periods), `siren_yelp`,
   `police_radio`, `ambience_city` (stereo, 40 s, the random horns/passes baked in), `rain_bed` (stereo), `steam_hiss`, `rain_drips`.
-  - `engine` is a **grid** over revs `rate` 0..1 (9 values) x `load` 0..1 (3 values): `files["<ri>_<li>"]` (`engine_r<ri>_l<li>.wav`, 2 s). Play the four grid
-    files around (rate, load) together with bilinear volume weights (files are at their natural pitch; firing frequency = 27 + 165 * rate Hz, so no pitch shift
-    needed); smooth rate/load with a ~70 ms time constant like the game. All engine files share one `gain`.
-  - `tires_wet` is a grid over road speed `rate` (5 values, `files[i]`): cross-fade the two nearest.
+  - `tires_wet` (5 files, 4 s) and `tires_dry` (4 files, 4 s, `src/audio/cars.js`) are grids over road speed `axes.rate`: cross-fade the two nearest.
+    Car loops `tire_screech`, `wind_car`, `horn` (cars.js). The pitch-shifted loops (engines, tyres, screech, wind, horn) are written with an import stub
+    `compress/mode=0` (PCM): imported as QOA they click at the loop point when pitch-shifted (measured).
   - Sirens: `setRate(m)` (Doppler multiplier 0.5..2) = `pitch_scale`.
+- `engines` (src/audio/cars.js): five engine families (`i4_small` hatch, `i4` sedan / taxi, `v8_truck` SUV / pickup, `v8_police` cruiser, `v12` supercar;
+  `types` maps vehicle type -> family). Each is a grid of 6 rpm cells (geometric, idle .. limiter, `rpms`) x 2 loads (`loads`: 0 overrun, 1 wide open):
+  `files["<ri>_<li>"]` = `audio/engines/<fam>_r<ri>_l<li>.wav`. Every cell of a family is rendered so one engine cycle is `cycleSamples` samples and the
+  file is a whole number of cycles (`loopSamples`, 1.2 s): play all cells together (AudioStreamSynchronized) with `pitch_scale = rpm / rpmRef` and the
+  cells stay sample-locked; weight the two rpm cells around log(rpm) and the two loads bilinearly. Firing frequency = rpm / 60 x cylinders / 2.
+  Level = file x family `gain` x `level`. Car one-shots: `engine_start_<fam>`, `engine_stop_<fam>`, `exhaust_pop`, `kerb_thump`; weapons
+  (src/audio/combat.js): `rifle_shot`, `shotgun_shot`, `sniper_shot`, `explosion`, `blast_outdoor`, `reload`.
 - `music`: four 10 s looping renders of the D-minor score (96 bpm, 4 bars) at intensity 0, 0.45, 0.75, 1 (`layers[]`); play all in sync and cross-fade by the
   intensity value (wanted 0..5 -> 0, 0.4, 0.58, 0.72, 0.86, 1). Mono.
 - `reverb`: `audio/street_ir.wav`, the stereo street-canyon impulse response the mixer convolves with; `mix` has the bus / master constants and the
@@ -322,6 +329,8 @@ exported GLSL as Godot shaders.
   and would leave gaps between detail and the backdrop proxies.
 - **Lights**: one Omni/SpotLight3D per exported light (shadows off, distance fade from `35 + 2 * range` m, max 110), energy =
   intensity / PI x `TimeOfDay.light_gain(cat)` (signal -> street, screens -> billboards) x `CellRoot.light_scale` (0.35, `--lightscale`).
+  Street lamps take the exported 3000 K colour blended toward the look's white (`TodLook` street_white / street_white_k). Billboard
+  screen chunks register with `ScreenLights` (see "Look and render cost").
   haloOnly and `on: false` lights get no light node. Halos: one MultiMesh of additive camera-facing quads per cell and category
   (`shaders/halo.gdshader`, port of the JS halo shader without the screen-space occlusion test; the depth test does that).
 - **Main scene**: `scripts/main.gd` (args after `--`: `--tod`, `--fly`, `--noplayer`, `--nocars`, `--sync`, `--lightscale`; T = next
@@ -342,8 +351,31 @@ vehicles/index.json = `applyLights` of vehicle.js), number plate (atlas cell fro
 time a lamp is needed, no shadows, `cd / PI`): head spots, tail / reverse spots, tail and park omnis, cabin, engine bay, the police bar's red
 and blue omnis; glare cards (additive billboards) for heads, tails and the bar. `CarModel.add_scuff(world_pos, k)` is the crash.js scrape
 (VehicleSys `_jolt` calls it, max 6 per car). Daylight switches headlamps off like the JS (reads `TimeOfDay.preset.headlights` and
-`lights.vehicle`). Not ported: the show-car "greet" lights, `fx` tyre spray / smoke, body-hugging scuffs on Meshy cars (none ship).
+`lights.vehicle`). Not ported: the show-car "greet" lights, `fx` tyre spray (the wet-road spray; tyre smoke is VehicleFx), body-hugging scuffs on Meshy
+cars (none ship).
 Test: `scenes/car_showroom.tscn` (all types; `--cars a,b`, `--rev`); `godot/tools/ref_cars.mjs` renders the JS showcase to `shots/ref_cars_*.png`.
+
+Vehicle overhaul additions (Godot side unless noted):
+- Body: a car with both front doors shut draws one merged mesh per material (`shut`); the split body + hinged doors are shown only while
+  a door is open. The steering wheel is an extra (`steer`, details.js / supercar.js, pivot at the hub, `anchors.steer = [x, y, z, rake]`)
+  turned about its raked column at 15:1 to the road wheels; brake calipers are the wheels' `caliper` part (cast iron, details.js
+  `buildWheel`). Steering wheel and calipers draw only within 16 m (`NEAR_DETAIL`), without shadows.
+- Shaders: `car_paint` (base coat with metallic flop, clear coat with orange peel, per-car `dirt` and up to four `dent0..3` as instance
+  uniforms), `car_glass` (Schlick-weighted alpha, grime film, the same dents), `car_lamp` (inner `structure`: light-guide bars or a
+  faceted reflector; `side` for one-sided indicators; `crack` / `crack_side`), `car_ao` (floor-pan and tyre-patch contact shadow,
+  multiply), `car_smoke` (lit soft billboard puffs), `car_skid` (rubber strips).
+- Lamps: emission per state in `CarModel.LAMP_K` (retuned from the JS lampStates so lit lamps keep their shape under glow); the real
+  lights and glare cards are scaled to `DAY_LIGHT` in daylight. Turn signals: `light_state.left/right` (traffic cars indicate
+  automatically while steering through a turn, `Vehicle.auto_indicate`), hazards both sides.
+- Doors: `Vehicle.play_door(side, kind)` runs `Vehicle.DOOR_MOTIONS` (`enter` 2.0 s, `enter_late` 0.75 s, `exit` 1.7 s; keys in
+  seconds / radians, the slam rocks the body). Setting `Vehicle.driver` plays `enter_late` / `exit` unless a motion already runs; the
+  character side should call `play_door("L", "enter")` when the get-in starts so the door opens before he sits.
+- Effects (`scripts/vehicles/vehicle_fx.gd`, one node per tree, 2 draw calls for all cars): tyre smoke and skid marks from slip angle,
+  handbrake lock and launch wheelspin; exhaust vapour; engine smoke under 40 health; only cars within 45 m of the camera emit.
+- Damage: `CarModel.add_scuff` (VehicleSys `_jolt`) also dents the panel (3..11 cm by hit strength) and cracks the lamps at the end hit.
+- Review tool: `godot --path godot --fixed-fps 30 res://scenes/car_showroom.tscn -- --capture <dir> --tod midday|night [--cars a,b]
+  [--views] [--seq] [--perf]` (`scripts/vehicles/car_capture.gd`: player-view stills per type, a scripted drive with kerb strike and
+  crash every 0.25 s, and a 24-car draw-call / primitive / CPU count).
 
 ## Audio API
 
@@ -353,23 +385,33 @@ Test: `scenes/car_showroom.tscn` (all types; `--cars a,b`, `--rev`); `godot/tool
 mixer.play(name, {pos: Vector3, gain: 1.0, rate: 1.0, delay: 0.0})   one-shot; positional (inverse distance, ref per sound, delay > 12 m,
                                                                      low-pass > 20 m) only when pos is given; round-robin variations, +-3.5 %
                                                                      pitch, per-sound voice cap + minGapSeconds, 28 voices overall; returns the player or null
-var h := mixer.loop(name, {pos, gain, rate})   -> AudioMixer.Loop  { set_gain(g), set_rate(r), set_pos(p), set_load(l), stop() }
+var h := mixer.loop(name, {pos, gain, rate})   -> AudioMixer.Loop  { set_gain(g), set_rate(r), set_pos(p), stop() }   (not the grids: cars play those)
+mixer.horn(vehicle, on)
 mixer.set_mix({master, music, sfx, ambience})  linear bus levels (defaults 1 / 0.5 / 1 / 0.7)
 mixer.set_intensity(0..1)   score intensity (4 synced layers cross-faded, ramps 0.35/s); mixer.on_wanted(level, prev = -1)  0..5 -> 0, .4, .58, .72, .86, 1 + star sounds
 mixer.set_rain(r) / force_rain(r)   rain bed (default: follows MaterialLibrary.rain_amount); in a car (bind_player) the Rain bus low-pass closes
 mixer.bind_sys(VehicleSys)  bind_player(Player)  bind_events(GameEvents)  bind_tod(TimeOfDay)
-mixer.describe() / bus_peaks() / engine_loops()   what plays (for tests)
+mixer.describe() / bus_peaks() / engine_loops()   what plays (for tests): engine_loops() = [{rate (revs 0..1), rpm, gear, load, firing_hz, weights, sum, att}]
+mixer.focus_vehicle   the car the listener rides in when there is no Player (wind); car_usec: smoothed main-thread cost of the car audio
 ```
 One-shot names (`mixer.sounds`): rocket_launch grenade_release grenade_handle pistol_shot pistol_dry shell_casing impact_concrete impact_metal
 impact_glass impact_body glass_break footstep_wet footstep_dry car_door_open car_door_close engine_start crash_light crash_heavy tire_skid splash
 person_hit_voice scream police_shout ui_objective ui_star_up ui_star_down mission_complete mission_failed (aliases as in index.js: gunshot, footstep,
-crash, skid, ...). Loops (`loop(name)`): engine (rate = revs 0..1, load = throttle; 9 x 3 grid, the four neighbours play with bilinear weights summing to 1,
-70 ms smoothing), tires_wet (rate = road speed 0..1, two nearest files, volume rate^1.25), siren_wail / siren_yelp (rate = pitch multiplier),
-police_radio, ambience_city (one shared bed, stereo), rain_bed, steam_hiss, rain_drips. Weapons / HUD code just calls `mixer.play("pistol_shot", {pos = p})`;
+crash, skid, ...) plus the car and weapon one-shots above. Loops (`loop(name)`): siren_wail / siren_yelp (rate = pitch multiplier), police_radio,
+ambience_city (one shared bed, stereo), rain_bed, steam_hiss, rain_drips, horn. Cars (`scripts/audio/car_audio.gd`, one `CarAudio` per audible car): an
+automatic gearbox per family (ratios from the car's `ph.vtop`: top gear puts it at 90 % of the redline; upshift / downshift rpm rise with throttle,
+earlier downshifts under braking; torque-converter launch rpm; shift = drive cut + revs falling to the new ratio; limiter fuel-cut pulses; overrun pops for
+the police / supercar families) gives rpm and load; the engine is one AudioStreamSynchronized per car (pitch = rpm / rpmRef x Doppler), the tyres another
+(dry / wet by `VehicleSys.weather_grip` and rain), screech follows the tyres' slip (`ph.slip_r / slip_f`, `ph.wheelspin`, handbrake, ABS braking). Weapons / HUD code just calls `mixer.play("pistol_shot", {pos = p})`;
 bound to a GameEvents bus the mixer also answers shot, impact, vehicle_hit, wanted, enter/exit_vehicle, footstep, jump, land, weapon_hit_person, mission, sound(name, pos).
-With `bind_sys` it runs engine + tyre loops for the nearest six moving cars, sirens (Doppler 0.88..1.12) for police while wanted > 0 or their bar is on, radio when
-a cruiser stands near, tyre skid on handbrake / hard braking. Buses: Master (compressor + hard limiter) <- Music, Ambience (<- Rain), SFX and SFXWet (reverb
-approximating street_ir.wav; Godot has no convolution reverb; sounds with reverbSend >= 0.3 use SFXWet).
+With `bind_sys` it runs a CarAudio for the nearest six running cars (a car the player got out of is switched off: `engine_stop_*`; getting in plays
+`engine_start_*` and the loop takes over when it catches), sirens (Doppler 0.88..1.12) for police while wanted > 0 or their bar is on, radio when a cruiser
+stands near, kerb thumps from jolts in the body's vertical speed, wind for the car the listener rides in, crashes with a level that follows the impact speed.
+The player's shots use the sound of the weapon he holds (`GameEvents.weapon`). Buses: Master (compressor + hard limiter) <- Music, Ambience (<- Rain),
+SFX (<- Engines, Road) and SFXWet (reverb approximating street_ir.wav; Godot has no convolution reverb; sounds with reverbSend >= 0.3 use SFXWet).
+Measuring: `godot --path godot --write-movie out.avi --script res://tools/audio_rec.gd -- --scn=drive|classes|passby|events [--log=x.csv] [--solo=Engines]`
+records a scripted scenario (the movie writer's audio is the master mix at a fixed 60 fps), `python3 godot/tools/audio_analyse.py x.wav --csv x.csv --png x.png`
+measures loudness, clipping, clicks and how the engine pitch follows the wanted firing frequency.
 
 ## Integration (main scene)
 
@@ -412,5 +454,63 @@ wanted), vehicle physics, weapons, camera, lamps.flush()
   player node that could be freed (error spam), `CamCollision` rebuilt its awning bands (36 ms) whenever any car was added to the CollisionWorld (now keyed on
   `CollisionWorld.building_count`).
 - Not wired / different from the JS: the hero supercar at the spawn is the exported visual only (not drivable); the "Police have eyes on you" sub line of the wanted stars; the
-  phone controller (K) and the picture-resolution key (P); `WeaponFx` is still the placeholder fx; the title screen / story missions (free roam only); the signal glow
+  phone controller (K) and the picture-resolution key (P); the title screen / story missions (free roam only); the signal glow
   light does not move up and down the head with the lamp (JS `g.light.pos.y`).
+
+## Look and render cost (render overhaul, 2026-12-08)
+
+The Godot-side look sits on top of the JS presets (TodData is generated: do not edit it). Everything is in `scripts/env/`:
+
+- `TodLook` (tod_look.gd): per preset, the settings the JS had no counterpart for: procedural night sky (sky_tod.gdshader `night_sky`:
+  light-polluted gradient, cloud deck lit from below, moon at the night preset's light direction, a few stars; no TIME, so the radiance
+  map is only rebuilt on a preset change), AgX contrast, exposure multiplier, white balance (post_grade `wb`), height fog and aerial
+  perspective, SSAO share on direct light, ambient energy, wetness override, street-lamp white point, screen spill gain, the lead's
+  fill / rim energies, the sky-glow dome gain. All values are art-direction choices, tuned on `tools/look_shots.gd`.
+- `ScreenLights` (screen_lights.gd): coloured spill from the billboard screens. CellRoot registers every `billboard_screens` chunk;
+  the quads (vertex data as in the custom attribute table) become panels; each frame the panels lighting the area in front of the
+  camera most get one of a pool of unshadowed SpotLight3D, coloured by the mean of the advert on screen right now (same cycle maths
+  as the shader, from a 256 px copy of the atlas). AreaLight3D (4.7) looked right but hung the engine on exit: not used.
+- `LeadLight` (lead_light.gd): fill + rim light on the lead only (render layer 20 added to his meshes; the lights' cull mask is
+  that layer). The rim takes the strongest spill light's colour.
+- `RainFx` (rain_fx.gd): GPU rain streaks round the camera while `MaterialLibrary.rain_amount` > 0.
+- `Graphics` (graphics.gd): Low / Medium / High presets (pause menu "Graphics"), command line `--graphics <name>` and
+  `--gfx key=value,...` for A/B measurements (keys: ssr, ssao, ssil, volumetric, screen_lights, lead_light, fx, shadow_cascades,
+  rain, upscaler).
+- `RenderScale`: upscaler by preset (`--upscaler fsr1|metalfx_temporal|metalfx_spatial|fsr2|bilinear`). High / Medium use MetalFX
+  temporal (MSAA off, PostFX sharpen 0.35); Low uses FSR 1 + MSAA 2x. Non-Metal drivers fall back to FSR 1. FSR 2 hung on Metal.
+- `WeaponFx` (scripts/game/weapon_fx.gd): GPU particle effects with shaders/fx_glow.gdshader (additive) and fx_smoke.gdshader (lit,
+  soft-edged). The lead's real gun model (GameCharacter.set_weapon) replaces the old box gun.
+
+Reference views: `godot --path godot --always-on-top --script res://tools/look_shots.gd -- --nogame --sync --nocars --set <name>`
+(8 views x 3 presets; `--views fx_gun,fx_blast` for the weapon effects). Sets live in `godot/shots/render_overhaul/`.
+
+Cost (M2 Pro, fullscreen 3024x1964, 3D 1514x950, night, `--bot --perf=15`; other Godot instances were running, so these are
+back-to-back A/B differences of the "render, loader, engine" share, accurate to about +-1 ms):
+
+| Effect | Cost | Switch |
+|---|---|---|
+| Night sky, grade, white balance, AgX contrast, height fog, ambient / SSAO-on-direct, street white, wetness | ~0 (shader maths) | TodLook values |
+| Screen spill (12 spot lights) + lead light + rain off | within noise (< 1 ms) | `--gfx screen_lights=0,lead_light=false`, Graphics |
+| MetalFX temporal instead of FSR 1 + MSAA 2x | +0.5 to 1 ms | Graphics `upscaler`, `--upscaler` |
+| Weapon effects | only while firing; an explosion is ~150 sprites + 1 light for 0.6 s | Graphics `fx` (0 drops smoke columns, shock ring, casings) |
+| Rain streaks | 7000 GPU particles, only while raining | Graphics `rain` |
+
+## Street reflections and motion (2026-12-13)
+
+High remains the default. The pause menu includes Ultra and a separate frame limit. Ultra uses the window's native pixel count at 100% resolution scale, 18 spill lights, longer screen-space reflection rays and screen-space indirect lighting. This can cost considerably more on a Retina display. Low skips the extra reflection passes.
+
+- ScreenLights shares the scene with a vertically reflected camera. CellRoot tags LED walls, signs and shop interiors on layer 19. The reflected camera draws only that layer at 360 pixels high (640 on Ultra). The road shader stretches the result across damp aggregate and keeps the highlights tight in puddles. This approximation assumes a flat street and can show an occluded sign.
+- The car shaders read a small floating-point texture of nearby panel positions, dimensions and current mean colours. The reflected image on a car is an approximation of each panel, with the angular spread driven by surface roughness. This avoids an engine texture leak observed with ReflectionProbe on Metal.
+- CharAnim layers upper-body inertia over the existing motion capture. Nearby pedestrians turn toward a passing player briefly, with a slower turn through the shoulders. The steering and independent wheel rotation in CarModel derive from integrated travel. The added body motion and spray do not affect driving physics.
+- The shader parameter buffer holds the material instances for a synchronous load of every parked vehicle. The headless dummy renderer loads one cell per frame on the main thread to avoid concurrent mesh allocation errors. Windowed gameplay retains threaded streaming.
+
+Reproduce the gameplay capture with the commands in [motion_review.gd](tools/motion_review.gd). The recording uses the game camera, two fixed starting points, the normal street population, scripted player inputs and a direct cut into the taxi. Its fixed time step is for visual review only.
+
+### Uncapped performance
+
+One eight-second night run per preset on the M2 Pro at 1600 × 900, after the benchmark warmup, with 14 cells loaded. Both runs rendered at 1600 × 900 internally. Use `/usr/bin/time -l godot --path godot --disable-vsync --resolution 1600x900 -- --bot --perf=8 --graphics high` and repeat with `ultra`. Variations in the slowest frames across runs can exceed the difference between these presets.
+
+| Preset | Mean frame | Mean FPS | 1% low FPS | Max resident memory |
+|---|---:|---:|---:|---:|
+| High | 20.09 ms | 49.8 | 32.8 | 1.43 GB |
+| Ultra | 20.78 ms | 48.1 | 33.5 | 1.48 GB |

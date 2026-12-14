@@ -33,6 +33,8 @@ void windowCard(out vec3 alb, out vec3 em, out float rough, out float metal) {
 	if (kind > 1.5) lit *= 0.55 + 0.45 * bh11(floor(rf_time * 7.0) + seed);
 	alb = vec3(0.15, 0.17, 0.2); rough = 0.06; em = vec3(0.0); metal = 1.0;
 	vec3 d = normalize(vTV); d.z = max(d.z, 0.06);
+	// Guard axis-aligned camera rays when tracing the room box.
+	d.xy = mix(vec2(-1.0), vec2(1.0), step(vec2(0.0), d.xy)) * max(abs(d.xy), vec2(0.00001));
 	float ex = 0.6 + 1.6 * bh11(seed + 1.0);
 	float D = 2.8 + 2.6 * bh11(seed + 2.0);
 	vec3 p0 = vec3(uv.x * size.x, uv.y * size.y, 0.0);
@@ -67,6 +69,33 @@ void windowCard(out vec3 alb, out vec3 em, out float rough, out float metal) {
 	// the ceiling fitting itself: the hottest thing in a room seen from the street below
 	if (kind < 0.5 && d.y > 0.0 && t >= tM.y - 1e-4 && t < tM.z - 1e-4) tube += smoothstep(0.34, 0.16, length(hp.xz - L.xz)) * 3.0;
 	vec3 room = (a * lit * fall + lit * tube * 1.6) * 3.4;
+	// Room depth. A second plane sits behind the glazing so the desks, monitors
+	// and occupants shift against the far wall as the camera travels down the block.
+	float layerZ = 0.85 + 1.2 * bh11(seed + 34.0);
+	vec2 inside = p0.xy + d.xy * (layerZ / d.z);
+	float pixel = clamp(max(fwidth(inside.x), fwidth(inside.y)), 0.018, 0.22);
+	float visibleRoom = step(layerZ, hp.z) * (1.0 - smoothstep(0.14, 0.22, pixel));
+	if (visibleRoom > 0.0 && isLit > 0.0) {
+	    float center = size.x * bh11(seed + 36.0);
+	    float height = inside.y + vC3.z;
+	    if (kind > 0.5 && kind < 1.5) {
+	        vec2 desk = vec2(abs(inside.x - center), height);
+	        float top = 1.0 - smoothstep(0.0, pixel, max(desk.x - 0.85, abs(desk.y - 0.75) - 0.05));
+	        float stand = 1.0 - smoothstep(0.0, pixel, max(desk.x - 0.045, abs(desk.y - 0.87) - 0.13));
+	        float display = max(desk.x - 0.29, abs(desk.y - 1.12) - 0.18);
+	        float monitor = 1.0 - smoothstep(0.0, pixel, display);
+	        room *= 1.0 - 0.84 * visibleRoom * max(max(top, stand), monitor);
+	        room += vec3(0.08,0.18,0.31) * (1.0 - smoothstep(-0.045,0.0,display)) * visibleRoom;
+	    } else if (bh11(seed + 40.0) < 0.19) {
+	        // Phase and period belong to the apartment. Most of the time the occupant is out of view.
+	        float cycle = fract(rf_time / (13.0 + 14.0 * bh11(seed + 42.0)) + bh11(seed + 44.0));
+	        float x = inside.x + ex + 1.0 - cycle * (size.x + 2.0 * ex + 2.0) * 3.1;
+	        float y = height + 0.018 * sin(rf_time * 10.0 + seed);
+	        float head = length(vec2(x - 0.025, (y - 1.61) * 0.8)) - 0.105;
+	        float torso = length(vec2(x, (y - 1.12) * 0.44)) - 0.18;
+	        room *= 1.0 - 0.82 * visibleRoom * (1.0 - smoothstep(0.0, pixel, min(head,torso)));
+	    }
+	}
 	// blinds and curtains
 	float bl = step(1.0 - min(blind, 0.88 + 0.1 * bh11(seed + 19.0)), uv.y);
 	float sf = uv.y * size.y * 16.0;
@@ -86,7 +115,12 @@ void windowCard(out vec3 alb, out vec3 em, out float rough, out float metal) {
 	float sc = floor(uv.x * size.x / 0.21);
 	float sil = step(0.5, bh11(seed + sc * 5.7)) * step(uv.y * size.y, 0.08 + 0.34 * bh11(seed + sc * 2.3)) * step(0.5, sc);
 	em *= 1.0 - 0.9 * sil;
-	em *= isLit;
+	// Recessed panes pick up occlusion and dirt near the frame.
+	vec2 reveal = min(uv, 1.0 - uv) * size;
+	float seal = 1.0 - smoothstep(0.01, 0.09, min(reveal.x, reveal.y));
+	em *= isLit * (1.0 - 0.46 * seal);
+	alb *= mix(vec3(0.87, 0.95, 1.06), vec3(1.09, 1.01, 0.9), bh11(seed + 55.0));
+	rough += 0.14 * seal + 0.035 * bh11(seed + 57.0);
 	alb = mix(alb, blindCol * 0.3, bl); alb = mix(alb, curCol * 0.16, cur); metal = 1.0 - max(bl, cur) * 0.85;
 	rough = mix(rough, 0.16, max(bl, cur) * 0.5);
 	// glazing bars

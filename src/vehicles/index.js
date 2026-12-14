@@ -95,7 +95,7 @@ export async function create(G, opts = {}) {
         }
         return split;
       };
-      const wheelOf = (w) => ({ tyre: w.tyre.build(), rim: w.rim.build(), fixed: w.fixed ? w.fixed.build() : null }), wTris = (w) => w.tyre.tris + w.rim.tris + (w.fixed ? w.fixed.tris : 0);
+      const wheelOf = (w) => ({ tyre: w.tyre.build(), rim: w.rim.build(), fixed: w.fixed ? w.fixed.build() : null, fixedMat: w.fixedMat }), wTris = (w) => w.tyre.tris + w.rim.tris + (w.fixed ? w.fixed.tris : 0);
       // parts that move on their own (the supercar's engine and wing): one group each, a geometry per material
       const extras = (hi.extras || []).map((ex) => { const geoms = {}; for (const [name, geo] of ex.parts.map) if (geo.idx.length) { geoms[name] = geo.build(); hiTris += geo.tris; } return { name: ex.name, pivot: ex.pivot, geoms }; });
       m = {

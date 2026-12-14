@@ -14,7 +14,8 @@ extends CanvasLayer
 ## Wiring: var pause := PauseMenu.new(); add_child(pause); pause.setup(player, level_dict, city_map_or_null); pause.open() on the
 ## "pause" action. Connect setting_changed -> TimeOfDay.set_preset (key "tod"), rain, 3D resolution (key "resolution_scale",
 ## RenderScale.user_scale: 100 % = the automatic pixel budget), Player.sens_scale (key "mouse_sens", also applied to player.sens_scale here), AudioServer master
-## volume (key "volume", applied here to bus 0), the frame counter.
+## volume (key "volume", applied here to bus 0), the frame counter. Graphics (key "graphics": low / medium / high / ultra) is applied
+## here (Graphics.apply).
 
 signal setting_changed(key: String, value: Variant)
 signal paused(on: bool)
@@ -27,7 +28,7 @@ const GREEN := Color("#a4d883")
 const GROUP_COLUMNS := [["On foot", "In a car", "Camera"], ["Weapons"], ["Time of day and display", "Game"]]
 
 ## what the pause menu changes (read these, or listen to setting_changed)
-var settings: Dictionary = {"tod": "night", "rain": false, "resolution_scale": 1.0, "mouse_sens": 1.0, "volume": 1.0, "frame_counter": false}
+var settings: Dictionary = {"tod": "night", "rain": false, "graphics": Graphics.current, "resolution_scale": 1.0, "mouse_sens": 1.0, "volume": 1.0, "frame_counter": false, "frame_limit": Engine.max_fps}
 var tod_names: Array = TodData.ORDER.duplicate()
 var active: bool = false
 var tab: String = "map"
@@ -101,9 +102,11 @@ func _build_items() -> void:
 		{"id": "resume", "label": "Resume"},
 		{"id": "tod", "label": "Time of day"},
 		{"id": "rain", "label": "Rain"},
+		{"id": "graphics", "label": "Graphics"},
 		{"id": "resolution_scale", "label": "Resolution scale"},
 		{"id": "mouse_sens", "label": "Mouse sensitivity"},
 		{"id": "volume", "label": "Volume"},
+		{"id": "frame_limit", "label": "Frame rate limit"},
 		{"id": "frame_counter", "label": "Frame rate counter"},
 	]
 
@@ -113,12 +116,16 @@ func _value_text(id: String) -> String:
 			return String(settings.tod).capitalize()
 		"rain":
 			return "On" if settings.rain else "Off"
+		"graphics":
+			return String(settings.graphics).capitalize()
 		"resolution_scale":
 			return "%d%%" % roundi(float(settings.resolution_scale) * 100.0)
 		"mouse_sens":
 			return "%d%%" % roundi(float(settings.mouse_sens) * 100.0)
 		"volume":
 			return "%d%%" % roundi(float(settings.volume) * 100.0)
+		"frame_limit":
+			return "%d FPS" % settings.frame_limit if settings.frame_limit > 0 else "Off"
 		"frame_counter":
 			return "On" if settings.frame_counter else "Off"
 	return ""
@@ -130,8 +137,14 @@ func adjust(id: String, dir: int) -> void:
 		"tod":
 			var i := tod_names.find(settings.tod)
 			v = tod_names[(i + dir + tod_names.size()) % tod_names.size()]
+		"frame_limit":
+			var limits := [30, 60, 120, 0]
+			v = limits[clampi(limits.find(v) + dir, 0, limits.size() - 1)]
 		"rain", "frame_counter":
 			v = not bool(v)
+		"graphics":
+			var gi := Graphics.NAMES.find(settings.graphics)
+			v = Graphics.NAMES[clampi(gi + dir, 0, Graphics.NAMES.size() - 1)]
 		"resolution_scale":
 			v = clampf(snappedf(float(v) + 0.1 * dir, 0.1), 0.3, 1.0)
 		"mouse_sens":
@@ -144,8 +157,12 @@ func adjust(id: String, dir: int) -> void:
 
 func set_setting(id: String, v: Variant) -> void:
 	settings[id] = v
+	if id == "frame_limit":
+		Engine.max_fps = int(v)
 	if id == "mouse_sens" and player != null:
 		player.sens_scale = float(v)
+	if id == "graphics" and is_inside_tree():
+		Graphics.apply(get_tree(), String(v))
 	if id == "volume":
 		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(v), 0.0001)))
 	setting_changed.emit(id, v)

@@ -36,7 +36,7 @@ void fragment() {
 	// (the exported maps are GL-style with the green channel flipped for three.js normalScale (1.4, -1.4))
 	mn.y = -mn.y;
 	NORMAL = ch_perturb(normalize(NORMAL), VERTEX, UV, normalize(mn), normal_scale);
-	ALBEDO = a.rgb;
+	ALBEDO = a.rgb * vec3(.65, .48, .38);
 	ROUGHNESS = clamp(r.g, 0.05, 1.0);
 	METALLIC = 0.0;
 	SPECULAR = spec;

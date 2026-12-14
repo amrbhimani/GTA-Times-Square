@@ -32,7 +32,16 @@ export async function loadHeroes(keys = ['kofi'], opts = {}) {
         if (!r.ok) throw new Error('lead3 surface HTTP ' + r.status);
         return r.arrayBuffer();
       }) : null;
-      const [g, surface] = await Promise.all([loader.loadAsync(info.dir + info.file), surfaceRequest, ...Object.entries(info.tex).map(async ([n, f]) => { T[n] = await (cache[f] ??= tl.loadAsync(info.dir + f)); })]);
+      const wear = ['head', 'spine3'].map(async bone => {
+        try {
+          const { scene } = await loader.loadAsync(info.dir + bone + '_wear.glb');
+          return { bone, scene };
+        } catch (e) {
+          console.warn('characters: missing accessory', bone, e.message);
+          return null;
+        }
+      });
+      const [g, surface, wardrobe] = await Promise.all([loader.loadAsync(info.dir + info.file), surfaceRequest, Promise.all(wear), ...Object.entries(info.tex).map(async ([n, f]) => { T[n] = await (cache[f] ??= tl.loadAsync(info.dir + f)); })]);
       const lods = [{}, {}, {}];
       g.scene.traverse((o) => {
         if (!o.isSkinnedMesh) return;
@@ -52,7 +61,7 @@ export async function loadHeroes(keys = ['kofi'], opts = {}) {
         attachLeadSurface(surface, lods);
         finishLeadMaterials(mats);
       }
-      out.set(k, { key: k, lods, tex: T, mats, info });
+      out.set(k, { key: k, lods, tex: T, mats, info, wardrobe });
     } catch (e) { console.warn('characters: could not load hero', k, e.message); }
   }));
   return out;
@@ -81,6 +90,12 @@ export function makeHero(H, c, mdlG, skeleton, IDENT) {
     g.visible = li === 0; mdlG.add(g);
     return { g, meshes };
   });
+  const attachments = H.wardrobe.filter(Boolean).map(({ bone, scene }) => {
+    const part = scene.clone();
+    part.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+    c.bones[bone].add(part);
+    return part;
+  });
   const morphMeshes = Object.values(levels[0].meshes).filter((m) => m.geometry.userData.morphs);
   const head = c.bones.head, eyeC = H.info.eyes.map((e) => new THREE.Vector3(...e));
   const st = { lod: 0, blinkT: 2 + Math.random() * 2, blink: 0, sacT: 0.6, sac: new THREE.Vector2(), gz: [new THREE.Vector2(), new THREE.Vector2()], breathP: Math.random() * 6, breathRate: 0.24, jacket: !!H.info.always_jacket, expression: 0, t: 0 };
@@ -98,7 +113,7 @@ export function makeHero(H, c, mdlG, skeleton, IDENT) {
       // level of detail
       let li = st.lod; const want = dist < LOD_IN[0] ? 0 : dist < LOD_IN[1] ? 1 : 2;
       if (want < li && dist < LOD_IN[want] - LOD_HYST) li = want; else if (want > li) li = want;
-      if (li !== st.lod) { levels[st.lod].g.visible = false; levels[li].g.visible = true; st.lod = li; }
+      if (li !== st.lod) { for (const m of attachments) m.visible = li < 2; levels[st.lod].g.visible = false; levels[li].g.visible = true; st.lod = li; }
       if (li > 0 || c.state === 'hidden') return;
       // blink: every 2 to 6 s, now and then a double blink; dead men do not blink
       st.blinkT -= dt;

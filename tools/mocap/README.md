@@ -27,15 +27,19 @@ After a bake, run `pnpm godot:export -- --only=mocap` so the Godot port gets the
 - `recipe.json` lists the game's clips in output order. Each is either baked from a trial (frames `from`–`to` at 120 Hz)
   or copied from `legacy/clips.json`.
 - `legacy/clips.json` holds the clips made by the original bake script. That script was never committed, so these clips
-  cannot be rebuilt. A clip moves out of this file once its kind is ported to the bake and the bake reproduces it.
-  Today only the `loop` kind is ported, and only the two walking loops use it. The jog, run, sprint, idle, starts,
-  stops and turns are still legacy.
+  cannot be rebuilt. A clip moves out of this file once its kind is ported to the bake. The loops, the starts and stops
+  (`move`) and the jumps (`jump`) are baked; only the idle and the four turns on the spot are still legacy.
 - `lib/acclaim.mjs` parses ASF/AMC files and does forward kinematics as the CMU documentation describes.
 - `lib/retarget.mjs` maps each rig bone to a CMU bone and sets its global rotation from that bone's. Lengths are scaled
   by the ratio of leg lengths.
 - `lib/loop.mjs` bakes a loop: one gait cycle, travelling along +Z, with the mean travel removed and the seam spread over
   the cycle. It finds the foot contacts, levels the feet and sets the ground (next section). Frame 0 is the left foot's
   touch-down.
+- `lib/travel.mjs` bakes the clips that travel: a start or a stop (`move`: the root is the hips' smoothed path, with the
+  clip's own speed at every frame) and a jump (`jump`: the frames he leaves the ground and lands at, the root with the
+  ballistic arc taken out of the hips so the game can add its own, and how far the soles are drawn up in the air).
+- `lib/upper.mjs` holds the upper-body treatments a clip can name in `recipe.json` (`upper`): `carriage` for the runs'
+  arms and `jump` for the jumps' arms and chest ("Arms and trunk" below).
 - `lib/gait.mjs` holds the gait measures. They use the same definitions as the in-game GAIT report
   (`godot/scripts/characters/character_test.gd`), with heel strikes found by Zeni et al. (2008).
 
@@ -137,3 +141,119 @@ jog from 1.48 m/s instead of 1.74. The jog test segment starts with that speed-u
 Still outside the reference: the knee peak, the thigh arc and the planted knee. All the CMU subjects surveyed walk with
 more knee bend than Perry & Burnfield's values (table above), so meeting these needs either a correction at bake time
 or another source of motion.
+
+## Running, starts, stops and jumps (13 Dec 2026)
+
+The jog, run, sprint, starts and stops used to come from the legacy bake. Measured against the trials they were cut from:
+
+- **CMU subject 143 was captured at 60 Hz, not the 120 Hz the database lists.** A free-fall fit to the hips in the
+  airborne frames of 143_01 gives 40 to 41 m/s2 read at 120 Hz, which is 4 x gravity: the frames are twice as far apart
+  as assumed. The legacy sprint, running start and running stop (all subject 143) therefore played at double speed. Every
+  other trial used here fits 9 to 12 m/s2. To repeat the check, fit `y = a + bt - gt2/2` to
+  the root height over any run of frames where neither sole is within 3.5 cm of the floor.
+- The legacy start and stop clips were 30 fps and their root motion disagreed with their own feet by up to 0.97 m.
+- The five locomotion clips came from five different people (subjects 139, 35, 39, 16, 143), so the body changed build
+  and carriage between paces.
+
+What the game uses now (`recipe.json`; `pnpm mocap:bake` prints the measures):
+
+| Clip | Trial | Measured |
+|---|---|---|
+| jog | 09_02 | 3.45 m/s, 160 steps/min, 1.29 m steps |
+| run | 127_08 | 4.87 m/s, 189 steps/min, 1.54 m steps |
+| start_walk | 16_31 | 0 to 1.35 m/s over 2.44 m, hardest 1.5 m/s2 |
+| stop_walk | 16_33 | 1.32 m/s to rest over 1.69 m |
+| start_run | 127_03 | 0.1 to 4.71 m/s over 4.25 m, hardest 4.5 m/s2 |
+| stop_run | 104_56 | 4.71 m/s to rest over 4.39 m in 2.42 s, hardest 3.5 m/s2 |
+| jump_stand | 105_39 | gather 0.217 s (from the bottom of the dip), 0.483 s in the air, hips rise 0.29 m, lands 1.34 m ahead |
+| jump_run (and mirrored) | 127_25 | gather 0.217 s over 0.57 m, 0.55 s in the air, hips rise 0.37 m, soles up to 0.37 m above the arc |
+
+There is no sprint clip: the fastest steady run that fits the capture volume is 4.87 m/s. Above it the game plays the run
+with shorter ground contacts (see "The game's motion").
+
+Things the data needed:
+
+- **Subject 104's feet flip.** In every running swing the ankle's rotation jumps (lfoot rx 6 to 170 degrees), outside the
+  joint limits in the subject's own ASF. `repairFeet` (`lib/acclaim.mjs`) bridges a foot across frames more than 25
+  degrees outside its limits (at most 48 frames) and clamps the toes to theirs. 104_37 is bad for the whole trial, so the
+  jog is CMU 09_02; 104_56 is used for the running stop with the feet bridged.
+- **Runners land on the forefoot.** Ankle height never says a runner's foot is down. For clips marked `run` the contacts
+  come from the sole (heel and ball within 3.5 cm of the floor and slower than 1.5 m/s), the floor is the lowest the
+  sole gets while slow, and the toes are bent to lie on it.
+- **The zip of BVH files** (Bruce Hahne's conversions of the same trials) was compared with CMU's ASF/AMC for 104_37,
+  105_39 and 69_16: identical joint angles (0.000 degrees, 0.00 mm). The BVH skeleton drops the thorax and wrist lengths,
+  so the bake reads CMU's own files, pinned in `lock.json`.
+
+## The game's motion
+
+`godot/scripts/game/locomotion.gd` and `src/game/locomotion.js` (the same rules twice) move the body the way the clips
+move, so the animation and the ground agree:
+
+- **Paces** are the clips' own speeds: walk 1.5, jog 3.45 m/s. The sprint is 6.0 m/s, 1.23 x the run clip (a design
+  choice; at the old 6.4 m/s on a 4.08 m/s clip the legs could not keep up and he ran sitting on bent knees).
+- **Starts and stops** follow the clip's speed at each metre covered, played faster than captured by a design factor
+  (`RATE`: walk start 1.6, run start 1.35, walk stop 2.0, run stop 1.5; a clip played k times faster needs k2 the grip).
+  A sprint stop is 2.8 m in about 1 s; it was a fixed 11 m/s2 (1.1 g) before.
+- **Turning** is limited to 8 m/s2 sideways (0.8 g): 2.3 rad/s at a jog, 1.3 at a sprint. It was 3.6 rad/s at a sprint,
+  2.3 g, which no shoe holds.
+- **Jumps** use real gravity (9.81 m/s2; it was 22 to 24) and stay in the air as long as the captured jumps did. From a
+  stand or a walk it is the two-footed jump, from 2.2 m/s the leap off one foot. The clip supplies the gather, the pose
+  in the air and the landing; the game supplies the arc. His collision box is lifted by the clip's `tuck` while his feet
+  are drawn up. Both files check their constants against the clips (`Locomotion.check()`, `check()` in the tests).
+
+A consequence: the hips rise 0.29 to 0.37 m, as a person's do, not 0.9 m. Things he could hop over before and cannot now
+(the 0.81 m concrete barriers) need a vault; CMU 141_07 ("step up and over") is a candidate and is not in the game yet.
+
+## Arms and trunk (13 Dec 2026)
+
+Three complaints from play: the right arm held out from the body when running, the standing jump's arms thrown straight
+overhead, and the running leap's arms flung out sideways with the chest leaning over. All three are in the captures, not
+the retarget: the retarget gives each upper arm exactly its CMU humerus's direction (`lib/retarget.mjs`), and measured on
+CMU's own joint positions, with no rig involved, CMU 09_02 (the jog) holds its right humerus 15.4 degrees out from the
+thorax's vertical and its left 8.7 (the rig: 15.7 and 6.3 in the direction of travel). Most runners are uneven: of seven
+CMU runs (09_02, 127_08, 16_36, 16_45, 127_03, 143_01, 104_37), five carry one arm 4 degrees or more wider than the other.
+The pipeline has no better trials to choose from without new ones, so the bake corrects the clips (`lib/upper.mjs`,
+recipe.json `upper`):
+
+- **carriage** (jog, run, start_run, stop_run). The steady part of each upper arm's angle out from the body, seen from
+  behind, is set to 6 degrees (`ARM_CARRIAGE`, DESIGN: the median of the seven runs' fourteen arms) and the swing about
+  it is kept; only the upper arm turns, about the forward axis, so the elbow, forearm and wrist are as captured. The
+  steady part is the summed frontal projection of the upper arm (a frame where the arm points nearly straight back, as
+  the run's does, counts for little), over the cycle for a loop and over a Gaussian of 0.3 s for a start or stop.
+
+  | Clip | Before (L / R, degrees) | After |
+  |---|---|---|
+  | jog | 6.3 / 15.7 | 6.0 / 6.0 |
+  | run | 7.4 / 7.9 | 6.0 / 6.0 |
+  | start_run | 6.3 / 1.3 | 5.8 / 6.2 |
+  | stop_run | 13.2 / 15.0 | 5.9 / 6.0 |
+
+- **jump** (jump_stand, jump_run and its mirror). First the chest's sideways lean is cut to 0.4 of the capture's
+  (`JUMP_BANK_KEEP`, DESIGN), spread over the three spine bones with the hips and legs kept: 127_25 leans 12 to 20 degrees
+  to one side for the whole leap where the same subject's run swings within 7; it now leans 8 at most. Then each upper arm
+  is eased, smoothly, into a ceiling on how far it is raised from hanging along the trunk that depends on which way it
+  points (DESIGN `JUMP_FWD` 60 ahead, `JUMP_BACK` 75 behind, `JUMP_OUT` 22 to the side; each with a knee above what the
+  running clips reach that way, so a run-up is untouched), and each forearm pointing out to the side is eased to 45
+  degrees raised at most (`JUMP_FORE_SIDE`; a runner's forearm, swinging ahead and up, is not held). The bake stops if
+  the treatment would add more than 6 degrees to an arm's turn between two frames.
+
+  | Clip | Upper arm raised at most (L / R) | Furthest out | Forearm out to the side, raised |
+  |---|---|---|---|
+  | jump_stand | 142 / 135 -> 57 / 53 | 87 -> 31 | 103 -> 61 |
+  | jump_run | 65 / 66 -> 60 / 37 | 64 -> 32 | 77 -> 48 |
+
+  (Raised and out are degrees in the chest's frame; "out" includes arms pointing diagonally ahead and out, whose ceiling
+  lies between the ahead and side ones. The forearm figure is the highest a forearm pointing within 30 degrees of
+  sideways is raised; after the 0.05 s smoothing of its turn it passes the 45 degree ceiling briefly.)
+
+The standing jump now starts at the bottom of the subject's dip (frame 136, hips 0.76 m) instead of 12 frames before it,
+so the gather the game plays is 0.217 s, not 0.317: the capture's countermovement takes most of a second (the hips are
+already 10 cm down 80 frames earlier), and the game blends into the clip from his stance in 0.05 s.
+
+Measured in the character test (`--seq`, side, front and rear): the jog's and sprint's arms swing alike at 6 degrees out;
+chest bank in the leap 8.0 (jump_jog) and 9.5 (jump_sprint) degrees, from 20.1 and 21.7. Foot slide is unchanged in
+every segment but jump_jog, whose worst contact (2.68 cm, from 1.99) is the start from a stand at the beginning of that
+segment, not the jump: it moves with whatever the segment before it left (with jump_jog run on its own, 1.40 cm).
+
+Still in the clips: the standing jump lands in a deep crouch (knees 92 degrees, hips 0.70 m) and stands up again over
+0.7 s, of which the game shows 0.6 s; and the arms come forward on landing to the 60 degree ceiling.

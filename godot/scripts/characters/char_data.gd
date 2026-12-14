@@ -47,6 +47,9 @@ class Clip extends RefCounted:
 	var turn: float = 0.0
 	var loop: bool = false
 	var has_root: bool = false
+	var take: int = 0                   # jumps: the frame he leaves the ground at, the frame he lands at
+	var land: int = 0
+	var tuck: PackedFloat32Array        # jumps: per frame, how far his soles are above the root in the air (m)
 
 class Pose extends RefCounted:
 	var q: PackedFloat32Array = PackedFloat32Array()
@@ -120,16 +123,23 @@ static func ensure() -> void:
 		if c.has("rootMotion"):
 			o.has_root = true
 			o.root = PackedFloat32Array(c["rootMotion"])
-			o.phase = PackedFloat32Array(c["phase"])
+			o.phase = PackedFloat32Array(c.get("phase", []))
 			o.speed_curve = PackedFloat32Array(c["speedCurve"])
 			o.turn = float(c.get("turn", 0.0))
+		if o.kind == "jump":
+			o.take = int(c["take"])
+			o.land = int(c["land"])
+			o.tuck = PackedFloat32Array(c["tuck"])
 		clips[name] = o
-	var order := ["walk_slow", "walk", "jog", "run", "sprint"]
+	# (above the run clip's speed CharMocap.lead_pose shortens the run's ground contacts)
+	var order := ["walk_slow", "walk", "jog", "run"]
 	for k in order:
 		if clips.has(k):
 			loops.append(clips[k])
 	loops.sort_custom(func(a: Clip, b: Clip) -> bool: return a.speed < b.speed)
 	mocap_ready = loops.size() >= 3 and clips.has("idle")
+	if mocap_ready:
+		Locomotion.check()
 
 static func _read_json(path: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)

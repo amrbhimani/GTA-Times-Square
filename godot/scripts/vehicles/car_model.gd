@@ -19,6 +19,20 @@ const DATA := "res://data/vehicles/"
 const FAR_MID := 38.0            # the JS switch distance (hi -> lo)
 const FAR_FAR := 140.0           # lod_mid -> lod_far (the instanced parked-car model)
 const MAX_SCUFFS := 6
+const STEER_RATIO := 15.0       # steering wheel turn / road wheel turn
+const NEAR_DETAIL := 16.0        # the steering wheel and brake calipers are drawn only this close (design choice)
+const FX_RANGE := 45.0           # cars further from the camera than this make no smoke, vapour or skid marks
+## Lamp emission per state (emissiveIntensity). Design choice, retuned from the JS table (vehicles/index.json lampStates) for
+## Godot's glow: the JS values (head 36, brake 30, reverse 26) blow a lit lamp into one blob of bloom that hides the lamp's
+## shape. These keep a lit brake lamp clearly brighter than the tail lamp beside it (about 5x, as on a real car) while the
+## lens structure stays readable.
+const LAMP_K := {"head": 9.0, "drl": 3.2, "drl_day": 2.4, "park": 2.4, "tail": 1.7, "brake": 8.0, "brake_tail": 1.2,
+	"rev": 6.5, "plate": 3.0, "plate_mat": 0.6, "ind": 6.0, "taxi": 2.2}
+## In daylight the lamps' real lights (the red pool behind a braking car, reverse light, tail glow) are a few percent of
+## the sun's light on the road: scaled to this (design choice; the JS lights them the same day and night)
+const DAY_LIGHT := 0.06
+## indicator blink: 1.5 Hz, half on (the usual 60-120 flashes a minute)
+const BLINK_PERIOD := 0.66
 const CUSTOM_PATH := "res://scripts/materials/custom_materials.gd"
 
 # lamp slots and the emissive each takes (vehicles/index.json lampStates)
@@ -32,7 +46,6 @@ static var _mat_cache: Dictionary = {}      # per-type shared materials, id -> M
 static var _custom: Script = null
 static var _custom_checked: bool = false
 static var _glare_tex: Texture2D
-static var _blob_tex: Texture2D
 static var _scuff_tex: Texture2D
 static var _tod: Node = null
 static var _tod_day: bool = false
@@ -126,12 +139,65 @@ static func _type_data(t: String) -> Dictionary:
 		built.append({"mesh": _make_mesh(bin, mt), "slot": String(mt.get("slot", "")), "material": String(mt["material"]),
 			"role": String(mt["role"]), "door": String(mt.get("door", "")), "axle": String(mt.get("axle", "")),
 			"part": String(mt.get("part", "")), "extra": String(mt.get("extra", ""))})
-	var d := {"json": j, "built": built}
+	# the body with both doors shut, one mesh per material slot: what a car shows unless a door is open (saves the twelve
+	# door draws of the split model on every near car)
+	var by_slot: Dictionary = {}
+	for b in built:
+		if b.role == "body" or b.role == "door":
+			if not by_slot.has(b.slot):
+				by_slot[b.slot] = {"meshes": [], "material": b.material}
+			by_slot[b.slot].meshes.append(b.mesh)
+	var shut: Array = []
+	for slot in by_slot:
+		var e: Dictionary = by_slot[slot]
+		shut.append({"mesh": _merge(e.meshes), "slot": slot, "material": e.material, "role": "body", "door": "", "axle": "", "part": "", "extra": ""})
+	var d := {"json": j, "built": built, "shut": shut}
 	_types[t] = d
 	stats.types_loaded += 1
 	stats.meshes += metas.size()
 	stats.load_ms += Time.get_ticks_msec() - t0
 	return d
+
+## several single-surface meshes (same vertex format) -> one
+static func _merge(list: Array) -> ArrayMesh:
+	if list.size() == 1:
+		return list[0]
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	var keys := [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR]
+	var idx := PackedInt32Array()
+	var base := 0
+	var arrs: Array = []
+	var has := {}
+	for m in list:
+		var a: Array = (m as ArrayMesh).surface_get_arrays(0)
+		arrs.append(a)
+		for k in keys:
+			if a[k] != null:
+				has[k] = true
+	for a in arrs:
+		var n := (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		for k in keys:
+			if not has.has(k):
+				continue
+			var src: Variant = a[k]
+			if src == null:       # a mesh without this attribute: pad it (no uv -> 0, no colour -> white)
+				if k == Mesh.ARRAY_TEX_UV:
+					src = PackedVector2Array(); src.resize(n)
+				else:
+					src = PackedColorArray(); src.resize(n); src.fill(Color.WHITE)
+			if out[k] == null:
+				out[k] = src.duplicate()
+			else:
+				out[k].append_array(src)
+		var ii: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for i in ii.size():
+			idx.append(ii[i] + base)
+		base += n
+	out[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return am
 
 ## one exported mesh -> a single-surface ArrayMesh (counter-clockwise -> clockwise, uv.v flipped)
 static func _make_mesh(bin: PackedByteArray, mt: Dictionary) -> ArrayMesh:
@@ -268,6 +334,17 @@ func _lamp_material(slot: String, id: String) -> Material:
 		var c: Array = d.get("color", [0.5, 0.5, 0.5])
 		var e: Array = d.get("emissive", [1, 1, 1])
 		var sm: Variant = _custom_script().call("car_lamp", Vector3(c[0], c[1], c[2]), Vector3(e[0], e[1], e[2]), 0.0)
+		if sm is ShaderMaterial:
+			# the lamp's inner structure (car_lamp.gdshader): light-guide bars in the tail, brake, running, reverse and
+			# indicator lamps, a faceted reflector round each headlamp's centre
+			var mat := sm as ShaderMaterial
+			if slot in ["lamp_tail", "lamp_brake", "lamp_drl", "lamp_rev", "lamp_ind"]:
+				mat.set_shader_parameter("structure", 1)
+			elif slot == "lamp_head":
+				var h: Array = _anchors["head"][0]
+				mat.set_shader_parameter("structure", 2)
+				mat.set_shader_parameter("centre", Vector3(float(h[0]), float(h[1]), float(h[2])))
+			return mat
 		if sm is Material:
 			return sm
 	var m := _std(d)
@@ -293,10 +370,21 @@ func _build() -> void:
 	lo.name = "lo"
 	chassis.add_child(lo)
 	var built: Array = data["built"]
-	# body, in the car frame
+	# body, in the car frame: the doors-shut model (one mesh per material), and the split one (body without the doors, the
+	# two front doors on hinge pivots) shown only while a door is open
+	_dirt = 0.12 + 0.6 * fposmod(plate_index * 0.618034, 1.0)     # how dirty this car is (design choice: 0.12 .. 0.72)
+	hi_shut = Node3D.new()
+	hi_shut.name = "shut"
+	hi.add_child(hi_shut)
+	for b in data["shut"]:
+		_add_mesh(hi_shut, b, "hi")
+	hi_split = Node3D.new()
+	hi_split.name = "split"
+	hi_split.visible = false
+	hi.add_child(hi_split)
 	for b in built:
 		if b.role == "body":
-			_add_mesh(hi, b, "hi")
+			_add_mesh(hi_split, b, "hi")
 	# the front doors on hinge pivots (the hinge line through (xHinge, yHinge, zHinge))
 	var D: Dictionary = _anchors["door"]
 	for side in ["L", "R"]:
@@ -309,7 +397,7 @@ func _build() -> void:
 		inner.name = "inner"
 		inner.position = -hinge
 		piv.add_child(inner)
-		hi.add_child(piv)
+		hi_split.add_child(piv)
 		door_piv[side] = piv
 		for b in built:
 			if b.role == "door" and b.door == side:
@@ -323,9 +411,13 @@ func _build() -> void:
 		hi.add_child(g)
 		extras[g.name] = g
 		for mi in ex["meshes"]:
-			var mesh := _add_mesh(g, built[int(mi)], "hi")
+			var mesh := _add_mesh(g, built[int(mi)], "cabin" if g.name == "steer" else "hi")
 			if mesh:
 				mesh.position = -pv
+	if extras.has("steer"):
+		# the steering wheel turns about its column: the axis tilts back by the column rake (anchors.steer[3])
+		var st: Array = _anchors.get("steer", [0, 0, 0, 0.42])
+		_steer_axis = Vector3(0.0, sin(float(st[3])), cos(float(st[3]))).normalized()
 	# levels of detail
 	for lod in j.get("lods", []):
 		var is_far := String(lod["name"]) == "lod_far"
@@ -350,17 +442,35 @@ func _build() -> void:
 		for part in parts:
 			var b: Dictionary = built[int(parts[part])]
 			var host: Node3D = pivot if part == "caliper" else spin     # the caliper steers but does not spin
-			var mi := _add_mesh(host, b, "wheel")
+			var mi := _add_mesh(host, b, "cabin" if part == "caliper" else "wheel")
 			if mi:
 				his.append(mi)
 		add_child(pivot)
 		wheel_nodes.append({"pivot": pivot, "spin": spin, "base": base, "front": bool(wp["front"]), "sign": float(wp["spinSign"]), "r": wr, "meshes": his})
 	_vis_lock = float(sc.get("visLock", 1.0))
-	# a soft contact shadow under the car (the JS ao blob); Godot's SSAO does the rest
-	_add_blob()
+	# the shadow of the floor pan and the tyres' contact patches on the road (the JS ao blob, reshaped)
+	_add_contact_shadow()
 	_apply_lamps(0.0)
+	_apply_instance_params()
 
 var _vis_lock: float = 1.0
+var _steer_axis: Vector3 = Vector3(0, 0.4, 0.9).normalized()
+var hi_shut: Node3D
+var hi_split: Node3D
+var _dirt: float = 0.3
+var _dents: Array[Vector4] = []
+var _shader_meshes: Array[GeometryInstance3D] = []    # meshes whose shader takes the dirt / dent instance uniforms
+var _last_spin := 0.0
+var _spray_distance := 0.0
+
+# Design: low amplitude road undulations in metres. Both axles encounter the
+# same surface profile. This offsets the sprung body only, never the tyres.
+func _road_height(v: Vehicle, axle: float) -> float:
+	var pt := v.to_world(0.0, 0.0, axle)
+	return 0.009 * sin(pt.x * 0.69 + pt.z * 0.83) + 0.005 * sin(pt.x * 1.36 - pt.z * 1.18)
+
+var _fx_acc: Dictionary = {"smoke": 0.0, "vapour": 0.0, "engine": 0.0}
+var _ind_t: float = 0.0
 
 ## a MeshInstance3D for exported mesh `b` under `parent`; `tier`: hi | mid | far | wheel (sets the visibility range)
 func _add_mesh(parent: Node3D, b: Dictionary, tier: String) -> MeshInstance3D:
@@ -378,6 +488,11 @@ func _add_mesh(parent: Node3D, b: Dictionary, tier: String) -> MeshInstance3D:
 		"hi", "wheel":
 			mi.visibility_range_end = FAR_MID
 			mi.visibility_range_end_margin = 2.0
+		"cabin":
+			# the steering wheel and the brake calipers: too small to see beyond a few car lengths, and kept out of the shadow pass
+			mi.visibility_range_end = NEAR_DETAIL
+			mi.visibility_range_end_margin = 1.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		"mid":
 			mi.visibility_range_begin = FAR_MID
 			mi.visibility_range_begin_margin = 2.0
@@ -388,11 +503,28 @@ func _add_mesh(parent: Node3D, b: Dictionary, tier: String) -> MeshInstance3D:
 			mi.visibility_range_begin = FAR_FAR
 			mi.visibility_range_begin_margin = 6.0
 	parent.add_child(mi)
+	if mat is ShaderMaterial and ((mat as ShaderMaterial).shader == _paint_shader() or (mat as ShaderMaterial).shader == _glass_shader()):
+		_shader_meshes.append(mi)
 	return mi
+
+static func _paint_shader() -> Shader:
+	return load("res://shaders/custom/car_paint.gdshader")
+
+static func _glass_shader() -> Shader:
+	return load("res://shaders/custom/car_glass.gdshader")
+
+## the per-car instance uniforms of the paint and glass: how dirty, and the dents
+func _apply_instance_params() -> void:
+	for mi in _shader_meshes:
+		mi.set_instance_shader_parameter("dirt", _dirt)
+		for i in 4:
+			mi.set_instance_shader_parameter("dent%d" % i, _dents[i] if i < _dents.size() else Vector4.ZERO)
 
 func _material_for(b: Dictionary, tier: String) -> Material:
 	var id: String = b.material
 	var slot: String = b.slot
+	if b.part == "caliper" and id.begins_with("carpaint"):
+		return _caliper_material()          # (the export falls back to the paint; a caliper is cast iron)
 	if id.begins_with("carpaint"):
 		return paint_mat
 	if slot in LAMP_SLOTS or slot == "glow" or slot == "hot":
@@ -423,32 +555,49 @@ func _plate_material(id: String, lit: bool) -> Material:
 	lamp_mats[key] = m
 	return m
 
-func _add_blob() -> void:
-	if _blob_tex == null:
-		var n := 64
-		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		for y in n:
-			for x in n:
-				var u := (x + 0.5) / n * 2.0 - 1.0
-				var v := (y + 0.5) / n * 2.0 - 1.0
-				var r := sqrt(u * u + v * v)
-				var a := clampf(1.0 - r, 0.0, 1.0)
-				a = a * a * (3.0 - 2.0 * a)
-				img.set_pixel(x, y, Color(0, 0, 0, a * 0.55))
-		_blob_tex = ImageTexture.create_from_image(img)
+static func _caliper_material() -> Material:
+	if not _mat_cache.has("_caliper"):
+		var m := StandardMaterial3D.new()
+		m.resource_name = "caliper"
+		m.albedo_color = Color(0.16, 0.16, 0.17)
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = false
+		m.metallic = 0.55
+		m.roughness = 0.55
+		_mat_cache["_caliper"] = m
+	return _mat_cache["_caliper"]
+
+func _add_contact_shadow() -> void:
+	var key := "_ao_" + type
+	var mat: ShaderMaterial = _mat_cache.get(key)
+	var W: float = float(spec["W"])
+	var L: float = float(spec["L"])
+	var size := Vector2(W + 0.7, L + 0.6)
+	if mat == null:
+		mat = ShaderMaterial.new()
+		mat.shader = load("res://shaders/custom/car_ao.gdshader")
+		mat.render_priority = -5
+		var wp: Array = data["json"]["wheelPlacements"]
+		var zf := -1e9
+		var zr := 1e9
+		var xw := 0.0
+		for w in wp:
+			zf = maxf(zf, float(w["z"]))
+			zr = minf(zr, float(w["z"]))
+			xw = maxf(xw, absf(float(w["x"])))
+		var tw: float = float(spec.get("tw", 0.23))
+		mat.set_shader_parameter("size", size)
+		mat.set_shader_parameter("pan", Vector2(W * 0.5 - 0.12, L * 0.5 - 0.3))
+		mat.set_shader_parameter("wheels", Vector4(xw, zf, xw, zr))
+		mat.set_shader_parameter("tyre", Vector2(tw * 0.5, 0.12))
+		_mat_cache[key] = mat
 	var mi := MeshInstance3D.new()
-	mi.name = "blob"
+	mi.name = "contact_shadow"
 	var q := PlaneMesh.new()
-	q.size = Vector2(float(spec["W"]) + 0.8, float(spec["L"]) + 0.8)
+	q.size = size
 	mi.mesh = q
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_texture = _blob_tex
-	m.disable_fog = true
-	m.render_priority = -5
-	mi.material_override = m
-	mi.position.y = 0.012
+	mi.material_override = mat
+	mi.position.y = 0.014
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = 70.0
 	add_child(mi)
@@ -491,13 +640,21 @@ func apply_state(v: Vehicle) -> void:
 	chassis.rotation.z = v.roll + v.rock
 	chassis.rotation.x = v.pitch
 	chassis.position.y = v.bob * 0.55
-	# doors
+	# doors: the split model only while one is open
+	var open := false
 	for side in ["L", "R"]:
 		var a: float = v.door_a[side]
+		open = open or a > 0.0005
 		if a != door_ang[side]:
 			door_ang[side] = a
 			var r := door_rot(side, a)
 			(door_piv[side] as Node3D).rotation = Vector3(r.x, r.y, 0.0)
+	if hi_split.visible != open:
+		hi_split.visible = open
+		hi_shut.visible = not open
+	# the steering wheel: about 15:1 from the road wheels to the rim (a typical rack ratio), so a full lock is about 1.5 turns
+	if extras.has("steer"):
+		(extras["steer"] as Node3D).basis = Basis(_steer_axis, -p.steer * STEER_RATIO)     # (+steer = left: the rim turns anticlockwise as the driver sees it)
 	# extras: the engine trembles at idle, the wing tips up as an air brake
 	if extras.has("engine"):
 		var eg: Node3D = extras["engine"]
@@ -509,16 +666,120 @@ func apply_state(v: Vehicle) -> void:
 		var up := 1.0 if (bool(_lit.get("braking", false)) and not v.controls.handbrake and p.vx > 12.0) else 0.0
 		_wing_a += (up - _wing_a) * (1.0 - exp(-dt * 7.0))
 		(extras["wing"] as Node3D).rotation.x = _wing_a * 0.5
+	# Each wheel travels a different arc in a turn. Use the simulation's integrated
+	# travel (also supplied by traffic) so the visual LOD update rate is irrelevant.
+	var travel := (p.spin - _last_spin) * float(spec.wr)
+	_last_spin = p.spin
+	var tangent := tan(p.steer * _vis_lock)
+	var flex := smoothstep(1.0, 9.0, absf(p.vx)) * (1.0 - 0.7 * smoothstep(23.0, 50.0, absf(p.vx)))
+	if flex > 0.0:
+		var front_ride := _road_height(v, v.wheel_pos[0].y) * flex
+		var rear_ride := _road_height(v, v.wheel_pos[2].y) * flex
+		chassis.rotation.x += (rear_ride - front_ride) / float(spec.wb)
+		chassis.position.y += (front_ride + rear_ride) * 0.5
 	# wheels: follow the ground, steer, spin
 	for i in 4:
 		var w: Dictionary = wheel_nodes[i]
 		var pivot: Node3D = w.pivot
 		pivot.position.y = float(w.r) + (v.gy[i] - v.pos.y)
-		pivot.rotation.y = float(w.base) + (p.steer * _vis_lock if w.front else 0.0)
-		var locked: bool = (not w.front) and v.controls.handbrake
-		if not locked:
-			(w.spin as Node3D).rotation.x = float(w.sign) * (p.spin + (0.0 if w.front else p.wheelspin * _t * 20.0))
+		var ratio := maxf(0.4, 1.0 - pivot.position.x * tangent / float(spec.wb))
+		var turn := atan2(tangent, ratio) if w.front else 0.0
+		pivot.rotation.y = float(w.base) + turn
+		if w.front or not v.controls.handbrake:
+			var step := travel * ratio / (cos(turn) * float(w.r))
+			(w.spin as Node3D).rotation.x += float(w.sign) * (step + (0.0 if w.front else p.wheelspin * dt * 60.0))
 	_apply_lamps_vehicle(v, dt)
+	_effects(v, dt)
+
+## Smoke, vapour and skid marks (VehicleFx), only for cars near the camera:
+##   tyre smoke + skid marks   a wheel sliding sideways (slip angle past ~8 degrees at speed), the rear wheels locked by the
+##                             handbrake while moving, or the driven wheels spinning up at a launch; hard braking leaves
+##                             faint marks (the cars have anti-lock brakes, VehiclePhysics: no locked fronts)
+##   exhaust vapour            a trickle at idle, more under throttle; denser at night (cold air)
+##   engine smoke              health under 40: grey, then black as it falls
+func _effects(v: Vehicle, dt: float) -> void:
+	if dt <= 0.0 or not is_inside_tree():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or cam.global_position.distance_squared_to(v.pos) > FX_RANGE * FX_RANGE:
+		_end_marks()
+		return
+	var fx := VehicleFx.of(self)
+	if fx == null or not fx.is_inside_tree():
+		return
+	var p := v.ph
+	var c := v.controls
+	var sp := absf(p.vx)
+	var wp: Array = data["json"]["wheelPlacements"]
+	var tw: float = float(spec.get("tw", 0.23))
+	# Rear-tyre mist is emitted by distance, never by frame count. Use the same
+	# puddle field as the asphalt shader. Cars on traffic paths can be "parked".
+	var wet := smoothstep(0.35, 0.95, MaterialLibrary.get_wetness())
+	if wet > 0.0 and sp > 5.0 and cam.global_position.distance_squared_to(v.pos) < 42.0 * 42.0:
+		_spray_distance += sp * dt
+		if _spray_distance >= 0.7:
+			_spray_distance = fmod(_spray_distance, 0.7)
+			for i in [2, 3]:
+				var patch := v.to_world(float(wp[i].x), 0.08, float(wp[i].z) - 0.21)
+				var depth := MaterialLibrary.puddle_at(patch.x, patch.z)
+				var amount := wet * smoothstep(5.0, 23.0, sp) * (0.36 + 0.64 * depth)
+				fx.spray(patch, v.vel, signf(float(wp[i].x)), amount)
+	var any_smoke := 0.0
+	for i in 4:
+		var w: Dictionary = wp[i]
+		var front: bool = bool(w["front"])
+		var k := 0.0
+		if v.parked or sp < 1.2:
+			k = 0.0
+		elif front:
+			k = clampf((p.slip_f - 0.14) / 0.25, 0.0, 1.0)
+			if c.brake > 0.85 and sp > 12.0:
+				k = maxf(k, 0.25)
+		else:
+			k = clampf((p.slip_r - 0.13) / 0.22, 0.0, 1.0)
+			if c.handbrake and sp > 2.5:
+				k = maxf(k, clampf(sp / 12.0, 0.4, 1.0))
+		if not front and p.wheelspin > 0.15:
+			k = maxf(k, clampf(p.wheelspin / 1.5, 0.3, 1.0))
+		var at := v.to_world(float(w["x"]), 0.0, float(w["z"]))
+		fx.mark(get_instance_id() * 4 + i, at, tw * 0.9, k)
+		if k > 0.25 and not front:
+			any_smoke = maxf(any_smoke, k)
+			_fx_acc.smoke += dt * 22.0 * k
+			while _fx_acc.smoke >= 1.0:
+				_fx_acc.smoke -= 1.0
+				fx.smoke(at, v.vel, k)
+	if any_smoke <= 0.0:
+		_fx_acc.smoke = 0.0
+	# exhaust: the tailpipes sit low at the rear corners of the valance (details.js addFascia)
+	# (traffic moves its cars on rails as "parked" ones with their lamps on: a lit car has its engine running)
+	if (not v.parked and (v.driver != null or sp > 0.2)) or bool(v.light_state.head):
+		var night := not _tod_day
+		var load := clampf(c.throttle, 0.0, 1.0)
+		var rate := (4.0 if v.driver != null else 2.0) + 14.0 * load
+		_fx_acc.vapour += dt * rate
+		var px: float = float(_anchors.get("W2", 0.9)) - 0.32
+		var pz: float = float(_anchors.get("zR", -2.3)) - 0.05
+		while _fx_acc.vapour >= 1.0:
+			_fx_acc.vapour -= 1.0
+			var sd := 1.0 if randf() < 0.5 else -1.0
+			var back := v.to_world(0.0, 0.0, -1.0) - v.pos
+			fx.vapour(v.to_world(sd * px, 0.27, pz), v.vel + back * (1.2 + 2.0 * load), (0.25 + 0.6 * load) * (1.0 if night else 0.45))
+	# a badly damaged engine smokes from under the bonnet
+	if v.health < 40.0:
+		var hk := clampf((40.0 - v.health) / 40.0, 0.0, 1.0)
+		_fx_acc.engine += dt * (5.0 + 10.0 * hk)
+		while _fx_acc.engine >= 1.0:
+			_fx_acc.engine -= 1.0
+			fx.engine_smoke(v.to_world(0.0, float(spec["H"]) * 0.62, float(_anchors.get("zF", 2.3)) - 0.75), v.vel, hk)
+
+func _end_marks() -> void:
+	if not is_inside_tree():
+		return
+	var fx: VehicleFx = VehicleFx._by_tree.get(get_tree().get_instance_id())
+	if fx != null and is_instance_valid(fx):
+		for i in 4:
+			fx.mark(get_instance_id() * 4 + i, Vector3.ZERO, 0.0, 0.0)
 
 ## how a door turns for an opening angle (Vehicle.doorRot): about the upright hinge line, or ('up' hinge, the supercar's)
 ## mostly upward about the cross axis with a little outward swing
@@ -569,17 +830,24 @@ func _apply_lamps_vehicle(v: Vehicle, dt: float) -> void:
 	var k := 1.0
 	if v.flicker > 0.0 and sin(_t * 53.0) + sin(_t * 31.0) < 0.0:
 		k = 0.08       # just after a hard hit the lamps flicker
-	_emis("lamp_head", (36.0 if head else 0.0) * k)
-	_emis("lamp_drl", ((4.5 if head else ((2.2 if day else 4.5) if awake else (3.0 if (park or greet) else 0.0)))) * k)
-	_emis("lamp_tail", (5.5 if tail_on else 0.0) * k)
-	_emis("lamp_brake", (30.0 if brake else (1.3 if tail_on else 0.0)) * k)
-	_emis("lamp_rev", (26.0 if reverse else 0.0) * k)
-	_emis("lamp_plate", (8.0 if tail_on else 0.0) * k)
-	_emis("plate_r", (0.8 if tail_on else 0.0) * k)
+	_emis("lamp_head", (LAMP_K.head if head else 0.0) * k)
+	_emis("lamp_drl", ((LAMP_K.drl if head else ((LAMP_K.drl_day if day else LAMP_K.drl) if awake else (LAMP_K.park if (park or greet) else 0.0)))) * k)
+	_emis("lamp_tail", (LAMP_K.tail if tail_on else 0.0) * k)
+	_emis("lamp_brake", (LAMP_K.brake if brake else (LAMP_K.brake_tail if tail_on else 0.0)) * k)
+	_emis("lamp_rev", (LAMP_K.rev if reverse else 0.0) * k)
+	_emis("lamp_plate", (LAMP_K.plate if tail_on else 0.0) * k)
+	_emis("plate_r", (LAMP_K.plate_mat if tail_on else 0.0) * k)
 	_siren_t += dt
-	var blink := hazard and fmod(_siren_t, 0.9) < 0.45
-	_emis("lamp_ind", (14.0 if blink else 0.0) * k)
-	_emis("taxi_sign", (2.2 if ((awake or head) and not day) else 0.0) * k)
+	# indicators: hazards blink both sides, a turn signal one side (car_lamp `side`: +1 the car's left, -1 its right)
+	var ind_side := 0.0 if hazard else (1.0 if bool(ls.get("left", false)) else (-1.0 if bool(ls.get("right", false)) else 0.0))
+	var signalling := hazard or ind_side != 0.0
+	_ind_t = _ind_t + dt if signalling else 0.0
+	var blink := signalling and fmod(_ind_t, BLINK_PERIOD) < BLINK_PERIOD * 0.5
+	_emis("lamp_ind", (LAMP_K.ind if blink else 0.0) * k)
+	var im: Material = lamp_mats.get("lamp_ind")
+	if im is ShaderMaterial:
+		(im as ShaderMaterial).set_shader_parameter("side", ind_side)
+	_emis("taxi_sign", (LAMP_K.taxi if ((awake or head) and not day) else 0.0) * k)
 	if lamp_mats.has("glow"):
 		var gs := 0.3 if (not day and (awake or head or cabin or greet)) else 0.02
 		(lamp_mats["glow"] as BaseMaterial3D).albedo_color = Color(gs, gs, gs).linear_to_srgb()
@@ -609,7 +877,7 @@ func _apply_lamps_vehicle(v: Vehicle, dt: float) -> void:
 	_emis("lb_blue", (90.0 if bA else 0.0) * k)
 	_emis("lb_blue2", (90.0 if bB else 0.0) * k)
 	_emis("lb_white", (50.0 if wh else 0.0) * k)
-	_lit = {"head": head, "brake": brake, "braking": brake, "red": red, "blue": blue, "tail": tail_on, "reverse": reverse,
+	_lit = {"head": head, "brake": brake, "braking": brake, "ind": blink, "ind_side": ind_side, "red": red, "blue": blue, "tail": tail_on, "reverse": reverse,
 		"park": park, "cabin": cabin, "bay": spec.has("bay") and awake and not day}
 	# headers and tail pipes: heat builds under hard throttle at speed and fades slowly
 	if lamp_mats.has("hot"):
@@ -694,7 +962,7 @@ func _ensure_lights() -> void:
 
 func _update_lights(v: Vehicle) -> void:
 	var A := _anchors
-	var g := _tod_vehicle_gain
+	var g := _tod_vehicle_gain * (DAY_LIGHT if _tod_day else 1.0)
 	var head: bool = _lit.head
 	var brake: bool = _lit.brake
 	var tail_on: bool = _lit.tail
@@ -852,13 +1120,14 @@ func _update_glare(v: Vehicle) -> void:
 	var d := maxf(sqrt(dx * dx + dz * dz), 0.001)
 	var facing := (dx * sin(v.heading) + dz * cos(v.heading)) / d
 	var grow := 1.0 + d * 0.035
-	var g := clampf(_tod_vehicle_gain * 3.0, 0.0, 1.0) if _tod_day else 1.0
-	var ho := _sstep(0.05, 0.75, facing) * 0.95 if _lit.head else 0.0
-	var to := (_sstep(0.05, 0.7, -facing) * 0.8 if _lit.brake else (_sstep(0.05, 0.7, -facing) * 0.28 if _lit.tail else 0.0))
+	# (in daylight a glare card reads as a stuck-on sprite: almost none; the lamp's own emission carries it)
+	var g := 0.12 if _tod_day else 1.0
+	var ho := _sstep(0.05, 0.75, facing) * 0.8 if _lit.head else 0.0
+	var to := (_sstep(0.05, 0.7, -facing) * 0.42 if _lit.brake else (_sstep(0.05, 0.7, -facing) * 0.2 if _lit.tail else 0.0))
 	for s in _glare["head"]:
 		_set_glare(s as Sprite3D, ho * g, grow)
 	for s in _glare["tail"]:
-		_set_glare(s as Sprite3D, to * g, grow * (1.3 if _lit.brake else 1.0))
+		_set_glare(s as Sprite3D, to * g, grow * 0.8)
 	var bar: Array = _glare["bar"]
 	if bar.size() == 2:
 		_set_glare(bar[0], 0.9 if _lit.red else 0.0, grow)
@@ -908,13 +1177,18 @@ static func _scrape_texture() -> Texture2D:
 	_scuff_tex = ImageTexture.create_from_image(img)
 	return _scuff_tex
 
-## a scrape where the car was hit: world position of the contact, k = 0..1 hit strength
+## Crash damage at a hit (world position of the contact, k = 0..1 hit strength): a scrape on the panel, and from a real hit
+## (k > 0.3) a dent there (paint and glass pushed in, up to four per car: the deepest kept) and, at either end of the car, the
+## lamps on that side cracked. Depth: 3 cm at k = 0.3 to 11 cm at k = 1 (design choice; a car body yields about that much
+## before the structure does).
 func add_scuff(world_pos: Vector3, k: float) -> void:
 	if k < 0.12 or not is_inside_tree():
 		return
 	var l := chassis.to_local(world_pos)
 	var W2 := float(spec["W"]) / 2.0
 	var L2 := float(spec["L"]) / 2.0
+	if k > 0.3:
+		_damage_at(l, k)
 	var q := QuadMesh.new()
 	q.size = Vector2(0.34, 0.12)
 	var mi := MeshInstance3D.new()
@@ -944,3 +1218,46 @@ func add_scuff(world_pos: Vector3, k: float) -> void:
 	if _scuffs.size() > MAX_SCUFFS:
 		var old: MeshInstance3D = _scuffs.pop_front()
 		old.queue_free()
+
+func _damage_at(l: Vector3, k: float) -> void:
+	var W2 := float(spec["W"]) / 2.0
+	var L2 := float(spec["L"]) / 2.0
+	# the dent sits on the body's skin where the hit came from: pull the contact onto the outline at bumper / door height
+	var c := l
+	if absf(l.x) / W2 > absf(l.z) / L2:
+		c = Vector3(signf(l.x) * W2, 0.55, clampf(l.z, -L2 + 0.3, L2 - 0.3))
+	else:
+		c = Vector3(clampf(l.x, -W2 + 0.25, W2 - 0.25), 0.5, signf(l.z) * L2)
+	var depth := lerpf(0.03, 0.11, (k - 0.3) / 0.7)
+	var merged := false
+	for i in _dents.size():
+		var d := _dents[i]
+		if Vector3(d.x, d.y, d.z).distance_to(c) < 0.35:
+			_dents[i] = Vector4(d.x, d.y, d.z, minf(0.14, d.w + depth * 0.6))
+			merged = true
+			break
+	if not merged:
+		_dents.append(Vector4(c.x, c.y, c.z, depth))
+		if _dents.size() > 4:
+			_dents.sort_custom(func(a: Vector4, b: Vector4) -> bool: return a.w > b.w)
+			_dents.resize(4)
+	_apply_instance_params()
+	# lamps at the end that was hit crack, on the side of the hit (both if it was near the middle)
+	if absf(c.z) > L2 * 0.55 and k > 0.4:
+		var side := 0.0 if absf(c.x) < 0.35 else signf(c.x)
+		var slots: Array = ["lamp_head", "lamp_drl", "lamp_ind"] if c.z > 0.0 else ["lamp_tail", "lamp_brake", "lamp_rev"]
+		for sl in slots:
+			var m: Material = lamp_mats.get(sl)
+			if m is ShaderMaterial:
+				var sm := m as ShaderMaterial
+				# (a parameter never set reads back as null: the shader default, 0)
+				var pc: Variant = sm.get_shader_parameter("crack")
+				var ps: Variant = sm.get_shader_parameter("crack_side")
+				var prev: float = float(pc) if pc != null else 0.0
+				var prev_side: float = float(ps) if ps != null else 0.0
+				sm.set_shader_parameter("crack", clampf(maxf(prev, k), 0.0, 1.0))
+				sm.set_shader_parameter("crack_side", side if prev <= 0.0 or prev_side == side else 0.0)
+
+## the dents so far (car frame xyz, w = depth m), for tests
+func dents() -> Array[Vector4]:
+	return _dents

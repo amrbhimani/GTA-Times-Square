@@ -21,12 +21,18 @@ static func under_grip(z: float, y: float, clear: float = 0.008) -> Transform3D:
 	var wrist := Vector3(0, y, z) + pn * (-0.02 - clear) + yh * 0.062
 	return Transform3D(Basis(xh, yh, zh), wrist)
 
+## Per firearm: `aim` = where the grip is held while aiming, from the eyes along the line of sight [ahead, up, to his left] (m);
+## a long gun (`two`) is seated by its `butt` in the right shoulder instead and uses only aim[2]. `bladed` = how far the
+## chest is turned off the line of fire, left shoulder leading (rad). DESIGN: the pistol is held 10 cm under the line of
+## sight in front of the right eye with both elbows a little bent (a turned, Weaver-style hold): with the sights at eye
+## level and the arms straight, as it was, both arms stood at head height from behind and hid what he aimed at.
+## `kick`: the recoil's size (CharAnim._firearm).
 static func get_holds() -> Dictionary:
 	if holds.is_empty():
 		holds = {
 			"fists": {"id": "fists", "melee": true},
 			"knife": {"id": "knife", "melee": true, "blade": true},
-			"pistol": {"id": "pistol", "firearm": true, "two": false, "left": LEFT_IN_GUN, "muzzle": [0, 0.0292, 0.119], "aim": [0.5, -0.048, 0], "kick": 1.0, "slide": [0.0, 0.09, 0.03], "mag": [0.03, -0.16, -0.06], "butt": [0, -0.02, -0.09]},
+			"pistol": {"id": "pistol", "firearm": true, "two": false, "bladed": 0.3, "left": LEFT_IN_GUN, "muzzle": [0, 0.0292, 0.119], "aim": [0.44, -0.1, -0.045], "kick": 1.0, "slide": [0.0, 0.09, 0.03], "mag": [0.03, -0.16, -0.06], "butt": [0, -0.02, -0.09]},
 			"launcher": {"id": "launcher", "firearm": true, "two": true, "bladed": 0.7, "left": under_grip(0.14, -0.004, 0.025), "muzzle": [0, 0.074, 0.79], "butt": [0, -0.024, -0.17], "aim": [0.22, -0.10, -0.12], "kick": 1.65, "mag": [0.025, 0.075, 0.34]},
 			"shotgun": {"id": "shotgun", "firearm": true, "two": true, "bladed": 0.8, "left": under_grip(0.272, -0.0142, 0.012), "muzzle": [0, 0.04, 0.62], "aim": [0.25, -0.105, -0.1], "kick": 2.4, "slide": [0.2, 0.42, 0.07], "pump": true, "mag": [0.045, -0.07, 0.05], "butt": [0, -0.03, -0.46]},
 			"rifle": {"id": "rifle", "firearm": true, "two": true, "bladed": 0.72, "left": under_grip(0.275, 0.0128, 0.015), "muzzle": [0, 0.034, 0.641], "aim": [0.225, -0.125, -0.1], "kick": 0.6, "slide": [0.0, 0.06, 0.03], "mag": [0.045, -0.2, 0.1], "butt": [0, -0.02, -0.4]},

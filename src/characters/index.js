@@ -1,8 +1,7 @@
 // characters: people (the lead, the robber, officers, pedestrians, a cameo), what they hold and carry, and their
 // animation. Interface: docs/CONTRACT.md section 5.
-// Since wave 2 of run 2 every character has the look of a console game of the early 2000s: low polygon counts with
-// visible facets, small textures painted in code (retro/), diffuse light only, mitten hands, slightly large heads.
-// ?chars=hd brings back the earlier detailed characters (hd.js) for before / after pictures.
+// The lead uses the hero rig and materials. Nearby pedestrians use skinned painted
+// meshes with cloth highlights. The far crowd shares baked geometry (crowd.js).
 import * as THREE from 'three';
 import { makeRig, BONE_INDEX } from './rig.js';
 import { gunMatrixForHand } from './hand.js';
@@ -255,7 +254,7 @@ export async function create(G) {
         if (c.hero) { if (c._sh !== sh) { c.hero.setShadow(sh); c._sh = sh; } } else c.mesh.castShadow = sh;
       }
       let d = (c.heading - c.group.rotation.y) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2;
-      let turnBy = d * (1 - Math.exp(-dt * 12)); if (c.spec.lead) { const mx = (c.anim.aiming ? 7.5 : Math.abs(c.anim.speed) + Math.abs(c.anim.strafe) > 0.5 ? 7 : 5.5) * dt; turnBy = Math.max(-mx, Math.min(mx, turnBy)); }
+      let turnBy = d * (1 - Math.exp(-dt * (c.spec.lead ? 19 : 12))); if (c.spec.lead) { const mx = (c.anim.aiming ? 7.5 : Math.abs(c.anim.speed) + Math.abs(c.anim.strafe) > 0.5 ? 7 : 5.5) * dt; turnBy = Math.max(-mx, Math.min(mx, turnBy)); }
       c.group.rotation.y += turnBy; c.anim.turn = turnBy / dt;
       c._acc += dt;
       if (every > 1 && (frameNo + i) % every) continue;
@@ -266,8 +265,8 @@ export async function create(G) {
       if (c.held) c.held.visible = c.heldShown && !c.drawHide && c.anim.seatW < 0.5 && !c.stowed;
       const hp = c.bones.hips.position, lying = 1 - Math.min(1, Math.max(0, (hp.y - 0.2) / 0.6));
       c.blob.position.x = hp.x; c.blob.position.z = hp.z * (1 - lying * 0.35); c.blob.scale.set(BLOB_W + lying * 0.5, 1, BLOB_D + lying * 1.5); c.blob.visible = api.contactShadows && dist < BLOB_DIST && c.state !== 'driving';
-      if (c.anim.spd !== undefined && Math.abs(c.anim.vz) + Math.abs(c.anim.vx) > 0.6 && dist < 40) {
-        for (let s = 0; s < 2; s++) { const f0 = p0 + s * 0.5, f1 = c.anim.phase + s * 0.5; if (Math.floor(f1) !== Math.floor(f0)) G.events?.emit('footstep', { pos: _v.copy(c.pos), wet: true, by: c }); }
+      if (!c.jump && c.state === 'normal' && c.anim.spd !== undefined && Math.abs(c.anim.vz) + Math.abs(c.anim.vx) > 0.6 && dist < 40) {
+        for (let s = 0; s < 2; s++) { const f0 = p0 + s * 0.5, f1 = c.anim.phase + s * 0.5; if (Math.floor(f1) !== Math.floor(f0)) G.events?.emit('footstep', { pos: _v.copy(c.pos), wet: true, by: c, run: c.anim.spdS > 5 }); }
       }
     }
   }
@@ -287,12 +286,14 @@ export async function create(G) {
   function updateFill(cam) {
     const lv = G.level, tod = G.tod && G.tod.name; let k = 0;
     if (fillOn && lv && (lv.id === 'times_square' || lv.districts?.[0] === 'times_square')) k = (tod === 'night' ? 1 : tod === 'dusk' ? 0.8 : 0) * (1 - THREE.MathUtils.smoothstep(Math.abs(cam.x), 60, 150)) * (1 - THREE.MathUtils.smoothstep(Math.abs(cam.z), 250, 320));
+    // Sky and storefront bounce still reach the actor outside the billboard canyon.
+    if (fillOn && lv?.todLevel === 'times_square') k = Math.max(k, tod === 'night' ? 0.32 : tod === 'sunset' ? 0.14 : 0);
     if (k > 0 && frameNo % 12 === 1) {
       const ls = G.world && G.world.billboards && G.world.billboards.lights; let r = 0, g = 0, b = 0, w = 0;
       if (ls) for (const l of ls) { if (!l.on) continue; const q = 1 / (1 + cam.distanceToSquared(l.pos) / 1600); r += l.color.r * q; g += l.color.g * q; b += l.color.b * q; w += q; }
       if (w > 0) { const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / w || 1; _fillC.setRGB(0.5 + 0.5 * r / w / lum, 0.5 + 0.5 * g / w / lum, 0.5 + 0.5 * b / w / lum); }
     }
-    _fillT.copy(_fillC).multiplyScalar(FILL * k); CH_FILL.value.lerp(_fillT, 0.08);
+    _fillT.copy(_fillC).multiplyScalar(FILL * k); CH_FILL.value.lerp(_fillT, frameNo === 1 ? 1 : 1 - Math.exp(-5 * G.time.dt));
   }
   function makePhone() {
     if (!phoneGeo) {

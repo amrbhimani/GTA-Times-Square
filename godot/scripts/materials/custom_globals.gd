@@ -93,6 +93,7 @@ static func apply_to(m: Material, kind: String, extra: Dictionary) -> void:
 			var L3 := screen_level(_preset)
 			var night3 := 1.0 - float(L3["day"])
 			var f := 0.05 * float(L3["k"]) * _glow("screens") * night3
+			f *= float((_preset.get("look", {}) as Dictionary).get("sky_glow_k", 1.0))   # TodLook: the procedural night sky carries most of the glow
 			# half the colour of the screens (taken as the square's usual mix), half the sodium and tungsten of the rest of the city
 			var g := Vector3(0.55, 0.45, 0.40)
 			var mx := maxf(g.x, maxf(g.y, g.z))
