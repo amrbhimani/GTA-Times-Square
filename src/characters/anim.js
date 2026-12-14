@@ -361,10 +361,9 @@ export function animate(ch, dt) {
   }
   // ---- jump (the game sets ch.jump while he gathers, flies and lands; see jumpLayer below) ----
   if (ch.jump && !dead && seat < 0.5) {
-    if (!mo) jumpLayer(ch, s, b, g, dt);   // (the lead's jump is the captured clip: mocap/lead.js)
+    if (!mo) jumpLayer(ch, s, b, g, dt);   // (the lead uses the authored track: mocap/lead.js)
     else if (ch.jump.phase === 'air') {
-      const m = -Math.min(0, ch.jump.vy || 0) * dt * 1.2;   // (the body moves after it is posed: the next frame's ground too)
-      leadGround(ch, b, MOCAP_IK, (Math.min(0, ch.jump.gy || 0) + m) / (ch.scaleY || 1) + 0.002, g, ch.jump.from, m);
+      leadGround(ch, b, MOCAP_IK, Math.min(0, ch.jump.gy || 0) / (ch.scaleY || 1) + 0.002, g, ch.jump.from);
     }
   }
   else if (s.jump) s.jump = null;

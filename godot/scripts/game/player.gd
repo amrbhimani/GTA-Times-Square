@@ -441,11 +441,8 @@ func damage(amount: float) -> void:
 		downed.emit()
 
 # ---- jumping ---------------------------------------------------------------------------------------
-# Space on foot: one of two captured jumps (Locomotion.JUMP; CharMocap plays the clip). From a stand or a walk he gathers,
-# jumps forward off both feet and lands where the captured man did; from a jog or faster he leaps off the foot that is
-# coming down and runs on. The flight is free fall at real gravity for the capture's own time in the air, so the body
-# and the clip agree. He clears what his feet clear (the clip's tuck) and can land on anything his root reaches; walking
-# off an edge more than a step high drops him through the back half of the same flight and its landing.
+# From rest or walking use a two-foot jump, at speed use a single-leg leap.
+# Carry horizontal momentum. Stepping off a ledge starts at the apex.
 func _update_jump(dt: float, mh: float) -> bool:
 	var J := _jump
 	var can_jump: bool = alive and enabled and xfer.is_empty() and mode == "foot" and not input.down("aim") and J.phase == "" and time >= J.cool
@@ -463,7 +460,7 @@ func _update_jump(dt: float, mh: float) -> bool:
 		J.drop = lerpf(0.13, 0.07, J.run) * _sstep(0.0, 1.0, J.t / J.dur)   # (the first-person eye's dip)
 		if J.t >= J.dur:   # take-off
 			J.phase = "air"
-			J.t = 0.0
+			J.t -= J.dur
 			J.vy = Locomotion.jump_takeoff(J.kind)
 			J.vy0 = J.vy
 			var fly := Locomotion.jump_speed(J.kind, speed)
@@ -496,21 +493,22 @@ func _update_jump(dt: float, mh: float) -> bool:
 		_push_out_of_vehicles()
 		_clamp_playable()
 		var y0 := pos.y
-		pos.y += (J.vy - 0.5 * Locomotion.GRAVITY * dt) * dt
-		J.vy -= Locomotion.GRAVITY * dt
+		# The takeoff frame can span both the gather and flight.
+		var air_dt := minf(dt, J.t)
+		pos.y += (J.vy - 0.5 * Locomotion.GRAVITY * air_dt) * air_dt
+		J.vy -= Locomotion.GRAVITY * air_dt
 		# whatever he was above at the start of this step is what he can land on (so a fast fall cannot pass through a top)
 		var sup := support_y(pos.x, pos.z, y0 + 0.02)
 		J.gy = minf(0.0, sup - pos.y)
 		J.u = Locomotion.jump_progress(J.t, J.vy, pos.y - sup, J.fall)
-		if J.vy <= 0.0 and pos.y <= sup:
+		if J.vy <= 0.0 and pos.y <= sup + 0.000001:
 			J.impact = -J.vy
 			pos.y = sup
 			J.phase = "land"
 			J.t = 0.0
 			J.u = 1.0
 			J.gy = 0.0
-			# from the two-footed jump he lands and stands; from the leap he runs on
-			speed = 0.0 if J.kind == "stand" else Vector2(J.vx, J.vz).length() * 0.94
+			speed = Vector2(J.vx, J.vz).length() * 0.94
 			J.dur = Locomotion.jump_land_time(J.kind, speed)
 			if Vector2(J.vx, J.vz).length() > 0.2:
 				move_heading = atan2(J.vx, J.vz)
@@ -595,15 +593,14 @@ func _update_foot(dt: float) -> void:
 		var dir := (_f * mf + _right * ms).normalized()
 		want_h = atan2(dir.x, dir.z)
 	J.want = want_h
-	# his speed and line of travel (Locomotion). In the air he keeps what he had; gathering for the two-footed jump he
-	# stops over his feet; for the first moment after landing from it he stands.
+	# Hold the landing only when jumping in place.
 	var airborne: bool = J.phase == "air"
 	var top := speed
 	if J.phase == "pre":
-		if J.kind == "stand":
+		if J.kind == "stand" and is_nan(want_h):
 			speed = maxf(0.0, speed - Locomotion.BRAKE_PLANT * dt)
 	elif not airborne:
-		var held: bool = J.phase == "land" and J.kind == "stand" and J.t < float(Locomotion.JUMP.stand.still)
+		var held: bool = J.phase == "land" and J.kind == "stand" and speed < 0.05 and J.t < float(Locomotion.JUMP.stand.still)
 		top = Locomotion.steer(foot, NAN if held else want_h, 0.0 if held else top0, J.phase == "land", dt)
 	var mh := move_heading
 	var flying := _update_jump(dt, mh)

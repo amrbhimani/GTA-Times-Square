@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { P, readJSON } from './lib/paths.mjs';
+import { idle, verticalJump, runningJump } from './lib/balance.mjs';
 import { BONES, NB } from './lib/rig.mjs';
 import { bakeLoop } from './lib/loop.mjs';
 import { bakeMove, bakeJump, footCal, FPS } from './lib/travel.mjs';
@@ -56,6 +57,19 @@ function shapeUpper(e, c) {
 }
 for (const e of recipe.clips) {
   if (clips[e.name]) throw new Error(`recipe.json lists ${e.name} twice`);
+  if (e.authored) {
+    const src = 'Authored on the lead rig (tools/mocap/lib/balance.mjs)';
+    if (e.name === 'idle') clips[e.name] = encodePose(idle(FPS), src);
+    else if (e.name === 'jump_stand') clips[e.name] = encodeJump(verticalJump(), src);
+    else if (e.name === 'jump_run' || e.name === 'jump_run_m') clips[e.name] = encodeJump(runningJump(e.mirror), src);
+    else throw new Error('Unknown authored track ' + e.name);
+    const clip = clips[e.name];
+    if (clip.kind === 'jump') {
+      const flight = (clip.land - clip.take) * clip.dur / (clip.n - 1);
+      console.log(`  ${e.name} (authored)  takeoff ${clip.take}  landing ${clip.land}  flight ${flight.toFixed(3)} s  sole lift ${Math.max(...clip.tuck).toFixed(2)} m`);
+    }
+    continue;
+  }
   if (e.legacy) {
     if (!legacy.clips[e.name]) throw new Error(`recipe.json takes ${e.name} from legacy/clips.json, which has no such clip`);
     clips[e.name] = legacy.clips[e.name];
@@ -79,7 +93,7 @@ for (const e of recipe.clips) {
 }
 for (const name of Object.keys(legacy.clips)) if (!clips[name]) throw new Error(`legacy/clips.json has ${name}, which recipe.json does not list`);
 
-const out = JSON.stringify({ source: 'CMU Graphics Lab Motion Capture Database, http://mocap.cs.cmu.edu/ (retargeted by tools/mocap/bake.mjs)', fps: legacy.fps, bones: BONES, clips });
+const out = JSON.stringify({ source: 'Original rig animation and CMU Graphics Lab Motion Capture Database, http://mocap.cs.cmu.edu/ (retargeted by tools/mocap/bake.mjs)', fps: legacy.fps, bones: BONES, clips });
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 12);
 
 console.log('baked loops (gait measures; reference: ' + Object.entries(REFERENCE).map(([k, [a, b]]) => `${k} ${a}-${b}`).join(', ') + ')');

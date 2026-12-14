@@ -24,11 +24,11 @@ After a bake, run `pnpm godot:export -- --only=mocap` so the Godot port gets the
 
 - `sources.json` lists each CMU trial used, with the database's own description, and the base URL.
 - `lock.json` holds the SHA-256 and size of each fetched file.
-- `recipe.json` lists the game's clips in output order. Each is either baked from a trial (frames `from`–`to` at 120 Hz)
-  or copied from `legacy/clips.json`.
-- `legacy/clips.json` holds the clips made by the original bake script. That script was never committed, so these clips
-  cannot be rebuilt. A clip moves out of this file once its kind is ported to the bake. The loops, the starts and stops
-  (`move`) and the jumps (`jump`) are baked; only the idle and the four turns on the spot are still legacy.
+- `recipe.json` lists each clip in output order. Motion capture entries name the trial and range at 120 Hz.
+- `lib/balance.mjs` builds the authored idle, standing jump and both running leaps directly on the playable skeleton.
+  The leg solver uses the rest lengths and projects the knee toward the toes. It rejects unreachable ankle targets.
+  The idle samples eight seconds of breathing and weight transfer at 30 Hz. Jump keys use 60 Hz.
+- `legacy/clips.json` supplies the four turns on the spot.
 - `lib/acclaim.mjs` parses ASF/AMC files and does forward kinematics as the CMU documentation describes.
 - `lib/retarget.mjs` maps each rig bone to a CMU bone and sets its global rotation from that bone's. Lengths are scaled
   by the ratio of leg lengths.
@@ -142,7 +142,24 @@ Still outside the reference: the knee peak, the thigh arc and the planted knee. 
 more knee bend than Perry & Burnfield's values (table above), so meeting these needs either a correction at bake time
 or another source of motion.
 
+## Standing and jumping
+
+Both engines use the same authored clips. The controller owns horizontal momentum and gravity. A jump from rest
+stays in place. Walking carries speed through a two-foot jump, with an earlier return to the stride on landing.
+At 2.2 m/s and above the takeoff foot follows gait phase and the opposite foot catches the landing.
+The jump track supplies the pose and the lower sole’s clearance above the ballistic arc.
+
+Run `node --test tools/test/balance.test.mjs` for the decoded idle and jump checks. To inspect side views and
+measure planted foot drift in Godot, run the following after exporting.
+
+```
+godot --path godot --fixed-fps 60 --resolution 450x600 res://scenes/character_test.tscn -- --bot --seq --view=side --only=idle,jump_stand,jump_walk,jump_jog,jump_sprint --out=shots/balance
+```
+
 ## Running, starts, stops and jumps (13 Dec 2026)
+
+The notes below describe the original capture experiments. The jump measurements and arm adjustments for
+CMU 105_39 and 127_25 refer to those earlier clips. See “Standing and jumping” above for the current implementation.
 
 The jog, run, sprint, starts and stops used to come from the legacy bake. Measured against the trials they were cut from:
 
@@ -246,7 +263,7 @@ recipe.json `upper`):
   lies between the ahead and side ones. The forearm figure is the highest a forearm pointing within 30 degrees of
   sideways is raised; after the 0.05 s smoothing of its turn it passes the 45 degree ceiling briefly.)
 
-The standing jump now starts at the bottom of the subject's dip (frame 136, hips 0.76 m) instead of 12 frames before it,
+The earlier standing jump started at the bottom of the subject's dip (frame 136, hips 0.76 m) instead of 12 frames before it,
 so the gather the game plays is 0.217 s, not 0.317: the capture's countermovement takes most of a second (the hips are
 already 10 cm down 80 frames earlier), and the game blends into the clip from his stance in 0.05 s.
 
@@ -255,5 +272,5 @@ chest bank in the leap 8.0 (jump_jog) and 9.5 (jump_sprint) degrees, from 20.1 a
 every segment but jump_jog, whose worst contact (2.68 cm, from 1.99) is the start from a stand at the beginning of that
 segment, not the jump: it moves with whatever the segment before it left (with jump_jog run on its own, 1.40 cm).
 
-Still in the clips: the standing jump lands in a deep crouch (knees 92 degrees, hips 0.70 m) and stands up again over
+In the previous clips the standing jump landed in a deep crouch (knees 92 degrees, hips 0.70 m) and stood up again over
 0.7 s, of which the game shows 0.6 s; and the arms come forward on landing to the 60 degree ceiling.

@@ -258,10 +258,10 @@ func _lead_step(dt: float) -> void:
 	var airborne := jp == "air"
 	var top := b_speed
 	if jp == "pre":
-		if J["kind"] == "stand":
+		if J["kind"] == "stand" and not b_moving:
 			b_speed = maxf(0.0, b_speed - Locomotion.BRAKE_PLANT * dt)
 	elif not airborne:
-		var held: bool = jp == "land" and J["kind"] == "stand" and float(J["t"]) < float(Locomotion.JUMP.stand.still)
+		var held: bool = jp == "land" and J["kind"] == "stand" and b_speed < 0.05 and float(J["t"]) < float(Locomotion.JUMP.stand.still)
 		var go := b_moving and not held
 		top = Locomotion.steer(b_foot, b_want_heading if go else NAN, b_top if go else 0.0, jp == "land", dt)
 	var mh := b_move_heading
@@ -297,7 +297,7 @@ func _jump_step(dt: float, mh: float) -> bool:
 		J["t"] = float(J["t"]) + dt
 	if J["phase"] == "pre" and float(J["t"]) >= float(J["dur"]):
 		J["phase"] = "air"
-		J["t"] = 0.0
+		J["t"] = float(J["t"]) - float(J["dur"])
 		J["vy"] = Locomotion.jump_takeoff(J["kind"])
 		J["vy0"] = J["vy"]
 		var fly := Locomotion.jump_speed(J["kind"], b_speed)
@@ -306,18 +306,19 @@ func _jump_step(dt: float, mh: float) -> bool:
 	if J["phase"] == "air":
 		b_pos.x += float(J["vx"]) * dt
 		b_pos.z += float(J["vz"]) * dt
-		b_pos.y += (float(J["vy"]) - 0.5 * Locomotion.GRAVITY * dt) * dt
-		J["vy"] = float(J["vy"]) - Locomotion.GRAVITY * dt
+		var air_dt := minf(dt, float(J["t"]))
+		b_pos.y += (float(J["vy"]) - 0.5 * Locomotion.GRAVITY * air_dt) * air_dt
+		J["vy"] = float(J["vy"]) - Locomotion.GRAVITY * air_dt
 		J["gy"] = minf(0.0, -b_pos.y)
 		J["u"] = Locomotion.jump_progress(float(J["t"]), float(J["vy"]), b_pos.y, false)
-		if float(J["vy"]) <= 0.0 and b_pos.y <= 0.0:
+		if float(J["vy"]) <= 0.0 and b_pos.y <= 0.000001:
 			b_pos.y = 0.0
 			J["impact"] = -float(J["vy"])
 			J["phase"] = "land"
 			J["t"] = 0.0
 			J["u"] = 1.0
 			J["gy"] = 0.0
-			b_speed = 0.0 if J["kind"] == "stand" else Vector2(J["vx"], J["vz"]).length() * 0.94
+			b_speed = Vector2(J["vx"], J["vz"]).length() * 0.94
 			J["dur"] = Locomotion.jump_land_time(J["kind"], b_speed)
 			if Vector2(J["vx"], J["vz"]).length() > 0.2:
 				b_move_heading = atan2(J["vx"], J["vz"])
@@ -700,6 +701,7 @@ func _bot_start() -> void:
 func _seq_script() -> Array:
 	var H0 := PI / 2.0
 	var motions: Array = [
+		["idle", [{"d": 0.5, "top": 0.0, "head": H0, "weapon": "fists"}, {"d": 8.0, "cap": [0.0, 40, 12], "zoom": 3.2}]],
 		["walk", [{"d": 0.5, "top": 0.0, "head": H0, "weapon": "fists"}, {"d": 3.0, "top": Locomotion.PACE_WALK}, {"d": 1.3, "cap": [0.0, 6, 12]}]],
 		["jog", [{"d": 3.0, "top": Locomotion.PACE_JOG, "head": H0, "weapon": "fists"}, {"d": 0.9, "cap": [0.0, 4, 12]}]],
 		["run", [{"d": 3.0, "top": 5.0, "head": H0, "weapon": "fists"}, {"d": 0.7, "cap": [0.0, 3, 12]}]],
@@ -711,6 +713,7 @@ func _seq_script() -> Array:
 		["turn180_run", [{"d": 3.0, "top": 5.0, "head": H0, "weapon": "fists"}, {"d": 1.5, "head": -H0, "cap": [0.0, 7, 12]}]],
 		["turn90_jog", [{"d": 3.0, "top": Locomotion.PACE_JOG, "head": H0, "weapon": "fists"}, {"d": 1.3, "head": 0.0, "cap": [0.0, 6, 12]}]],
 		["jump_stand", [{"d": 2.0, "top": 0.0, "head": H0, "weapon": "fists"}, {"d": 1.3, "jump": true, "cap": [0.0, 5, 14], "zoom": 3.2}]],
+		["jump_walk", [{"d": 3.0, "top": Locomotion.PACE_WALK, "head": H0, "weapon": "fists"}, {"d": 1.4, "jump": true, "cap": [0.0, 6, 14], "zoom": 3.2}]],
 		["jump_jog", [{"d": 3.0, "top": Locomotion.PACE_JOG, "head": H0, "weapon": "fists"}, {"d": 1.3, "jump": true, "cap": [0.0, 5, 14], "zoom": 3.2}]],
 		["jump_sprint", [{"d": 3.0, "top": Locomotion.PACE_SPRINT, "head": H0, "weapon": "fists"}, {"d": 1.3, "jump": true, "cap": [0.0, 5, 14], "zoom": 3.2}]],
 		["pistol_idle_jog", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "pistol"}, {"d": 2.0, "top": Locomotion.PACE_JOG}, {"d": 0.9, "cap": [0.0, 4, 12]}]],

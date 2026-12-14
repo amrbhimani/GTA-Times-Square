@@ -71,7 +71,7 @@ for (const fps of [30, 60, 120]) {
     assert.ok(p.moveHeading / dt * PACE.sprint <= 8.0 + 1e-6);
   });
 }
-test('jumps fly for as long as the captured men did, under real gravity', () => {
+test('jump heights and foot clearance match the authored flights under real gravity', () => {
   assert.equal(GRAVITY, 9.81);
   for (const kind of ['stand', 'run']) {
     const vy = jumpTakeoff(kind), rise = vy * vy / (2 * GRAVITY);

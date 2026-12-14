@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "note": "The game's clips (src/characters/mocap/clips.json), in output order. A clip is baked from a CMU trial (trial, frames from-to at 120 Hz; kinds: loop, whose `to` is the same point of the next cycle and which is a running one with `run`, move = a start or a stop, jump; `feet` = frames of the same subject standing, for the foot calibration; `standing` = a jump from a stand; `mirror` = left and right swapped; `upper` = an upper-body treatment, lib/upper.mjs: carriage for the runs' arms, jump for the jumps' arms and chest) or, while its kind is not yet ported to the rebuilt bake, copied from legacy/clips.json. Why each trial was chosen: tools/mocap/README.md.",
+  "note": "The game's clips (src/characters/mocap/clips.json), in output order. Authored tracks use lib/balance.mjs. A motion capture clip is baked from a CMU trial (trial, frames from-to at 120 Hz; kinds: loop, whose `to` is the same point of the next cycle and which is a running one with `run`, move = a start or a stop, jump; `feet` = frames of the same subject standing, for the foot calibration; `standing` = a jump from a stand; `mirror` = left and right swapped; `upper` = an upper-body treatment, lib/upper.mjs: carriage for the runs' arms, jump for the jumps' arms and chest) or, while its kind is not yet ported to the rebuilt bake, copied from legacy/clips.json. Why each trial was chosen: tools/mocap/README.md.",
   "clips": [
-    {"name": "idle", "legacy": true},
+    {"name": "idle", "authored": true},
     {"name": "walk_slow", "kind": "loop", "trial": "35_05", "from": 64, "to": 201},
     {"name": "walk", "kind": "loop", "trial": "39_14", "from": 149, "to": 275},
     {"name": "jog", "kind": "loop", "run": true, "trial": "09_02", "from": 7, "to": 97, "upper": "carriage"},
@@ -15,8 +15,8 @@
     {"name": "turn_r180", "legacy": true},
     {"name": "turn_r90", "legacy": true},
     {"name": "turn_l180", "legacy": true},
-    {"name": "jump_stand", "kind": "jump", "standing": true, "trial": "105_39", "from": 136, "to": 320, "feet": {"trial": "105_39", "from": 380, "to": 440}, "upper": "jump"},
-    {"name": "jump_run", "kind": "jump", "trial": "127_25", "from": 40, "to": 164, "feet": {"trial": "127_04", "from": 0, "to": 120}, "upper": "jump"},
-    {"name": "jump_run_m", "kind": "jump", "trial": "127_25", "from": 40, "to": 164, "feet": {"trial": "127_04", "from": 0, "to": 120}, "mirror": true, "upper": "jump"}
+    {"name": "jump_stand", "authored": true},
+    {"name": "jump_run", "authored": true},
+    {"name": "jump_run_m", "authored": true, "mirror": true}
   ]
 }

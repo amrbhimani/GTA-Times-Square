@@ -103,11 +103,8 @@ export function makePlayer(G, world) {
   p.shoot = () => W.update(0, true, true, true);
 
   // ---- jumping ---------------------------------------------------------------------------------------
-  // Space on foot: one of two captured jumps (./locomotion.js has their numbers, mocap/lead.js plays their clips). From
-  // a stand or a walk, a two-footed jump 1.4 m forward; from a jog or faster, a leap off one foot that keeps his speed
-  // and runs on. Real gravity, in the air as long as the captured men were (about half a second), so the hips rise 0.3 to
-  // 0.4 m and his tucked feet clear what theirs did. Walking off an edge more than a step high drops him with the back
-  // half of the same flight.
+  // A two-foot jump from rest or walking, a single-leg leap at speed.
+  // The flight carries horizontal momentum. Stepping off a ledge starts at the apex.
   const J = p.jump = { phase: null, kind: 'stand', t: 0, dur: 0, u: 0, vy: 0, vx: 0, vz: 0, run: 0, fall: false, impact: 0, cool: 0, drop: 0, gy: 0, takeoff: null, landed: null };
   const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   // The highest thing he could be standing on at (x, z): the ground, or the top of a low solid under his feet that is no
@@ -140,7 +137,7 @@ export function makePlayer(G, world) {
       J.drop = lerp(0.13, 0.07, J.run) * sstep(0, 1, J.t / J.dur);   // (the first-person eye's dip)
       if (J.t >= J.dur) {   // take-off
         const fly = jumpSpeed(J.kind, p.speed);
-        J.phase = 'air'; J.t = 0; J.vy = jumpTakeoff(J.kind); J.vx = Math.sin(mh) * fly; J.vz = Math.cos(mh) * fly;
+        J.phase = 'air'; J.t -= J.dur; J.vy = jumpTakeoff(J.kind); J.vx = Math.sin(mh) * fly; J.vz = Math.cos(mh) * fly;
         J.takeoff = { x: p.pos.x, y: p.pos.y, z: p.pos.z, t: G.time.t }; J.drop = 0;
         G.events.emit('jump', { pos: p.pos });
       }
@@ -156,16 +153,17 @@ export function makePlayer(G, world) {
       if (hit.hit) { const vn = J.vx * hit.nx + J.vz * hit.nz; if (vn < 0) { J.vx -= vn * hit.nx; J.vz -= vn * hit.nz; } }   // a wall stops what goes into it
       p.pos.x = circ.x; p.pos.z = circ.z; pushOutOfVehicles();
       const pl = G.level.playable; p.pos.x = clamp(p.pos.x, pl.minX, pl.maxX); p.pos.z = clamp(p.pos.z, pl.minZ, pl.maxZ);
-      const y0 = p.pos.y; p.pos.y += (J.vy - 0.5 * GRAVITY * dt) * dt; J.vy -= GRAVITY * dt;
+      // Only the part of the takeoff frame after the toes leave is airborne.
+      const y0 = p.pos.y, airDt = Math.min(dt, J.t);
+      p.pos.y += (J.vy - 0.5 * GRAVITY * airDt) * airDt; J.vy -= GRAVITY * airDt;
       // whatever he was above at the start of this step is what he can land on (so a fast fall cannot pass through a top)
       const sup = supportY(p.pos.x, p.pos.z, y0 + 0.02);
       J.gy = Math.min(0, sup - p.pos.y);
       J.u = jumpProgress(J.t, J.vy, p.pos.y - sup, J.fall);
-      if (J.vy <= 0 && p.pos.y <= sup) {
+      if (J.vy <= 0 && p.pos.y <= sup + 1e-6) {
         J.impact = -J.vy; p.pos.y = sup; J.phase = 'land'; J.t = 0; J.u = 1; J.gy = 0;
         J.landed = { x: p.pos.x, y: p.pos.y, z: p.pos.z, t: G.time.t };
-        // from the two-footed jump he lands and stands; from the leap he runs on
-        const sp = Math.hypot(J.vx, J.vz); p.speed = J.kind === 'stand' ? 0 : sp * 0.94; if (sp > 0.2) p.moveHeading = Math.atan2(J.vx, J.vz);
+        const sp = Math.hypot(J.vx, J.vz); p.speed = sp * 0.94; if (sp > 0.2) p.moveHeading = Math.atan2(J.vx, J.vz);
         J.dur = jumpLandTime(J.kind, p.speed);
         G.events.emit('footstep', { pos: p.pos, wet: true, run: true, land: J.impact });
         G.events.emit('land', { pos: p.pos, impact: J.impact });
@@ -207,13 +205,12 @@ export function makePlayer(G, world) {
     const walk = padTilt ? (padTilt >= 0.9 ? PACE.jog : PACE.walk * (0.4 + 0.6 * padTilt / 0.9)) : PACE.walk;
     const top0 = !moving ? 0 : p.aiming && !p.fp ? PACE.aim * (padTilt ? Math.max(0.4, Math.min(1, padTilt / 0.9)) : 1) : sh && p.shiftT >= 0.12 ? PACE.sprint : p.jog || sh ? PACE.jog : walk;
     if (moving) { tmp.set(0, 0, 0).addScaledVector(f, mf).addScaledVector(right, ms).normalize(); J.want = Math.atan2(tmp.x, tmp.z); } else J.want = null;
-    // his speed and line of travel (./locomotion.js). In the air he keeps what he had; gathering for the two-footed jump
-    // he stops over his feet; for the first moment after landing from it he stands.
+    // Only plant both feet through the recovery when jumping in place.
     const airborne = J.phase === 'air';
     let top = p.speed;
-    if (J.phase === 'pre') { if (J.kind === 'stand') p.speed = Math.max(0, p.speed - BRAKE_PLANT * dt); }
+    if (J.phase === 'pre') { if (J.kind === 'stand' && J.want == null) p.speed = Math.max(0, p.speed - BRAKE_PLANT * dt); }
     else if (!airborne) {
-      const stood = J.phase === 'land' && J.kind === 'stand' && J.t < JUMP.stand.still;
+      const stood = J.phase === 'land' && J.kind === 'stand' && p.speed < 0.05 && J.t < JUMP.stand.still;
       top = steer(p, stood ? null : J.want, stood ? 0 : top0, J.phase === 'land', dt);
     }
     let mh = p.moveHeading;

@@ -10,7 +10,7 @@ extends RefCounted
 ##            and its planted feet stay planted (CharMocap plays it by distance);
 ##   stops    letting go, his speed is the stop clip's own at each distance still to go;
 ##   turning  the line of travel turns no faster than a runner's shoes hold (TURN_ACCEL);
-##   jumps    real gravity, in the air for as long as the captured jump was, leaving the ground when its feet do.
+##   jumps    real gravity with takeoff, flight and landing timed to the authored poses.
 
 const PACE_WALK := 1.5      # m/s: the walk clip's own 1.48 (CMU 39_14)
 const PACE_JOG := 3.45      # the jog clip's own (CMU 09_02)
@@ -37,17 +37,12 @@ const TURN_ACCEL := 8.0
 const TURN_MAX := 9.5       # rad/s
 
 # ---- the jump ------------------------------------------------------------------------------------------------------
-# Two captured jumps (CharMocap plays their clips): from a stand or a walk, a two-footed jump forward (CMU 105_39); from
-# a jog or faster, a leap off one foot (CMU 127_25). Each number below is the clip's own; check() fails loudly if a
-# re-baked clip no longer agrees.
+# Authored timing from tools/mocap/lib/balance.mjs.
 const GRAVITY := 9.81
 const JUMP_RUN_FROM := 2.2                          # m/s from which it is the leap. DESIGN: between the walk and the jog
 const JUMP := {
-	# pre: s of gather. flight: s in the air (so he leaves the ground at GRAVITY x flight / 2 = 2.37 m/s and his hips
-	# rise 0.29 m). travel: m he lands ahead of where he stood. land: s the landing holds him (the clip has 0.83 s of it,
-	# the rest is blended out as he moves off), still: s of it before he can step away.
-	"stand": {"clip": "jump_stand", "pre": 0.217, "flight": 0.483, "travel": 1.34, "land": 0.6, "still": 0.3},
-	# pre_d: m he covers from the take-off foot's touch-down to leaving the ground (0.217 s in the capture, at 2.6 m/s;
+	"stand": {"clip": "jump_stand", "pre": 17.0 / 60.0, "flight": 0.5, "travel": 0.0, "land": 29.0 / 60.0, "still": 0.16},
+	# pre_d: m he covers from the take-off foot's touch-down to leaving the ground (0.217 s in the clip, at 2.6 m/s;
 	# faster, he covers it sooner). flight: 0.55 s, off at 2.70 m/s, the hips rising 0.37 m. land_d: m the landing step covers.
 	"run": {"clip": "jump_run", "pre_d": 0.57, "pre_max": 0.217, "pre_min": 0.09, "flight": 0.55, "land_d": 0.57, "land_max": 0.267, "land_min": 0.12},
 }
@@ -217,14 +212,14 @@ static func jump_pre_time(kind: String, speed: float) -> float:
 static func jump_takeoff(kind: String) -> float:
 	return GRAVITY * float(JUMP[kind].flight) / 2.0
 
-## speed over the ground he flies with: his own, or from a stand the captured jump's
-static func jump_speed(kind: String, speed: float) -> float:
-	return float(JUMP.stand.travel) / float(JUMP.stand.flight) if kind == "stand" else speed
+## Carry horizontal speed through takeoff.
+static func jump_speed(_kind: String, speed: float) -> float:
+	return speed
 
-## seconds the landing takes
+## At a walk resume the stride within 36 cm.
 static func jump_land_time(kind: String, speed: float) -> float:
 	var K: Dictionary = JUMP[kind]
-	return float(K.land) if kind == "stand" else clampf(float(K.land_d) / maxf(speed, 0.1), float(K.land_min), float(K.land_max))
+	return clampf(0.36 / maxf(speed, 0.1), 0.25, float(K.land)) if kind == "stand" else clampf(float(K.land_d) / maxf(speed, 0.1), float(K.land_min), float(K.land_max))
 
 ## How far through the flight he is, 0 leaving the ground .. 1 landing, from how long he has flown and how long until he
 ## reaches the ground under him (h below, falling at vy); a fall off an edge starts at the top of the arc.

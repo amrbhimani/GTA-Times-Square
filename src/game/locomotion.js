@@ -8,7 +8,7 @@
 //            and its planted feet stay planted (mocap/lead.js plays it by distance);
 //   stops    letting go, his speed is the stop clip's own at each distance still to go;
 //   turning  the line of travel turns no faster than a runner's shoes hold (TURN_ACCEL);
-//   jumps    real gravity, in the air for as long as the captured jump was, leaving the ground when its feet do.
+//   jumps    real gravity with takeoff, flight and landing timed to the authored poses.
 import { angleDelta, clamp, damp, lerp } from '../core/util.js';
 import { CLIPS, START_FLOOR, startFrame, curveAt } from '../characters/mocap/index.js';
 
@@ -33,15 +33,13 @@ const TURN_ACCEL = 8.0;
 const TURN_MAX = 9.5;      // rad/s
 
 // ---- the jump ------------------------------------------------------------------------------------------------------
-// Two captured jumps (lead.js plays their clips): from a stand or a walk, a two-footed jump forward (CMU 105_39); from a
-// jog or faster, a leap off one foot (CMU 127_25). Each number below is the clip's own; check() says which no longer do.
+// Authored timing and root distances from tools/mocap/lib/balance.mjs.
 export const GRAVITY = 9.81;
 export const JUMP_RUN_FROM = 2.2;   // m/s from which it is the leap. DESIGN: between the walk and the jog
 export const JUMP = {
-  // pre: s of gather. flight: s in the air (so he leaves the ground at GRAVITY x flight / 2 = 2.37 m/s and his hips rise
-  // 0.29 m). travel: m he lands ahead of where he stood. land: s the landing holds him, still: s of it before he can step away.
-  stand: { clip: 'jump_stand', pre: 0.217, flight: 0.483, travel: 1.34, land: 0.6, still: 0.3 },
-  // pre_d: m he covers from the take-off foot's touch-down to leaving the ground (0.217 s in the capture, at 2.6 m/s;
+  // Stationary jumps have no horizontal impulse. A moving jump carries entry velocity.
+  stand: { clip: 'jump_stand', pre: 17 / 60, flight: .5, travel: 0, land: 29 / 60, still: .16 },
+  // pre_d: m he covers from the take-off foot's touch-down to leaving the ground (0.217 s in the clip, at 2.6 m/s;
   // faster, he covers it sooner). flight: 0.55 s, off at 2.70 m/s, the hips rising 0.37 m. land_d: m the landing step covers.
   run: { clip: 'jump_run', pre_d: 0.57, pre_max: 0.217, pre_min: 0.09, flight: 0.55, land_d: 0.57, land_max: 0.267, land_min: 0.12 },
 };
@@ -145,10 +143,10 @@ export const jumpKind = (speed) => (speed >= JUMP_RUN_FROM ? 'run' : 'stand');
 export const jumpPreTime = (kind, speed) => (kind === 'stand' ? JUMP.stand.pre : clamp(JUMP.run.pre_d / Math.max(speed, 0.1), JUMP.run.pre_min, JUMP.run.pre_max));
 // vertical speed he leaves the ground with: free fall brings him back to the height he left after the clip's own flight
 export const jumpTakeoff = (kind) => GRAVITY * JUMP[kind].flight / 2;
-// speed over the ground he flies with: his own, or from a stand the captured jump's
-export const jumpSpeed = (kind, speed) => (kind === 'stand' ? JUMP.stand.travel / JUMP.stand.flight : speed);
-// seconds the landing takes
-export const jumpLandTime = (kind, speed) => (kind === 'stand' ? JUMP.stand.land : clamp(JUMP.run.land_d / Math.max(speed, 0.1), JUMP.run.land_min, JUMP.run.land_max));
+// No forward impulse when jumping in place.
+export const jumpSpeed = (kind, speed) => speed;
+// At a walk return to the stride within 36 cm, before the feet trail the hips.
+export const jumpLandTime = (kind, speed) => (kind === 'stand' ? clamp(.36 / Math.max(speed, .1), .25, JUMP.stand.land) : clamp(JUMP.run.land_d / Math.max(speed, 0.1), JUMP.run.land_min, JUMP.run.land_max));
 // How far through the flight he is, 0 leaving the ground .. 1 landing, from how long he has flown and how long until he
 // reaches the ground under him (h below, falling at vy); a fall off an edge starts at the top of the arc.
 export function jumpProgress(t, vy, h, fall) {

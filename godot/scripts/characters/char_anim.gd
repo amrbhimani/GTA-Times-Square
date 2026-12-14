@@ -657,11 +657,10 @@ static func animate(ch: GameCharacter, dt: float) -> void:
 	# ---- jump
 	if ch.jump != null and not dead and seat < 0.5:
 		if not mo:
-			jump_layer(ch, s, b, dt)   # (the lead's jump is the captured clip: CharMocap.lead_pose)
+			jump_layer(ch, s, b, dt)   # (the lead uses the authored track: CharMocap.lead_pose)
 		elif String(ch.jump["phase"]) == "air":
 			var jm: Dictionary = ch.jump
-			var m := -minf(0.0, float(jm.get("vy", 0.0))) * dt * 1.2
-			CharMocap.lead_ground(ch, (minf(0.0, float(jm.get("gy", 0.0))) + m) / sc + 0.002, jm.get("from", null), m)   # (the body moves after it is posed: the next frame's ground too)
+			CharMocap.lead_ground(ch, minf(0.0, float(jm.get("gy", 0.0))) / sc + 0.002, jm.get("from", null))
 	elif s.jump != null:
 		s.jump = null
 	# ---- hands up
