@@ -12,6 +12,7 @@
     "godot:shot": "godot --path godot --script res://tools/shot.gd --",
     "godot:run": "godot --path godot",
     "godot:edit": "godot --path godot -e",
+    "audio:recorded": "node tools/audio-recorded/fetch.mjs && node tools/audio-recorded/build.mjs && python3 tools/audio-recorded/engines.py",
     "godot:export": "node tools/godot-export/run.mjs",
     "cars:build": "blender -b --factory-startup --python tools/cars/blender/export.py -- --car taxi",
     "godot:build": "godot --headless --path godot --script res://tools/build_world.gd",

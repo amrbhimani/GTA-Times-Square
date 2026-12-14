@@ -12,6 +12,7 @@ import { Music } from '/src/audio/music.js';
 import { makeRand, N, pinkNoise, brownNoise, noise } from '/src/audio/dsp.js';
 import { ENGINE_FAMILIES, ENGINE_OF_TYPE, ENGINE_LOADS, ENGINE_LOOP, engineRpms, engineCell, engineRefScale, cycleSamples, CAR_ONESHOTS, CAR_LOOPS, SR as CAR_SR } from '/src/audio/cars.js';
 import { COMBAT_ONESHOTS } from '/src/audio/combat.js';
+import { loadRecorded } from '/src/audio/recorded.js';
 
 const SR = 44100;
 const DEFAULT_MIX = { master: 1, music: 0.5, sfx: 1, ambience: 0.7 };
@@ -80,10 +81,14 @@ export async function exportAudio(ctx) {
     return { file: 'audio/' + rel, channels, samples: chs[0].length, seconds: chs[0].length / SR, peak: +peakOf(chs).toFixed(4), rms: +rmsOf(chs).toFixed(5), ...meta };
   };
 
-  // ---- one-shots
+  // ---- one-shots. A sound with recorded files (src/audio/recorded.js: voices, crashes, skids) uses them, already scaled to the
+  // sound's `peak`, in place of the synth; every variation carries its provenance (`source`).
+  const recorded = await loadRecorded();
   for (const [name, def] of Object.entries(ONESHOTS)) {
     const files = [];
-    for (let v = 0; v < def.vars; v++) files.push(await emit(`oneshots/${name}_${v}.wav`, [oneShotData(name, v, SR)]));
+    if (recorded.oneshots[name]) {
+      for (const [v, r] of recorded.oneshots[name].entries()) files.push(await emit(`oneshots/${name}_${v}.wav`, [r.samples], { source: r.source }));
+    } else for (let v = 0; v < def.vars; v++) files.push(await emit(`oneshots/${name}_${v}.wav`, [oneShotData(name, v, SR)]));
     index.oneshots[name] = {
       variations: files, positional: !def.ui, ui: !!def.ui, peak: def.peak, refDistance: def.ref, reverbSend: def.send, maxVoices: def.cap,
       ...(def.gap ? { minGapSeconds: def.gap } : {}), rateJitter: def.ui ? 0 : 0.035, defaultGain: 1, pickVariation: 'round robin',
@@ -118,16 +123,18 @@ export async function exportAudio(ctx) {
     usage: 'per car: one AudioStreamSynchronized of the family\'s cells (all loop, same length), pitch_scale = rpm / rpmRef (x Doppler); volumes: the two rpm cells around log(rpm) and the two loads around load, bilinear weights; in-game level = file x gain x level',
   };
   const REF_RMS = 0.25;   // a family's wide-open cell at about 2/3 of the rev range is set to this RMS (then x 10^(level/20))
+  // A family with recorded cells (src/audio/recorded.js, cut from engine recordings, levelled to the same design RMS) uses them.
   for (const [fam, def] of Object.entries(ENGINE_FAMILIES)) {
-    const ref = engineRefScale(fam), rpms = engineRpms(fam), cells = [];
-    for (let ri = 0; ri < rpms.length; ri++) for (let li = 0; li < ENGINE_LOADS.length; li++) cells.push({ ri, li, chs: [engineCell(fam, rpms[ri], ENGINE_LOADS[li], ref)] });
+    const rec = recorded.engines[fam], rpms = engineRpms(fam), cells = [], ref = rec ? 0 : engineRefScale(fam);
+    for (let ri = 0; ri < rpms.length; ri++) for (let li = 0; li < ENGINE_LOADS.length; li++)
+      cells.push({ ri, li, chs: [rec ? rec.cells[`${ri}_${ENGINE_LOADS[li]}`].slice() : engineCell(fam, rpms[ri], ENGINE_LOADS[li], ref)] });
     const back = normalizeAll(cells.map((c) => c.chs));
     const probe = cells.find((c) => c.ri === Math.round((rpms.length - 1) * 2 / 3) && ENGINE_LOADS[c.li] === 1).chs;
     const gain = REF_RMS / rmsOf(probe) * Math.pow(10, def.level / 20);
     const files = {};
     for (const c of cells) files[`${c.ri}_${c.li}`] = await emit(`engines/${fam}_r${c.ri}_l${c.li}.wav`, c.chs, { rpm: rpms[c.ri], load: ENGINE_LOADS[c.li] }, { pcm: true, loop: true });
     index.engines.families[fam] = {
-      cylinders: def.cyl, idle: def.idle, redline: def.redline, limiter: def.limiter, rpmRef: def.rpmRef, cycleSamples: cycleSamples(fam),
+      cylinders: rec ? rec.cylinders : def.cyl, idle: def.idle, ...(rec ? { recorded: rec.sources } : {}), redline: def.redline, limiter: def.limiter, rpmRef: def.rpmRef, cycleSamples: cycleSamples(fam),
       loopSamples: cells[0].chs[0].length, rpms, gain: +gain.toFixed(5), rawScale: +back.toFixed(5), files,
     };
   }

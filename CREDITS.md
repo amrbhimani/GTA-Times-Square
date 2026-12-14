@@ -21,6 +21,23 @@ The real-world map data (building footprints and heights, tax lots, street centr
 - **Font** (`public/assets/ui/fonts/ChangaOne-Regular.ttf`): Changa One by Eduardo Tunni, under the SIL Open Font License 1.1 ([licence text](public/assets/ui/fonts/ChangaOne-OFL.txt)).
 - **Title artwork** (`public/assets/ui/times-square-title.webp`): made for this game, in the style of the Grand Theft Auto logo. Grand Theft Auto is a trademark of Take-Two Interactive.
 
+## Recorded sounds
+
+Most of the game's sound is synthesized (`src/audio/`). These sounds replace the synth with recordings and generated voices. `tools/audio-recorded/sources.json` lists every file with its source, and `tools/audio-recorded/raw/` keeps the downloaded and generated originals.
+
+- **Police shouts** (`police_shout`, 6 lines) were generated with [ElevenLabs](https://elevenlabs.io) text-to-speech (eleven_v3) in the premade voices Callum, Christopher, Roger and Sarah. **Hurt voices** (`person_hit_voice`, 5) and **screams** (`scream`, 3) come from ElevenLabs sound generation. They were made on a paid ElevenLabs plan, which permits commercial use.
+- **Crashes and tyre squeals** come from [Freesound](https://freesound.org), all under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Each file is the sound's high-quality preview, trimmed.
+  - `crash_heavy`: [Car Crash](https://freesound.org/s/237375/) by squareal, [Car Crash_EXT.wav](https://freesound.org/s/346299/) by PauliusI, [Crash.wav](https://freesound.org/s/420356/) by CogFireStudios
+  - `crash_light`: [Clank Car Crash Collision](https://freesound.org/s/151624/) by qubodup, [Car_Door_Hit.wav](https://freesound.org/s/340539/) by mickyman5000
+  - `tire_skid`: [Tires Squeaking.aif](https://freesound.org/s/104026/) by RutgerMuller, [Tire.ogg](https://freesound.org/s/536769/) by egomassive
+- **Car engines** are cut from Freesound recordings, all under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). `tools/audio-recorded/engines.py` turns each recording into the game's engine loops.
+  - hatch, sedan and taxi: [Vehicle_Car_Peugeot_308_Acceleration_Idle_Mono.wav](https://freesound.org/s/522221/) by Nox_Sound
+  - SUV and pickup: [auto5.wav](https://freesound.org/s/141459/) by escortmarius
+  - police cruiser: [G13.2-12-Bullitt Revs.wav](https://freesound.org/s/438069/) by craigsmith
+  - supercar: [Ferrari 360 Spider - engine sound](https://freesound.org/s/241083/) by PritzProductions
+
+The built files in `public/assets/audio/recorded/` are used by both the browser game and the Godot export.
+
 ## Car models
 
 The taxi (`public/assets/vehicles/taxi/`) is modelled in Blender by `tools/cars` for this game. It copies the shape of the full-size sedan New York ran as its yellow cab in the 2000s, with no maker's name, badge or logo; its livery is the game's own. `tools/cars/refs/sources.json` lists every reference.

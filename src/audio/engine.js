@@ -6,6 +6,8 @@ import { makeRand, N, TAU, smooth, filt, noise, pinkNoise, brownNoise, clamp } f
 import { ONESHOTS, oneShotData } from './oneshots.js';
 import { LOOPS, loopBufferJobs } from './loops.js';
 import { Music } from './music.js';
+import { buildRecordedEngine, SR as REC_SR } from './recorded.js';
+import { ENGINE_LOOP } from './cars.js';
 
 const MAX_VOICES = 28;
 // The two DynamicsCompressor stages add automatic make-up gain: measured small-signal gain of the
@@ -136,7 +138,13 @@ export class AudioEngine {
     });
   }
   dataBuffer(key, make) { return cachedBuffer(key, this.sr, make); }
-  oneShotBuffer(name, v) { return cachedBuffer('os_' + name + '_' + v, this.sr, (sr) => oneShotData(name, v, sr)); }
+  // recorded files (src/audio/recorded.js, set as this.recorded by index.js) replace the synth's variations of the same one-shot
+  oneShotBuffer(name, v) {
+    const rec = this.recorded?.oneshots[name];
+    if (rec) return cachedBuffer('rec_os_' + name + '_' + v, REC_SR, () => rec[v].samples);   // at the files' own rate
+    return cachedBuffer('os_' + name + '_' + v, this.sr, (sr) => oneShotData(name, v, sr));
+  }
+  variations(name) { return this.recorded?.oneshots[name]?.length || ONESHOTS[name].vars; }
 
   setMix(m) {
     const t = this.now();
@@ -210,7 +218,7 @@ export class AudioEngine {
     if (last && now + delay - last.t < 0.03) { last.n++; gain *= Math.pow(0.6, last.n); }
     else this.lastStart[name] = { t: now + delay, n: 0 };
 
-    const v = this.rr[name] = ((this.rr[name] === undefined ? -1 : this.rr[name]) + 1) % def.vars;
+    const v = this.rr[name] = ((this.rr[name] === undefined ? -1 : this.rr[name]) + 1) % this.variations(name);
     const src = ctx.createBufferSource(); const sample = this.privateMix?.shot(name, v, o.sample);
     src.buffer = sample || this.oneShotBuffer(name, v);
     if (sample) gain *= (o.sampleGain ?? def.peak) / .763;
@@ -233,7 +241,10 @@ export class AudioEngine {
   loop(name, opts) {
     const def = LOOPS[name]; if (!def) return null;
     const ctx = this.ctx, o = opts || {}, E = this;
-    const inst = this.privateMix?.loop(this, name, o.sample) || def.build(this);
+    // a car engine whose family has recorded cells plays them (levelled like the Godot export: ENGINE_LOOP.level, not this loop's)
+    const rec = name === 'engine' && o.family && this.recorded?.engines[o.family];
+    const inst = this.privateMix?.loop(this, name, o.sample)
+      || (rec ? buildRecordedEngine(this, o.family, rec.cells, ENGINE_LOOP.level / def.level) : def.build(this));
     const user = ctx.createGain(); user.gain.value = 0;
     const pos = ctx.createGain(), pn = ctx.createStereoPanner(), send = ctx.createGain(); send.gain.value = def.send || 0;
     inst.out.connect(user); user.connect(pos);

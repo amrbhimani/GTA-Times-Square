@@ -9,10 +9,14 @@ extends SceneTree
 ##   passby   listener at the kerb 4 m from the lane: a sedan passes at 50 km/h, then an suv at 90 km/h, then a supercar at 120 km/h
 ##   events   the mix: 3 s of bed alone, a run to 80 km/h, a handbrake turn, a stop, door open / close, impacts at 3 / 8 / 15 / 25 m/s,
 ##            pistol shots at 8 m and 40 m, footsteps, the player's rifle, a rocket blast 40 m away; music on
+##   voices   every variation of the recorded one-shots (tools/audio-recorded: police shouts, hurt voices, screams, crashes, skids)
+##            in round-robin order, one every VOICE_STEP s, 6 m in front of the listener
 ## The log is one CSV line per frame: t, speed m/s, throttle, brake, handbrake, engine revs 0..1, load, attenuation, firing Hz, rpm,
 ## gear, rear / front slip angle (rad), screech level, the mixer's smoothed car-audio cost (us per frame).
 
 const DT := 1.0 / 60.0
+const VOICE_SOUNDS := ["police_shout", "person_hit_voice", "scream", "crash_heavy", "crash_light", "tire_skid"]
+const VOICE_STEP := 2.4     # s between two sounds of the voices scenario (the longest recording is 3.0 s with its tail)
 
 var scn := "drive"
 var log_path := ""
@@ -64,6 +68,8 @@ func _initialize() -> void:
 			script_end = 35.0
 			_spawn("sedan", 0.0, 0.0)
 			mixer.in_car = true
+		"voices":
+			script_end = 1.0 + VOICE_STEP * _voice_list().size() + 2.0
 	rows.append("t,speed,throttle,brake,handbrake,rate,load,att,firing_hz,rpm,gear,slip_r,slip_f,screech,car_usec")
 
 func _spawn(type: String, x: float, z: float, speed: float = 0.0) -> Vehicle:
@@ -176,6 +182,14 @@ func _process(_delta: float) -> bool:
 			if t >= 31.5 and _once("blast"):
 				# (game_session forwards weapons.sfx: a rocket's blast is "blast_outdoor" at gain 7.5)
 				mixer.play("blast_outdoor", {"pos": cam.global_position + Vector3(0.0, 0.0, 40.0), "gain": 7.5})
+		"voices":
+			cam.global_position = Vector3(0.0, 1.6, 0.0)
+			cam.look_at(Vector3(0.0, 1.6, -6.0))
+			var list := _voice_list()
+			var k := int((t - 1.0) / VOICE_STEP)
+			if t >= 1.0 and k < list.size() and _once("voice%d" % k):
+				print("[voices] %.2f s %s" % [t, list[k]])
+				mixer.play(list[k], {"pos": Vector3(0.0, 1.6, -6.0)})
 	sys.update(dt)
 	_log()
 	t += dt
@@ -183,6 +197,16 @@ func _process(_delta: float) -> bool:
 		_save()
 		return true
 	return false
+
+## every variation of every recorded sound, in the order the mixer's round robin plays them
+## (read from audio.json: the mixer loads it in its own _ready, after this scenario is set up)
+func _voice_list() -> Array[String]:
+	var idx: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(AudioMixer.DATA + "audio.json"))
+	var out: Array[String] = []
+	for n in VOICE_SOUNDS:
+		for i in (idx["oneshots"][n]["variations"] as Array).size():
+			out.append(n)
+	return out
 
 func _chase() -> void:
 	var f := Vector3(sin(car.heading), 0.0, cos(car.heading))

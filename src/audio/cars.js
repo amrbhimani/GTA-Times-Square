@@ -69,6 +69,13 @@ export function engineRpms(fam) {
   return out;
 }
 export const cycleSamples = (fam) => Math.round(120 * SR / ENGINE_FAMILIES[fam].rpmRef);
+// whole engine cycles in one loop cell (every cell of a family has this many)
+export const engineLoopCycles = (fam) => Math.max(4, Math.round(LOOP_SECONDS * ENGINE_FAMILIES[fam].rpmRef / 120));
+// the RMS a cell is set to, by design (see LEVEL_IDLE_DB): recorded cells (src/audio/recorded.js) are levelled the same way
+export function engineCellRms(fam, rpm, load) {
+  const f = ENGINE_FAMILIES[fam], r = clamp((rpm - f.idle) / (f.redline - f.idle), 0, 1);
+  return Math.pow(10, (LEVEL_IDLE_DB + LEVEL_RANGE_DB * Math.pow(r, 0.7) - (load > 0.5 ? 0 : OVERRUN_DB)) / 20);
+}
 
 // a filter run over a periodic signal: three passes over the buffer, the last one kept (the filter has settled, the seam is exact)
 function circ(x, mk) {
@@ -108,7 +115,7 @@ function placeEvents(out, sr, fam, events, { load, rpm, wrap, rng }) {
 
 // One loop cell: rpm (real), load 0..1. Returns Float32Array of nCycles * cycleSamples samples (file at SR, pitch_scale 1 = rpmRef).
 export function engineCell(fam, rpm, load, refScale = 0) {
-  const f = ENGINE_FAMILIES[fam], P = cycleSamples(fam), nC = Math.max(4, Math.round(LOOP_SECONDS * f.rpmRef / 120));
+  const f = ENGINE_FAMILIES[fam], P = cycleSamples(fam), nC = engineLoopCycles(fam);
   const sr = P * rpm / 120, n = P * nC, x = new Float32Array(n);
   const rng = makeRand(f.seed * 1000 + Math.round(rpm) + (load > 0.5 ? 7 : 0));
   const r = clamp((rpm - f.idle) / (f.redline - f.idle), 0, 1);
@@ -148,7 +155,7 @@ export function engineCell(fam, rpm, load, refScale = 0) {
   if (refScale > 0) {
     // level by design, not by where the resonances happen to fall: RMS rises with revs, the overrun sits OVERRUN_DB under the pull
     let ms = 0; for (let i = 0; i < n; i++) ms += y[i] * y[i];
-    const want = Math.pow(10, (LEVEL_IDLE_DB + LEVEL_RANGE_DB * Math.pow(r, 0.7) - (load > 0.5 ? 0 : OVERRUN_DB)) / 20);
+    const want = engineCellRms(fam, rpm, load);
     const g = want / Math.sqrt(ms / n);
     for (let i = 0; i < n; i++) y[i] *= g;
   }

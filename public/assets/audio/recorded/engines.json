@@ -1,0 +1,841 @@
+{
+ "version": 1,
+ "sampleRate": 44100,
+ "families": {
+  "i4_small": {
+   "cycleSamples": 2205,
+   "loopSamples": 52920,
+   "cylinders": 4,
+   "recordedIdle": 673,
+   "recordedTop": 2551,
+   "files": {
+    "0_1": {
+     "file": "engines/i4_small_r0_l1.wav",
+     "rpm": 850,
+     "load": 1,
+     "cycles": 10,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 668,
+     "pitch": 1.272
+    },
+    "1_1": {
+     "file": "engines/i4_small_r1_l1.wav",
+     "rpm": 1285,
+     "load": 1,
+     "cycles": 12,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 886,
+     "pitch": 1.45
+    },
+    "2_1": {
+     "file": "engines/i4_small_r2_l1.wav",
+     "rpm": 1941,
+     "load": 1,
+     "cycles": 37,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1122,
+     "pitch": 1.73
+    },
+    "3_1": {
+     "file": "engines/i4_small_r3_l1.wav",
+     "rpm": 2934,
+     "load": 1,
+     "cycles": 14,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1492,
+     "pitch": 1.966
+    },
+    "4_1": {
+     "file": "engines/i4_small_r4_l1.wav",
+     "rpm": 4433,
+     "load": 1,
+     "cycles": 9,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1928,
+     "pitch": 2.299
+    },
+    "5_1": {
+     "file": "engines/i4_small_r5_l1.wav",
+     "rpm": 6700,
+     "load": 1,
+     "cycles": 7,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 2536,
+     "pitch": 2.642
+    },
+    "0_0": {
+     "file": "engines/i4_small_r0_l0.wav",
+     "rpm": 850,
+     "load": 0,
+     "cycles": 10,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 668,
+     "pitch": 1.272
+    },
+    "1_0": {
+     "file": "engines/i4_small_r1_l0.wav",
+     "rpm": 1285,
+     "load": 0,
+     "cycles": 6,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 890,
+     "pitch": 1.444
+    },
+    "2_0": {
+     "file": "engines/i4_small_r2_l0.wav",
+     "rpm": 1941,
+     "load": 0,
+     "cycles": 26,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1153,
+     "pitch": 1.683
+    },
+    "3_0": {
+     "file": "engines/i4_small_r3_l0.wav",
+     "rpm": 2934,
+     "load": 0,
+     "cycles": 13,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1509,
+     "pitch": 1.944
+    },
+    "4_0": {
+     "file": "engines/i4_small_r4_l0.wav",
+     "rpm": 4433,
+     "load": 0,
+     "cycles": 16,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1955,
+     "pitch": 2.268
+    },
+    "5_0": {
+     "file": "engines/i4_small_r5_l0.wav",
+     "rpm": 6700,
+     "load": 0,
+     "cycles": 6,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 2498,
+     "pitch": 2.682
+    }
+   },
+   "sources": [
+    {
+     "id": "fs_522221",
+     "kind": "freesound",
+     "sound": 522221,
+     "author": "Nox_Sound",
+     "title": "Vehicle_Car_Peugeot_308_Acceleration_Idle_Mono.wav",
+     "licence": "CC0 1.0",
+     "cyl": 4,
+     "note": "Peugeot 308 four, free revs from idle",
+     "comb": 8
+    }
+   ]
+  },
+  "i4": {
+   "cycleSamples": 2205,
+   "loopSamples": 52920,
+   "cylinders": 4,
+   "recordedIdle": 673,
+   "recordedTop": 2551,
+   "files": {
+    "0_1": {
+     "file": "engines/i4_r0_l1.wav",
+     "rpm": 750,
+     "load": 1,
+     "cycles": 10,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 668,
+     "pitch": 1.123
+    },
+    "1_1": {
+     "file": "engines/i4_r1_l1.wav",
+     "rpm": 1152,
+     "load": 1,
+     "cycles": 12,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 886,
+     "pitch": 1.3
+    },
+    "2_1": {
+     "file": "engines/i4_r2_l1.wav",
+     "rpm": 1768,
+     "load": 1,
+     "cycles": 37,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1122,
+     "pitch": 1.576
+    },
+    "3_1": {
+     "file": "engines/i4_r3_l1.wav",
+     "rpm": 2715,
+     "load": 1,
+     "cycles": 14,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1492,
+     "pitch": 1.82
+    },
+    "4_1": {
+     "file": "engines/i4_r4_l1.wav",
+     "rpm": 4168,
+     "load": 1,
+     "cycles": 9,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1928,
+     "pitch": 2.162
+    },
+    "5_1": {
+     "file": "engines/i4_r5_l1.wav",
+     "rpm": 6400,
+     "load": 1,
+     "cycles": 7,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 2536,
+     "pitch": 2.524
+    },
+    "0_0": {
+     "file": "engines/i4_r0_l0.wav",
+     "rpm": 750,
+     "load": 0,
+     "cycles": 10,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 668,
+     "pitch": 1.123
+    },
+    "1_0": {
+     "file": "engines/i4_r1_l0.wav",
+     "rpm": 1152,
+     "load": 0,
+     "cycles": 6,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 890,
+     "pitch": 1.294
+    },
+    "2_0": {
+     "file": "engines/i4_r2_l0.wav",
+     "rpm": 1768,
+     "load": 0,
+     "cycles": 26,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1153,
+     "pitch": 1.533
+    },
+    "3_0": {
+     "file": "engines/i4_r3_l0.wav",
+     "rpm": 2715,
+     "load": 0,
+     "cycles": 13,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1509,
+     "pitch": 1.799
+    },
+    "4_0": {
+     "file": "engines/i4_r4_l0.wav",
+     "rpm": 4168,
+     "load": 0,
+     "cycles": 16,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 1955,
+     "pitch": 2.132
+    },
+    "5_0": {
+     "file": "engines/i4_r5_l0.wav",
+     "rpm": 6400,
+     "load": 0,
+     "cycles": 6,
+     "sparse": false,
+     "from": [
+      "fs_522221"
+     ],
+     "rpmUsed": 2498,
+     "pitch": 2.562
+    }
+   },
+   "sources": [
+    {
+     "id": "fs_522221",
+     "kind": "freesound",
+     "sound": 522221,
+     "author": "Nox_Sound",
+     "title": "Vehicle_Car_Peugeot_308_Acceleration_Idle_Mono.wav",
+     "licence": "CC0 1.0",
+     "cyl": 4,
+     "note": "Peugeot 308 four, free revs from idle (shared with i4_small; the sedan's grid maps it lower)",
+     "comb": 8
+    }
+   ]
+  },
+  "v8_truck": {
+   "cycleSamples": 2205,
+   "loopSamples": 52920,
+   "cylinders": 8,
+   "recordedIdle": 774,
+   "recordedTop": 2840,
+   "files": {
+    "0_1": {
+     "file": "engines/v8_truck_r0_l1.wav",
+     "rpm": 650,
+     "load": 1,
+     "cycles": 37,
+     "sparse": false,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 773,
+     "pitch": 0.841
+    },
+    "1_1": {
+     "file": "engines/v8_truck_r1_l1.wav",
+     "rpm": 1007,
+     "load": 1,
+     "cycles": 6,
+     "sparse": false,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 871,
+     "pitch": 1.156
+    },
+    "2_1": {
+     "file": "engines/v8_truck_r2_l1.wav",
+     "rpm": 1560,
+     "load": 1,
+     "cycles": 3,
+     "sparse": true,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 1569,
+     "pitch": 0.994
+    },
+    "3_1": {
+     "file": "engines/v8_truck_r3_l1.wav",
+     "rpm": 2417,
+     "load": 1,
+     "cycles": 8,
+     "sparse": false,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 1695,
+     "pitch": 1.426
+    },
+    "4_1": {
+     "file": "engines/v8_truck_r4_l1.wav",
+     "rpm": 3744,
+     "load": 1,
+     "cycles": 175,
+     "sparse": false,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 2156,
+     "pitch": 1.737
+    },
+    "5_1": {
+     "file": "engines/v8_truck_r5_l1.wav",
+     "rpm": 5800,
+     "load": 1,
+     "cycles": 27,
+     "sparse": false,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 2774,
+     "pitch": 2.091
+    },
+    "0_0": {
+     "file": "engines/v8_truck_r0_l0.wav",
+     "rpm": 650,
+     "load": 0,
+     "cycles": 37,
+     "sparse": false,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 773,
+     "overrun": "derived",
+     "pitch": 0.841
+    },
+    "1_0": {
+     "file": "engines/v8_truck_r1_l0.wav",
+     "rpm": 1007,
+     "load": 0,
+     "cycles": 6,
+     "sparse": false,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 871,
+     "overrun": "derived",
+     "pitch": 1.156
+    },
+    "2_0": {
+     "file": "engines/v8_truck_r2_l0.wav",
+     "rpm": 1560,
+     "load": 0,
+     "cycles": 3,
+     "sparse": true,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 1569,
+     "overrun": "derived",
+     "pitch": 0.994
+    },
+    "3_0": {
+     "file": "engines/v8_truck_r3_l0.wav",
+     "rpm": 2417,
+     "load": 0,
+     "cycles": 8,
+     "sparse": false,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 1695,
+     "overrun": "derived",
+     "pitch": 1.426
+    },
+    "4_0": {
+     "file": "engines/v8_truck_r4_l0.wav",
+     "rpm": 3744,
+     "load": 0,
+     "cycles": 175,
+     "sparse": false,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 2156,
+     "overrun": "derived",
+     "pitch": 1.737
+    },
+    "5_0": {
+     "file": "engines/v8_truck_r5_l0.wav",
+     "rpm": 5800,
+     "load": 0,
+     "cycles": 27,
+     "sparse": false,
+     "from": [
+      "fs_141459"
+     ],
+     "rpmUsed": 2774,
+     "overrun": "derived",
+     "pitch": 2.091
+    }
+   },
+   "sources": [
+    {
+     "id": "fs_141459",
+     "kind": "freesound",
+     "sound": 141459,
+     "author": "escortmarius",
+     "title": "auto5.wav",
+     "licence": "CC0 1.0",
+     "cyl": 8,
+     "note": "onboard, idle then gentle full-throttle pulls through four gears (engine unnamed; the spectrum is a V8's comb): the lazy truck V8",
+     "overrun": "derived"
+    }
+   ]
+  },
+  "v8_police": {
+   "cycleSamples": 2205,
+   "loopSamples": 52920,
+   "cylinders": 8,
+   "recordedIdle": 914,
+   "recordedTop": 4494,
+   "files": {
+    "0_1": {
+     "file": "engines/v8_police_r0_l1.wav",
+     "rpm": 700,
+     "load": 1,
+     "cycles": 40,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 914,
+     "pitch": 0.766
+    },
+    "1_1": {
+     "file": "engines/v8_police_r1_l1.wav",
+     "rpm": 1083,
+     "load": 1,
+     "cycles": 6,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 1260,
+     "pitch": 0.86
+    },
+    "2_1": {
+     "file": "engines/v8_police_r2_l1.wav",
+     "rpm": 1675,
+     "load": 1,
+     "cycles": 74,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 1820,
+     "pitch": 0.92
+    },
+    "3_1": {
+     "file": "engines/v8_police_r3_l1.wav",
+     "rpm": 2591,
+     "load": 1,
+     "cycles": 42,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 2372,
+     "pitch": 1.092
+    },
+    "4_1": {
+     "file": "engines/v8_police_r4_l1.wav",
+     "rpm": 4008,
+     "load": 1,
+     "cycles": 20,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 3261,
+     "pitch": 1.229
+    },
+    "5_1": {
+     "file": "engines/v8_police_r5_l1.wav",
+     "rpm": 6200,
+     "load": 1,
+     "cycles": 31,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 4433,
+     "pitch": 1.399
+    },
+    "0_0": {
+     "file": "engines/v8_police_r0_l0.wav",
+     "rpm": 700,
+     "load": 0,
+     "cycles": 40,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 914,
+     "pitch": 0.766
+    },
+    "1_0": {
+     "file": "engines/v8_police_r1_l0.wav",
+     "rpm": 1083,
+     "load": 0,
+     "cycles": 6,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 1245,
+     "pitch": 0.87
+    },
+    "2_0": {
+     "file": "engines/v8_police_r2_l0.wav",
+     "rpm": 1675,
+     "load": 0,
+     "cycles": 9,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 1780,
+     "pitch": 0.941
+    },
+    "3_0": {
+     "file": "engines/v8_police_r3_l0.wav",
+     "rpm": 2591,
+     "load": 0,
+     "cycles": 11,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 2485,
+     "pitch": 1.043
+    },
+    "4_0": {
+     "file": "engines/v8_police_r4_l0.wav",
+     "rpm": 4008,
+     "load": 0,
+     "cycles": 51,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 2862,
+     "pitch": 1.4
+    },
+    "5_0": {
+     "file": "engines/v8_police_r5_l0.wav",
+     "rpm": 6200,
+     "load": 0,
+     "cycles": 7,
+     "sparse": false,
+     "from": [
+      "fs_438069"
+     ],
+     "rpmUsed": 4297,
+     "pitch": 1.443
+    }
+   },
+   "sources": [
+    {
+     "id": "fs_438069",
+     "kind": "freesound",
+     "sound": 438069,
+     "author": "craigsmith",
+     "title": "G13.2-12-Bullitt Revs.wav",
+     "licence": "CC0 1.0",
+     "cyl": 8,
+     "note": "Ford Mustang Bullitt V8, idle and free revs"
+    }
+   ]
+  },
+  "v12": {
+   "cycleSamples": 1764,
+   "loopSamples": 52920,
+   "cylinders": 8,
+   "recordedIdle": 1082,
+   "recordedTop": 8362,
+   "files": {
+    "0_1": {
+     "file": "engines/v12_r0_l1.wav",
+     "rpm": 1000,
+     "load": 1,
+     "cycles": 90,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 1091,
+     "pitch": 0.917
+    },
+    "1_1": {
+     "file": "engines/v12_r1_l1.wav",
+     "rpm": 1552,
+     "load": 1,
+     "cycles": 43,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 1906,
+     "pitch": 0.814
+    },
+    "2_1": {
+     "file": "engines/v12_r2_l1.wav",
+     "rpm": 2408,
+     "load": 1,
+     "cycles": 12,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 2491,
+     "pitch": 0.967
+    },
+    "3_1": {
+     "file": "engines/v12_r3_l1.wav",
+     "rpm": 3737,
+     "load": 1,
+     "cycles": 22,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 3587,
+     "pitch": 1.042
+    },
+    "4_1": {
+     "file": "engines/v12_r4_l1.wav",
+     "rpm": 5800,
+     "load": 1,
+     "cycles": 49,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 5508,
+     "pitch": 1.053
+    },
+    "5_1": {
+     "file": "engines/v12_r5_l1.wav",
+     "rpm": 9000,
+     "load": 1,
+     "cycles": 7,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 8473,
+     "pitch": 1.062
+    },
+    "0_0": {
+     "file": "engines/v12_r0_l0.wav",
+     "rpm": 1000,
+     "load": 0,
+     "cycles": 90,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 1091,
+     "pitch": 0.917
+    },
+    "1_0": {
+     "file": "engines/v12_r1_l0.wav",
+     "rpm": 1552,
+     "load": 0,
+     "cycles": 9,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 1831,
+     "pitch": 0.848
+    },
+    "2_0": {
+     "file": "engines/v12_r2_l0.wav",
+     "rpm": 2408,
+     "load": 0,
+     "cycles": 9,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 2431,
+     "pitch": 0.991
+    },
+    "3_0": {
+     "file": "engines/v12_r3_l0.wav",
+     "rpm": 3737,
+     "load": 0,
+     "cycles": 12,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 3694,
+     "pitch": 1.012
+    },
+    "4_0": {
+     "file": "engines/v12_r4_l0.wav",
+     "rpm": 5800,
+     "load": 0,
+     "cycles": 20,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 5565,
+     "pitch": 1.042
+    },
+    "5_0": {
+     "file": "engines/v12_r5_l0.wav",
+     "rpm": 9000,
+     "load": 0,
+     "cycles": 23,
+     "sparse": false,
+     "from": [
+      "fs_241083"
+     ],
+     "rpmUsed": 8296,
+     "pitch": 1.085
+    }
+   },
+   "sources": [
+    {
+     "id": "fs_241083",
+     "kind": "freesound",
+     "sound": 241083,
+     "author": "PritzProductions",
+     "title": "Ferrari 360 Spider - engine sound",
+     "licence": "CC0 1.0",
+     "cyl": 8,
+     "note": "Ferrari 360 flat-plane V8 (the supercar family), idle and free revs",
+     "comb": 4
+    }
+   ]
+  }
+ }
+}

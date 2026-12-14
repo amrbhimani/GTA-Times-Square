@@ -38,6 +38,8 @@ const makeTimesSquareMix = () => null;
 import { AudioEngine, prewarmJobs } from './engine.js';
 import { ONESHOTS, ONESHOT_NAMES } from './oneshots.js';
 import { LOOPS, LOOP_NAMES } from './loops.js';
+import { loadRecorded } from './recorded.js';
+import { ENGINE_OF_TYPE } from './cars.js';
 
 const ALIAS = {
   gunshot: 'pistol_shot', shot: 'pistol_shot', pistol: 'pistol_shot', dry_fire: 'pistol_dry', casing: 'shell_casing', shell: 'shell_casing',
@@ -52,6 +54,7 @@ const WANTED_INTENSITY = [0, 0.4, 0.58, 0.72, 0.86, 1];
 export async function create(G) {
   const sampleBank = G.level.brand ? await loadPrivateMix(G.params) : null;
   const privateMix = sampleBank?.has('shot') ? sampleBank : null;
+  const recorded = await loadRecorded();   // voices, crashes, skids and engine cells (shared with the Godot export)
   let stage = null, hitReaction = null, engine = null, camera = G.camera || null, manualIntensity = false, intensity = 0, wanted = 0, sirenEvent = null;
   const mix = { master: 1, music: 0.5, sfx: 1, ambience: 0.7 };
   const handles = [];           // every live loop handle, attached to the engine once it exists
@@ -66,7 +69,7 @@ export async function create(G) {
     let ctx = null;
     try { ctx = new AC({ sampleRate: 48000, latencyHint: 'interactive' }); } catch { try { ctx = new AC(); } catch { return false; } }
     try {
-      engine = new AudioEngine(ctx); engine.privateMix = sampleBank; engine.camera = camera;
+      engine = new AudioEngine(ctx); engine.privateMix = sampleBank; engine.recorded = recorded; engine.camera = camera;
       if (privateMix) stage = makeTimesSquareMix(G,engine,privateMix);
       engine.setMix(mix);
       if (G.level.brand) hitReaction = makeHitReactions(engine);
@@ -79,11 +82,11 @@ export async function create(G) {
   }
   function attach(h) {
     if (h._stopped || h._real || !engine) return;
-    h._real = engine.loop(h.name, { pos: h._pos, gain: h._gain, rate: h._rate, sample: h._sample });
+    h._real = engine.loop(h.name, { pos: h._pos, gain: h._gain, rate: h._rate, sample: h._sample, family: h._family });
   }
   function makeHandle(name, o) {
     const h = {
-      name, _sample:o?.sample, _real: null, _stopped: false, _gain: o && o.gain !== undefined ? o.gain : 1, _rate: o && o.rate, _pos: null,
+      name, _sample:o?.sample, _family:o?.family, _real: null, _stopped: false, _gain: o && o.gain !== undefined ? o.gain : 1, _rate: o && o.rate, _pos: null,
       setGain(g) { h._gain = g; if (h._real) h._real.setGain(g); return h; },
       setRate(r) { h._rate = r; if (h._real) h._real.setRate(r); return h; },
       setLoad(l) { if (h._real) h._real.setLoad(l); return h; },   // engine only: throttle 0..1
@@ -207,7 +210,7 @@ export async function create(G) {
         const motorGain = startSound ? Math.min(1,Math.max(0,1+(engine.now()-startSound.end)/.36)) : 1;
         if (startSound && motorGain===1) startingMotors.delete(v);
         if (!c.eng) {
-          c.eng = makeHandle('engine', {pos:v.pos, gain:motorGain, sample:v.type==='supercar' ? 'superMotor' : 'motor'});
+          c.eng = makeHandle('engine', {pos:v.pos, gain:motorGain, sample:v.type==='supercar' ? 'superMotor' : 'motor', family:ENGINE_OF_TYPE[v.type]});
           c.tires = makeHandle('tires_wet', {pos:v.pos, gain:1, rate:0});
         } else if (motorGain!==c.eng._gain) c.eng.setGain(motorGain);
         const sp = Math.abs(v.speed || 0), ct = v.controls || {}, th = Math.abs(ct.throttle || 0);
@@ -331,7 +334,11 @@ export async function create(G) {
   if (ev) {
     // The private mix selects the weapon recording. The original mix varies shot pitch.
     ev.on('shot', (e) => { if (e && e.sound === false) return; const p = e && e.pos; play('pistol_shot', { pos: p, sample: ({rifle:'rifle',sniper:'sniper',shotgun:'shotgun'})[e?.weapon], rate: privateMix ? 1 : (e && e.rate) || 1, gain: (e && e.gain) || 1 }); if (p) play('shell_casing', { pos: p, delay: 0.38, gain: 0.9 }); });
-    ev.on('weapon_hit_person', ({target, weapon}) => hitReaction?.(target, weapon));
+    // a person hit by a weapon cries out (as the Godot mixer does: person_hit_voice at gain 1.2); the branded mix has its own reactions
+    ev.on('weapon_hit_person', ({target, weapon}) => {
+      if (hitReaction) hitReaction(target, weapon);
+      else if (target?.char?.pos) play('person_hit_voice', { pos: target.char.pos, gain: 1.2 });
+    });
     ev.on('impact', (e) => {
       if (!e) return; const s = e.surface;
       const n = s === 'metal' ? 'impact_metal' : s === 'glass' ? 'impact_glass' : s === 'body' ? 'impact_body' : s === 'water' ? 'splash' : 'impact_concrete';

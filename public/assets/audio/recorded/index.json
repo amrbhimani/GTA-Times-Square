@@ -1,0 +1,220 @@
+{
+ "version": 1,
+ "sampleRate": 44100,
+ "sounds": {
+  "police_shout": [
+   {
+    "file": "oneshots/police_freeze.wav",
+    "id": "police_freeze",
+    "kind": "tts",
+    "seconds": 1.5732,
+    "voice": "callum",
+    "text": "[shouting] Police! Freeze!"
+   },
+   {
+    "file": "oneshots/police_hands.wav",
+    "id": "police_hands",
+    "kind": "tts",
+    "seconds": 1.6413,
+    "voice": "christopher",
+    "text": "[shouting] Hands where I can see them!"
+   },
+   {
+    "file": "oneshots/police_out_car.wav",
+    "id": "police_out_car",
+    "kind": "tts",
+    "seconds": 1.7763,
+    "voice": "roger",
+    "text": "[shouting] Get out of the car! Now!"
+   },
+   {
+    "file": "oneshots/police_stop.wav",
+    "id": "police_stop",
+    "kind": "tts",
+    "seconds": 1.9091,
+    "voice": "sarah",
+    "text": "[shouting] Stop right there! Don't move!"
+   },
+   {
+    "file": "oneshots/police_ground.wav",
+    "id": "police_ground",
+    "kind": "tts",
+    "seconds": 1.1621,
+    "voice": "callum",
+    "text": "[shouting] Get on the ground!"
+   },
+   {
+    "file": "oneshots/police_drop.wav",
+    "id": "police_drop",
+    "kind": "tts",
+    "seconds": 1.0854,
+    "voice": "christopher",
+    "text": "[shouting] Drop the weapon!"
+   }
+  ],
+  "person_hit_voice": [
+   {
+    "file": "oneshots/hurt_m_oof.wav",
+    "id": "hurt_m_oof",
+    "kind": "sfx",
+    "seconds": 1,
+    "text": "a single adult man grunts sharply in pain from a punch, one short 'oof', close microphone, dry, no music, no other sounds"
+   },
+   {
+    "file": "oneshots/hurt_f_yelp.wav",
+    "id": "hurt_f_yelp",
+    "kind": "sfx",
+    "seconds": 1,
+    "text": "a single adult woman yelps in pain from being hit, one short 'ah!', close microphone, dry, no music, no other sounds"
+   },
+   {
+    "file": "oneshots/hurt_m_agh.wav",
+    "id": "hurt_m_agh",
+    "kind": "sfx",
+    "seconds": 1.2,
+    "text": "a single adult man cries out in pain, one short 'aagh!', hurt, close microphone, dry, no music, no other sounds"
+   },
+   {
+    "file": "oneshots/hurt_m_groan.wav",
+    "id": "hurt_m_groan",
+    "kind": "sfx",
+    "seconds": 1.5,
+    "text": "a single adult man groans in pain after being shot, one short pained groan, close microphone, dry, no music, no other sounds"
+   },
+   {
+    "file": "oneshots/hurt_f_ow.wav",
+    "id": "hurt_f_ow",
+    "kind": "sfx",
+    "seconds": 1,
+    "text": "a single adult woman cries out in pain, one short 'ow!', close microphone, dry, no music, no other sounds"
+   }
+  ],
+  "scream": [
+   {
+    "file": "oneshots/scream_f.wav",
+    "id": "scream_f",
+    "kind": "sfx",
+    "seconds": 1.6,
+    "text": "a single adult woman screams in terror, one short scream, outdoors, no music, no other sounds"
+   },
+   {
+    "file": "oneshots/scream_m.wav",
+    "id": "scream_m",
+    "kind": "sfx",
+    "seconds": 1.4,
+    "text": "a single adult man screams in fear and pain, one short yell, outdoors, no music, no other sounds"
+   },
+   {
+    "file": "oneshots/scream_f2.wav",
+    "id": "scream_f2",
+    "kind": "sfx",
+    "seconds": 1.4,
+    "text": "a single young woman shrieks in panic, one short shriek, outdoors, no music, no other sounds"
+   }
+  ],
+  "crash_heavy": [
+   {
+    "file": "oneshots/fs_237375.wav",
+    "id": "fs_237375",
+    "kind": "freesound",
+    "seconds": 2.8661,
+    "sound": 237375,
+    "author": "squareal",
+    "title": "Car Crash",
+    "licence": "CC0 1.0",
+    "trim": [
+     0.41,
+     3.7
+    ]
+   },
+   {
+    "file": "oneshots/fs_346299.wav",
+    "id": "fs_346299",
+    "kind": "freesound",
+    "seconds": 3.0247,
+    "sound": 346299,
+    "author": "PauliusI",
+    "title": "Car Crash_EXT.wav",
+    "licence": "CC0 1.0",
+    "trim": [
+     3.6,
+     7.2
+    ]
+   },
+   {
+    "file": "oneshots/fs_420356.wav",
+    "id": "fs_420356",
+    "kind": "freesound",
+    "seconds": 2.0764,
+    "sound": 420356,
+    "author": "CogFireStudios",
+    "title": "Crash.wav",
+    "licence": "CC0 1.0",
+    "trim": [
+     0,
+     2.45
+    ]
+   }
+  ],
+  "crash_light": [
+   {
+    "file": "oneshots/fs_151624.wav",
+    "id": "fs_151624",
+    "kind": "freesound",
+    "seconds": 0.5398,
+    "sound": 151624,
+    "author": "qubodup",
+    "title": "Clank Car Crash Collision",
+    "licence": "CC0 1.0",
+    "trim": [
+     0,
+     null
+    ]
+   },
+   {
+    "file": "oneshots/fs_340539.wav",
+    "id": "fs_340539",
+    "kind": "freesound",
+    "seconds": 0.3295,
+    "sound": 340539,
+    "author": "mickyman5000",
+    "title": "Car_Door_Hit.wav",
+    "licence": "CC0 1.0",
+    "trim": [
+     0.09,
+     0.42
+    ]
+   }
+  ],
+  "tire_skid": [
+   {
+    "file": "oneshots/fs_104026.wav",
+    "id": "fs_104026",
+    "kind": "freesound",
+    "seconds": 1.5654,
+    "sound": 104026,
+    "author": "RutgerMuller",
+    "title": "Tires Squeaking.aif",
+    "licence": "CC0 1.0",
+    "trim": [
+     0.05,
+     null
+    ]
+   },
+   {
+    "file": "oneshots/fs_536769.wav",
+    "id": "fs_536769",
+    "kind": "freesound",
+    "seconds": 1.5801,
+    "sound": 536769,
+    "author": "egomassive",
+    "title": "Tire.ogg",
+    "licence": "CC0 1.0",
+    "trim": [
+     0.08,
+     null
+    ]
+   }
+  ]
+ }
+}
