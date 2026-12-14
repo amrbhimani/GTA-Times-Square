@@ -2,31 +2,27 @@ class_name GameCharacter
 extends Node3D
 ## A person: the lead, the robber, a police officer or a pedestrian (port of src/characters/index.js spawn()). Loads the skinned
 ## .glb of a variant (Skeleton3D + MeshInstance3D, joints named after rig.json), dresses it in the retro console material
-## (ch_ps2_retro) or, for the lead, the hero materials (skin / cloth / jacket / hair / fur / eye shaders), and animates it every
-## frame by writing bone poses directly (CharAnim: procedural, and for characters with use_mocap the lead's motion-capture
-## locomotion with foot planting).
+## (ch_ps2_retro) and animates it every frame by writing bone poses directly (CharAnim: procedural).
+## The lead (kind "player") is LeadAnim's instead: his own model, animated by motion clips through an AnimationTree, with
+## CharAnim's pose (still computed here every frame) retargeted in where no clip fits.
 ##
 ## Drop-in for PlaceholderCharacter (what Player / police / downed.gd / weapons.gd call):
 ##   heading (r/w, the way he should face: the body turns to it), position / rotation (the node), set_state(name), play(name, arg),
 ##   set_motion({speed, strafe, aiming, pitch, crouch}), head_pos(), jump (Dictionary or null), visible.
 ## Beyond that (the JS character object):
 ##   kind ('player' | 'robber' | 'cop' | 'ped'), variant, state ('normal' | 'hidden' | 'driving' | 'dead'),
-##   set_weapon(id) / weapon_id / has_gun, muzzle() -> Vector3, set_jacket(on), set_prop(name, on, side), set_variant(v),
-##   pose ('' | 'look' | 'photo' | 'sit') + seat_h, bend / bend_side / seat_t / reach / feet_t (door sequences), move_intent,
-##   stop_remain, stowed, use_mocap, update(dt) (called by _process unless auto_update is false), radius, height.
+##   set_weapon(id) / weapon_id / has_gun, muzzle() -> Vector3, set_prop(name, on, side), set_variant(v),
+##   pose ('' | 'look' | 'photo' | 'sit') + seat_h, bend / seat_t / reach / feet_t (door sequences), stowed,
+##   update(dt) (called by _process unless auto_update is false), radius, height.
 ## play(): 'shoot' 'hit' (arg: where from) 'die' 'hands_up' 'hands_down' 'enter_car' 'exit_car' 'reload' (arg: seconds)
 ##   'punch' (arg 'L' | 'R') 'slash' 'throw' 'idle'.
 
 const SHADER_RETRO := preload("res://shaders/characters/ch_ps2_retro.gdshader")
-const SHADER_SKIN := preload("res://shaders/characters/ch_hero_skin.gdshader")
-const SHADER_CLOTH := preload("res://shaders/characters/ch_hero_cloth.gdshader")
-const SHADER_HAIR := preload("res://shaders/characters/ch_hero_hair.gdshader")
-const SHADER_EYE := preload("res://shaders/characters/ch_hero_eye.gdshader")
-const HERO_DIR := "res://assets/characters/hero/"
 const PED_BASE := 56
 const FILL := 2.1
 const BLOB_W := 1.0
 const BLOB_D := 0.78
+const HEAD_POINT := Vector3(0, 0.09, 0.03)   # the point head_pos() gives, from the head joint in the head's frame
 
 static var _serial: int = 0
 static var _scenes: Dictionary = {}
@@ -38,7 +34,6 @@ static var fill_base: Color = Color(0.92, 0.98, 1.12)
 static var _fill_now: Vector3 = Vector3.ZERO
 static var _ped_umbrellas: Array = []
 static var _ped_dry: Array = []
-static var debug_plain: bool = false
 static var _phone_mat: StandardMaterial3D = null
 
 # ---- the interface -----------------------------------------------------------------------------------------
@@ -48,6 +43,7 @@ var heading: float = 0.0
 var body_yaw: float = 0.0
 var state: String = "normal"
 var jump: Variant = null            # {phase, kind, t, dur, u, vy, run, gy, drop, fall, from} while jumping (Player._jump), else null
+var foot: Locomotion.Foot = null    # the lead: his steps (Player's Locomotion state: the start or stop clip he follows)
 var motion: Dictionary = {}
 var height: float = 1.8
 var radius: float = 0.35
@@ -60,8 +56,6 @@ var anim: CharAnim.State
 var rig: CharRig
 var spec: Dictionary = {}
 var is_lead: bool = false
-var use_mocap: bool = false
-var mocap_feet: bool = true
 var armed: bool = false
 var sc: float = 1.0                 # spec.build.height (the JS `sc` of the foot maths)
 var scale_y: float = 1.0
@@ -76,13 +70,8 @@ var pose: String = ""
 var seat_h: float = 0.5
 var seat_t: float = -1.0            # >= 0: how far into the seated pose he is (the game drives it in a car door sequence)
 var bend: float = 0.0
-var bend_side: float = 0.0
 var reach: Variant = null           # {L: {w, x, y, z}, R: {...}} hands sent to world points
 var feet_t: Variant = null          # {L: {w, x, y, z, p, yaw | wyaw, out, up}, R: ...}
-var move_intent: float = -1.0
-var foot_support: Callable
-var stop_remain: float = NAN
-var face_yaw: float = NAN
 var wheel_w: float = 1.0
 var stowed: bool = false
 var held_shown: bool = true
@@ -93,7 +82,6 @@ var hold: Dictionary = {}
 var weapon_id: String = "fists"
 var held: Node3D = null
 var slide: Node3D = null
-var jacket: bool = false
 var props: Dictionary = {}
 var last_sole_k: int = 0           # which sole point (heel, ball, toe tip) sole_world() returned
 
@@ -109,26 +97,9 @@ var _acc: float = 0.0
 var _frame: int = 0
 var _yaw_init: bool = false
 var _model_key: String = ""
-var _hero: bool = false
-var wear_outerwear := false
-var _head_wear: Node3D
-var _hood: Node3D
-var _hero_lods: Array = [{}, {}, {}]
-var _hero_mats: Dictionary = {}
-var _eye_mat: ShaderMaterial
-var _breath: float = 0.0
-var _breath_rate: float = 0.24
-var _breath_p: float = 0.0
-var _blink_t: float = 2.0
-var _blink: float = 0.0
-var _sac_t: float = 0.6
-var _sac: Vector2 = Vector2.ZERO
-var _gaze: Vector2 = Vector2.ZERO
-var _life_t: float = 0.0
-var _morphs: Array = []             # [{mesh, blink, expression}]
-var _mats_of_char: Array = []
 var _shadow_on: bool = true
 var _has_blob: bool = true
+var _lead: LeadAnim = null
 
 func _init(p_kind: String = "player", p_variant: int = 0, p_opts: Dictionary = {}) -> void:
 	name = "Character"
@@ -179,7 +150,7 @@ func _build(opts: Dictionary) -> void:
 	spec = _spec_for(kind, variant)
 	match kind:
 		"player":
-			_model_key = "kofi"
+			pass   # (the lead: LeadAnim loads his model)
 		"robber":
 			_model_key = "robber"
 		"cop":
@@ -190,9 +161,6 @@ func _build(opts: Dictionary) -> void:
 			variant = posmod(variant, (CharData.index["specs"]["peds"] as Array).size())
 			_model_key = "ped%d" % variant
 	is_lead = bool(spec.get("lead", false))
-	_hero = is_lead and bool(opts.get("hero", true)) and ResourceLoader.exists(HERO_DIR + "kofi.glb")
-	use_mocap = bool(opts.get("mocap", is_lead))
-	mocap_feet = bool(opts.get("mocap_feet", true))
 	has_fingers = is_lead
 	_serial += 1
 	seed_i = _serial
@@ -208,7 +176,7 @@ func _build(opts: Dictionary) -> void:
 	rig = CharRig.new()
 	model = Node3D.new()
 	model.name = "Model"
-	model.scale = Vector3(scale_xz, scale_y, scale_xz)
+	model.scale = Vector3.ONE if is_lead else Vector3(scale_xz, scale_y, scale_xz)   # (the lead's model is built to his height)
 	add_child(model)
 	_load_model()
 	hold = CharHolds.get_holds()["fists"]
@@ -241,11 +209,20 @@ static func _hash1(n: float) -> float:
 
 # ---- model, skeleton, materials ------------------------------------------------------------------------------
 func _glb_path() -> String:
-	if _hero:
-		return HERO_DIR + "kofi.glb"
 	return "res://assets/characters/%s.glb" % _model_key
 
 func _load_model() -> void:
+	if is_lead:
+		var why := LeadAnim.missing()
+		if why != "":
+			push_error("GameCharacter: the lead cannot be built: " + why)
+			return
+		_lead = LeadAnim.new(self)
+		add_child(_lead)
+		skeleton = _lead.skeleton
+		meshes = _lead.meshes
+		_fill_mats.append_array(_lead.fill_materials)
+		return
 	var path := _glb_path()
 	var ps: PackedScene = _scenes.get(path, null)
 	if ps == null:
@@ -263,10 +240,7 @@ func _load_model() -> void:
 	for c in skeleton.get_children():
 		if c is MeshInstance3D:
 			meshes.append(c as MeshInstance3D)
-	if _hero:
-		_dress_hero()
-	else:
-		_dress_retro()
+	_dress_retro()
 
 static func _retro_material(path: String, atlas: Texture2D) -> ShaderMaterial:
 	if _mats.has(path):
@@ -291,148 +265,6 @@ func _dress_retro() -> void:
 			continue
 		mi.material_override = _retro_material(_glb_path() + ":" + mi.name, tex)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if String(mi.name).contains("jacket"):
-			mi.visible = false
-
-static func _tex(file: String) -> Texture2D:
-	var p := HERO_DIR + file
-	if ResourceLoader.exists(p):
-		return load(p)
-	return null
-
-func _hero_mat(part: String) -> Material:
-	if _mats.has("hero_" + part):
-		return _mats["hero_" + part]
-	var m := ShaderMaterial.new()
-	match part:
-		"head", "body":
-			m.shader = SHADER_SKIN
-			m.set_shader_parameter("albedo_tex", _tex("kofi_%s_albedo.jpg" % part))
-			m.set_shader_parameter("normal_tex", _tex("kofi_%s_normal.jpg" % part))
-			m.set_shader_parameter("rough_tex", _tex("kofi_%s_rough.jpg" % part))
-		"cloth", "jacket":
-			m.shader = SHADER_CLOTH
-			m.set_shader_parameter("albedo_tex", _tex("kofi_%s_albedo.jpg" % part))
-			m.set_shader_parameter("normal_tex", _tex("kofi_%s_normal.jpg" % part))
-			m.set_shader_parameter("orm_tex", _tex("kofi_%s_orm.jpg" % part))
-			if part == "jacket":
-				m.set_shader_parameter("clearcoat", 0.15)
-				m.set_shader_parameter("sheen", 0.0)
-		"hair":
-			m.shader = SHADER_HAIR
-			m.set_shader_parameter("hair_tex", _tex("kofi_hair.png"))
-		"fur":
-			m.shader = SHADER_HAIR
-			m.set_shader_parameter("hair_tex", _tex("kofi_fur.jpg"))
-			m.set_shader_parameter("fur", 1.0)
-			m.set_shader_parameter("alpha_cut", 0.25)
-			m.set_shader_parameter("fur_tile", 6.0)
-		_:
-			return null
-	m.set_shader_parameter("ch_fill", _fill_now)
-	m.resource_name = "ch_hero_kofi_" + part
-	_mats["hero_" + part] = m
-	_fill_mats.append(m)
-	return m
-
-func _attach_wardrobe() -> void:
-	var hat_path := HERO_DIR + "head_wear.glb"
-	var hood_path := HERO_DIR + "spine3_wear.glb"
-	if not ResourceLoader.exists(hat_path) or not ResourceLoader.exists(hood_path):
-		return
-	_head_wear = (load(hat_path) as PackedScene).instantiate()
-	_hood = (load(hood_path) as PackedScene).instantiate()
-	model.add_child(_head_wear)
-	model.add_child(_hood)
-	for piece: Node3D in [_head_wear, _hood]:
-		for mesh: MeshInstance3D in piece.find_children("*", "MeshInstance3D", true, false):
-			var material := mesh.get_active_material(0) as StandardMaterial3D
-			if material and (mesh.mesh as ArrayMesh).surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR:
-				material.vertex_color_use_as_albedo = true
-				material.vertex_color_is_srgb = false
-
-func _dress_hero() -> void:
-	if wear_outerwear:
-		_attach_wardrobe()
-	var re := RegEx.new()
-	re.compile("^kofi_([a-z0-9]+)(?:_(\\d))?")
-	_eye_mat = ShaderMaterial.new()
-	_eye_mat.shader = SHADER_EYE
-	_eye_mat.set_shader_parameter("eye_tex", _tex("kofi_eye.jpg"))
-	_eye_mat.set_shader_parameter("ch_fill", _fill_now)
-	_fill_mats.append(_eye_mat)
-	for mi in meshes:
-		_clean_mesh(mi)
-		var m := re.search(String(mi.name))
-		if m == null:
-			continue
-		var part := m.get_string(1)
-		var lod := int(m.get_string(2)) if m.get_string(2) != "" else 0
-		(_hero_lods[lod] as Dictionary)[part] = mi
-		var mat: Material = _eye_mat if part == "eyes" else _hero_mat(part)
-		if mat != null and not debug_plain:
-			mi.material_override = mat
-		var casts := not (part in ["eyes", "optics", "lids", "curls", "brows", "lashes", "lens", "hair"])
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# the three levels of detail (about 30k, 8k and 2.5k triangles): full detail within 9 m, the middle model to 24 m
-		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-		match lod:
-			0:
-				mi.visibility_range_end = 9.0
-				mi.visibility_range_end_margin = 1.5
-			1:
-				mi.visibility_range_begin = 9.0
-				mi.visibility_range_begin_margin = 1.5
-				mi.visibility_range_end = 24.0
-				mi.visibility_range_end_margin = 1.5
-			_:
-				mi.visibility_range_begin = 24.0
-				mi.visibility_range_begin_margin = 1.5
-		if part == "jacket":
-			mi.visible = false
-		var bi := mi.find_blend_shape_by_name("blink")
-		var ex := mi.find_blend_shape_by_name("expression")
-		if lod == 0 and (bi >= 0 or ex >= 0):
-			_morphs.append({"mesh": mi, "blink": bi, "expression": ex})
-
-## The lead's cloth meshes carry a few dozen padding vertices at about 1e7 m (three.js never draws them: its bounding sphere is
-## set by hand). In Godot they blow up the mesh AABB, which quantises every other vertex into a mess, so the triangles that use
-## them are dropped once per mesh and the cleaned mesh is shared.
-static var _clean: Dictionary = {}
-
-func _clean_mesh(mi: MeshInstance3D) -> void:
-	var src: Mesh = mi.mesh
-	var cloth := String(mi.name).begins_with("kofi_cloth")
-	if src == null or (not cloth and src.get_aabb().size.length() < 20.0):
-		return
-	var key := src.get_rid()
-	if not _clean.has(key):
-		var a := src.surface_get_arrays(0)
-		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		var out := PackedInt32Array()
-		for t in range(0, idx.size(), 3):
-			if v[idx[t]].length() < 5.0 and v[idx[t + 1]].length() < 5.0 and v[idx[t + 2]].length() < 5.0:
-				out.append(idx[t])
-				out.append(idx[t + 1])
-				out.append(idx[t + 2])
-		for i in v.size():
-			if v[i].length() >= 5.0:
-				v[i] = Vector3.ZERO
-		# Preserve the garment's cut across skinning. Shader VERTEX is already posed.
-		if cloth:
-			var pattern := PackedVector2Array()
-			pattern.resize(v.size())
-			for i in v.size():
-				pattern[i] = Vector2(v[i].x, v[i].y)
-			a[Mesh.ARRAY_TEX_UV2] = pattern
-		a[Mesh.ARRAY_VERTEX] = v
-		a[Mesh.ARRAY_INDEX] = out
-		var nm := ArrayMesh.new()
-		nm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		nm.custom_aabb = AABB(Vector3(-1.2, -0.1, -1.2), Vector3(2.4, 2.4, 2.4))
-		_clean[key] = nm
-	mi.mesh = _clean[key]
 
 func _make_blob() -> void:
 	if _blob_mesh == null:
@@ -585,8 +417,10 @@ func set_state(s: String) -> void:
 
 ## the head's position in the world (the camera frames this)
 func head_pos() -> Vector3:
+	if _lead != null:
+		return _lead.head_point()
 	rig.fk(CharData.HEAD)
-	var p := rig.fp + rig.fq * Vector3(0, 0.09, 0.03)
+	var p := rig.fp + rig.fq * HEAD_POINT
 	return model.global_transform * p
 
 func get_pos() -> Vector3:
@@ -604,6 +438,8 @@ func muzzle() -> Vector3:
 	if held != null and hold.has("muzzle"):
 		var mz: Array = hold["muzzle"]
 		return held.global_transform * Vector3(mz[0], mz[1], mz[2])
+	if _lead != null:
+		return _lead.grip(CharData.HAND_R).global_transform * Vector3(0, -0.1, 0)
 	rig.fk(CharData.HAND_R)
 	return model.global_transform * (rig.fp + rig.fq * Vector3(0, -0.1, 0))
 
@@ -620,24 +456,16 @@ func set_weapon(id: String) -> void:
 	if m == null and id != "fists":
 		m = CharHolds.make_model(id)
 		if m != null:
-			model.add_child(m)
+			if _lead != null:   # (it rides on the displayed hand)
+				_lead.grip(CharData.HAND_R).add_child(m)
+				m.transform = CharHolds.HAND_M
+			else:
+				model.add_child(m)
 			_held_cache[id] = m
 	if m != null:
 		m.visible = anim.has_last_weapon == false
 	held = m
 	slide = m.get_meta("slide") if m != null else null
-
-## the lead's black leather jacket, on or off
-func set_jacket(on: bool) -> void:
-	jacket = on
-	if _hero:
-		for lod in _hero_lods:
-			if (lod as Dictionary).has("jacket"):
-				((lod as Dictionary)["jacket"] as MeshInstance3D).visible = on
-	else:
-		for mi in meshes:
-			if String(mi.name).contains("jacket"):
-				mi.visible = on
 
 ## something carried in a hand: 'sack' or 'gpu_boxes' (one at a time per hand; on = false puts it down)
 func set_prop(prop_name: String, on: bool = true, side: String = "L") -> void:
@@ -669,7 +497,12 @@ func set_prop(prop_name: String, on: bool = true, side: String = "L") -> void:
 		m.add_child(mi)
 		m.set_meta("side", 1 if side == "L" else -1)
 		m.set_meta("prop", prop_name)
-		model.add_child(m)
+		if _lead != null:   # (it rides on the displayed hand or chest)
+			_lead.grip(CharData.HAND_L if prop_name == "sack" else CharData.SPINE3).add_child(m)
+			if prop_name != "sack":
+				m.position = Vector3(0.0, -0.1, 0.3)
+		else:
+			model.add_child(m)
 		props[prop_name] = m
 	m.visible = true
 
@@ -731,21 +564,24 @@ func update(dt: float) -> void:
 	var adt := _acc
 	_acc = 0.0
 	CharAnim.animate(self, adt)
-	_apply_pose()
-	if _hero:
-		_update_hero(adt)
+	if _lead != null:
+		_lead.update(adt)
+	else:
+		_apply_pose()
 	if held != null:
 		held.visible = held_shown and not draw_hide and anim.seat_w < 0.5 and not stowed
 	if _blob != null:
-		var hp := rig.pos[CharData.HIPS]
+		var hp := rig.pos[CharData.HIPS] * Vector3(scale_xz, 1.0, scale_xz)
+		if _lead != null:
+			hp = _lead.hips_local()
 		var lying := 1.0 - minf(1.0, maxf(0.0, (hp.y - 0.2) / 0.6))
-		_blob.position = Vector3(hp.x * scale_xz, 0.03, hp.z * (1.0 - lying * 0.35) * scale_xz)
+		_blob.position = Vector3(hp.x, 0.03, hp.z * (1.0 - lying * 0.35))
 		_blob.scale = Vector3(BLOB_W + lying * 0.5, 1.0, BLOB_D + lying * 1.5)
 		_blob.visible = _has_blob and state != "driving"
 
 ## copy the pose model to the skeleton, the held weapon to the hand
 func _apply_pose() -> void:
-	if skeleton == null:
+	if skeleton == null or _lead != null:
 		return
 	var n := CharData.NBONES if has_fingers else CharData.NB
 	for i in n:
@@ -753,11 +589,6 @@ func _apply_pose() -> void:
 		if si >= 0:
 			skeleton.set_bone_pose_rotation(si, rig.q[i])
 	skeleton.set_bone_pose_position(_skel_idx[0], rig.pos[CharData.HIPS])
-	if _head_wear != null:
-		rig.fk(CharData.HEAD)
-		_head_wear.transform = Transform3D(Basis(rig.fq), rig.fp)
-		rig.fk(CharData.SPINE3)
-		_hood.transform = Transform3D(Basis(rig.fq), rig.fp)
 	if held != null:
 		rig.fk(CharData.HAND_R)
 		held.transform = Transform3D(Basis(rig.fq), rig.fp) * CharHolds.HAND_M
@@ -818,72 +649,13 @@ func set_shadow(on: bool) -> void:
 	_shadow_on = on
 	var s := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for mi in meshes:
-		if _hero:
-			var nm := String(mi.name)
-			if nm.contains("eyes") or nm.contains("hair"):
-				continue
 		mi.cast_shadow = s
 
-# ---- the lead's life: blinks, eyes that look at the camera, breathing ------------------------------------------
-func _update_hero(dt: float) -> void:
-	_life_t += dt
-	var spd := absf(anim.spd_s)
-	_breath_rate += ((0.55 if spd > 3.0 else (0.33 if spd > 1.0 else 0.24)) - _breath_rate) * (1.0 - exp(-dt * 0.4))
-	_breath_p += dt * _breath_rate * TAU
-	var br := 0.0 if state == "dead" else (0.5 + 0.5 * sin(_breath_p)) * (0.75 + 1.1 * (_breath_rate - 0.24))
-	for k in ["head", "body", "cloth", "jacket"]:
-		var m: ShaderMaterial = _mats.get("hero_" + k, null)
-		if m != null:
-			m.set_shader_parameter("breath", br)
-	# blink: every 2 to 6 s, now and then a double blink; dead men do not blink
-	_blink_t -= dt
-	if _blink_t <= 0.0 and _blink <= 0.0:
-		_blink = 0.0001
-		_blink_t = 1.8 + randf() * 4.2
-		if randf() < 0.12:
-			_blink_t = 0.32
-	var bw := 0.0
-	if _blink > 0.0:
-		_blink += dt
-		var b := _blink
-		bw = b / 0.06 if b < 0.06 else (1.0 if b < 0.1 else (1.0 - (b - 0.1) / 0.12 if b < 0.22 else 0.0))
-		if b >= 0.22:
-			_blink = 0.0
-	if state == "dead":
-		bw = 0.85
-	for mm in _morphs:
-		var mesh: MeshInstance3D = mm["mesh"]
-		if mm["blink"] >= 0:
-			mesh.set_blend_shape_value(mm["blink"], bw)
-	# gaze: at the camera when it is near and in front of the face, otherwise ahead; small saccades
-	_sac_t -= dt
-	if _sac_t <= 0.0:
-		_sac_t = 0.35 + randf() * 1.9
-		_sac = Vector2((randf() - 0.5) * 0.09, (randf() - 0.5) * 0.05)
-	var yaw := _sac.x
-	var pitch := _sac.y
-	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if cam != null and state != "dead":
-		rig.fk(CharData.HEAD)
-		var head_tf := model.global_transform * Transform3D(Basis(rig.fq), rig.fp)
-		var lc := head_tf.affine_inverse() * cam.global_position   # the camera in the head's frame (rest: +Z forward)
-		var hp := Vector3(0, 0.04, 0.08)
-		var to_cam := lc - hp
-		var dcam := to_cam.length()
-		to_cam = to_cam.normalized()
-		if dcam < 4.5 and to_cam.z > 0.55:
-			yaw += atan2(to_cam.x, to_cam.z)
-			pitch += asin(clampf(to_cam.y, -1.0, 1.0))
-	yaw = clampf(yaw, -0.45, 0.45)
-	pitch = clampf(pitch, -0.3, 0.25)
-	var kk := 1.0 - exp(-dt * 28.0)
-	_gaze += (Vector2(yaw, pitch) - _gaze) * kk
-	_eye_mat.set_shader_parameter("gaze", _gaze)
-	_eye_mat.set_shader_parameter("blink", bw)
-
 # ---- tools ---------------------------------------------------------------------------------------------------
-## world position of the lowest sole point of a foot (0 left, 1 right), for foot-slide measurements
-func sole_world(side: int) -> Vector3:
+## world positions of the three points of a foot's sole that can touch the ground: heel, ball, toe tip (0 left, 1 right)
+func sole_points(side: int) -> Array[Vector3]:
+	if _lead != null:
+		return _lead.sole_points(side)
 	var foot := CharData.FOOT_R if side else CharData.FOOT_L
 	var toe := CharData.TOE_R if side else CharData.TOE_L
 	rig.fk(foot)
@@ -892,17 +664,20 @@ func sole_world(side: int) -> Vector3:
 	rig.fk(toe)
 	var t := rig.fp
 	var qt := rig.fq
-	var pts: Array[Vector3] = [qf * Vector3(0, -0.085, -0.07) + a, qt * Vector3(0, -0.03, 0) + t, qt * Vector3(0, -0.03, 0.075) + t]
+	var m := model.global_transform
+	return [m * (qf * Vector3(0, -0.085, -0.07) + a), m * (qt * Vector3(0, -0.03, 0) + t), m * (qt * Vector3(0, -0.03, 0.075) + t)]
+
+## world position of the lowest sole point of a foot (0 left, 1 right), for foot-slide measurements
+func sole_world(side: int) -> Vector3:
+	var pts := sole_points(side)
 	var best := pts[0]
 	last_sole_k = 0
 	for j in 3:
 		if pts[j].y < best.y:
 			best = pts[j]
 			last_sole_k = j
-	return model.global_transform * best
+	return best
 
+## the lead's foot is on the ground (LeadAnim); the procedural people report none
 func is_foot_planted(side: int) -> bool:
-	if anim.mo == null:
-		return false
-	var f: CharMocap.MoFoot = anim.mo.feet[side]
-	return f.lock and f.step < 0.0
+	return _lead != null and _lead.is_foot_planted(side)

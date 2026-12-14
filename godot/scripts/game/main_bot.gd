@@ -8,7 +8,8 @@ extends Node
 ##   street without falling through, get out; T and Y change the time of day and the rain; the pause menu opens, its settings
 ##   apply, it closes and the world is frozen meanwhile; the minimap is built from the real level.json and tracks the player;
 ##   the signal lamp analysis found the heads and the vertex colours follow the signal state; no script / engine errors.
-## Prints `BOT PASS (n checks, 0 failed)` or `BOT FAIL` and quits with 0 / 1.
+## Prints `BOT PASS (n checks, 0 failed)` or `BOT FAIL` and quits with 0 / 1. If the simulation stops stepping for
+## STALL_SECONDS of real time it prints `BOT FAIL (stalled)` with the section and quits with 1.
 ## Options: --shots (windowed only: godot/shots/main_*.png), --perf=SECONDS (measure the frame time instead of playing:
 ## prints average / 1 % low fps and the GameSession.prof breakdown; use windowed with --disable-vsync),
 ## --feel=CSV_PATH (on-foot movement and camera probe: a fixed input script, one CSV row per frame; see _feel()),
@@ -44,6 +45,11 @@ var P: Player
 var fails: Array[String] = []
 var checks: int = 0
 var sim: float = 0.0
+# Every wait below counts simulated time, which only moves when the session steps. If the step stops (seen once when an
+# export rewrote godot/data under a running bot), nothing would end the run, so real time is watched too.
+const STALL_SECONDS := 30.0   # DESIGN: real seconds without a simulation step before the run is declared stuck (a clean run steps every frame; the pause-menu section holds the step for 20 frames)
+var _section: String = ""
+var _step_at_ms: int = 0
 var _shots: bool = false
 var _shots_dir: String = ""
 var _log := ErrorLog.new()
@@ -52,6 +58,9 @@ var _feel_path: String = ""
 var _feel_rows: PackedStringArray = []
 var _feel_phase: String = ""
 var _anim_dir: String = ""
+var _anim_video: bool = false   # --anim-video: every frame of each motion whole (DIR/<motion>_city/f00000.jpg), for ffmpeg
+var _feel_sole: Array = [[], []]       # each foot's sole points last frame (heel, ball, toe tip) and which was lowest
+var _feel_low: Array[int] = [0, 0]
 # monitors
 var _red_viol: int = 0
 var _red_log: Array[String] = []
@@ -81,6 +90,8 @@ func start(m: Main, args: PackedStringArray) -> void:
 			_feel_path = a.substr(7)
 		if a.begins_with("--anim="):
 			_anim_dir = a.substr(7)
+		if a == "--anim-video":
+			_anim_video = true
 	OS.add_logger(_log)
 	S.frame_done.connect(_on_step)
 	_run()
@@ -107,6 +118,17 @@ func _finish() -> void:
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
+
+## a named part of the run: printed, and named by the stall watchdog
+func _begin(section: String) -> void:
+	_section = section
+	print("== ", section)
+
+## the simulation has not stepped for STALL_SECONDS of real time: fail loudly and quit, since no simulated-time wait can end
+func _stalled() -> void:
+	set_process(false)
+	print("BOT FAIL (stalled): no simulation step for %.0f s of real time in section '%s' at simulated time %.1f s. Was godot/data or the project changed while the bot ran (an export, an import, a second Godot)?" % [STALL_SECONDS, _section, sim])
+	get_tree().quit(1)
 
 ## simulated seconds (frames of the session), not real time
 func _secs(s: float) -> void:
@@ -153,6 +175,7 @@ func _dist2(a: Vector3, b: Vector3) -> float:
 # ---- monitors, once per simulation step ------------------------------------------------------------------------
 func _on_step(dt: float) -> void:
 	sim += dt
+	_step_at_ms = Time.get_ticks_msec()
 	if _hook.is_valid():
 		_hook.call(dt)
 	if P.mode == "foot" and P.enabled and P.alive and P.xfer.is_empty():
@@ -212,7 +235,7 @@ func _run() -> void:
 		return
 	var level := M.level
 	var sp: Dictionary = level["spawn"]["player"]
-	print("== spawn")
+	_begin("spawn")
 	await _secs(1.5)
 	var spawn_v := Vector3(float(sp["x"]), 0.0, float(sp["z"]))
 	_check(P.mode == "foot" and P.alive, "the player starts on foot and alive")
@@ -227,7 +250,7 @@ func _run() -> void:
 	_check(M.streamer.loaded.size() == cells_total and M.get("_parked") != null, "parked cars are spawned around the player (%d)" % M._parked.size())
 	await _shot("01_spawn_foot")
 
-	print("== signal lamps on the world meshes")
+	_begin("signal lamps on the world meshes")
 	var st := S.lamps.stats
 	_check(int(st["heads"]) > 20 and int(st["ped_heads"]) > 20, "signal heads found in the exported meshes (%d vehicle, %d pedestrian heads, %d skipped)" % [st["heads"], st["ped_heads"], st["skipped_heads"]])
 	_check(int(st["skipped_heads"]) <= int(st["heads"]) / 20 + 1, "few heads the analysis could not place (%d)" % st["skipped_heads"])
@@ -251,7 +274,7 @@ func _run() -> void:
 				lit += 1
 	_check(lit > 0 and lit < sync_n, "some lamps lit, most dark (%d of %d)" % [lit, sync_n])
 
-	print("== walking")
+	_begin("walking")
 	var p0 := P.pos
 	P.input.hold("move_forward")
 	await _secs(2.0)
@@ -259,7 +282,7 @@ func _run() -> void:
 	_check(_dist2(P.pos, p0) > 2.0, "walks forward (%.1f m in 2 s)" % _dist2(P.pos, p0))
 	_check(absf(P.pos.y - _ground(P.pos)) < 0.5, "still on the ground after walking (y %.2f, ground %.2f)" % [P.pos.y, _ground(P.pos)])
 
-	print("== pedestrians and traffic")
+	_begin("pedestrians and traffic")
 	var peds_at: Array = []
 	for p in ctx.peds.slice(0, 40):
 		peds_at.append([p, p.pos])
@@ -308,7 +331,7 @@ func _run() -> void:
 		else:
 			print("  (no signal head faces the spawn within 45 m: no signal shot)")
 
-	print("== keys T and Y")
+	_begin("keys T and Y")
 	var tod0 := M.tod.current
 	await _tap_key(KEY_T)
 	_check(M.tod.current != tod0, "T switches the time of day (%s -> %s)" % [tod0, M.tod.current])
@@ -319,7 +342,7 @@ func _run() -> void:
 	_check(not M.raining and MaterialLibrary.rain_amount < 0.01, "Y turns it off again")
 	M.tod.set_preset("night")
 
-	print("== pause menu")
+	_begin("pause menu")
 	var t_before := ctx.time
 	await _tap_key(KEY_ESCAPE)
 	_check(S.pause.active and get_tree().paused, "Esc opens the pause menu and pauses the tree")
@@ -351,7 +374,7 @@ func _run() -> void:
 	await _secs(0.5)
 	_check(ctx.time > t_before + 0.3, "the game clock runs again")
 
-	print("== HUD minimap with the real level.json")
+	_begin("HUD minimap with the real level.json")
 	var map := S.hud.map
 	_check(map != null and map.level.get("streets", []).size() == level["streets"].size() and map.level.get("lots", []).size() == level["lots"].size(), "the map is built from the real level (%d streets, %d lots)" % [level["streets"].size(), level["lots"].size()])
 	_check(map != null and map.w > 1000.0 and map.h > 400.0, "map covers the city (%.0f x %.0f m)" % [map.w, map.h])
@@ -366,13 +389,13 @@ func _run() -> void:
 		_check(seen.size() > 4, "the map texture has content (%d distinct colours in 400 samples, %dx%d)" % [seen.size(), img.get_width(), img.get_height()])
 	await _shot("05_hud")
 
-	print("== shooting a pedestrian")
+	_begin("shooting a pedestrian")
 	await _shoot_ped()
-	print("== police")
+	_begin("police")
 	await _police()
-	print("== driving")
+	_begin("driving")
 	await _drive()
-	print("== traffic and signals over the whole run")
+	_begin("traffic and signals over the whole run")
 	if _waited_at_red == 0:
 		await _secs(40.0)
 	_check(_waited_at_red > 0, "traffic cars were seen waiting at red lights (%d samples)" % _waited_at_red)
@@ -617,7 +640,10 @@ func _road_clear_at(x: float, z: float, heading: float) -> bool:
 # ---- animation review ----------------------------------------------------------------------------------------
 ## The lead's motions in the real game, through the real inputs and the game's own camera: each motion is a few set-up
 ## inputs and then a strip of pictures (DIR/<motion>_game_NN.jpg, every `every` frames; tile them with ffmpeg). Stills
-## hide animation faults; strips do not. Run at 60: godot --path godot --fixed-fps 60 res://scenes/main.tscn -- --bot --anim=DIR
+## hide animation faults; strips do not. Then the car (car_*), a head close-up with the hair and beard in alpha scissor and
+## alpha hash (portrait_*) and a night still beside a pedestrian (night_beside_ped); --anim-only=a,b picks motions by name.
+## Run at 60: godot --path godot --fixed-fps 60 res://scenes/main.tscn -- --bot --anim=DIR
+## --anim-video: instead of strips, every frame whole at 1280x720 (DIR/<motion>_city/f00000.jpg) for an ffmpeg video
 func _anim() -> void:
 	await _until(func() -> bool: return M.streamer.is_complete(), 90.0)
 	M.tod.set_preset("midday")
@@ -629,6 +655,10 @@ func _anim() -> void:
 	# [name, [[seconds, inputs], ...] set-up, inputs at the first picture, frames between pictures, pictures]
 	var motions: Array = [
 		["walk", [[2.5, func(): I.hold("move_forward")]], func(): pass, 6, 10],
+		# from a stand: walk off, walk, stop (the start and stop clips); turn back on the spot and walk towards the camera
+		["walk_start_stop", [[1.0, func(): pass]], func(): I.hold("move_forward"); get_tree().create_timer(2.5).timeout.connect(func(): I.clear()), 6, 40],
+		["turn_spot", [[1.0, func(): pass]], func(): I.hold("move_back"); get_tree().create_timer(1.6).timeout.connect(func(): I.clear()), 6, 30],
+		["sprint_start_stop", [[1.0, func(): pass]], func(): I.hold("move_forward"); I.hold("sprint"); get_tree().create_timer(3.0).timeout.connect(func(): I.clear()), 6, 45],
 		["jog", [[0.5, func(): I.hold("move_forward")], [2.5, func(): I.tap("sprint")]], func(): pass, 4, 10],
 		["sprint", [[3.0, func(): I.hold("move_forward"); I.hold("sprint")]], func(): pass, 3, 10],
 		["stop_sprint", [[3.0, func(): I.hold("move_forward"); I.hold("sprint")]], func(): I.clear(), 7, 10],
@@ -678,11 +708,25 @@ func _anim() -> void:
 		I.tap("slot_1")
 	if only.is_empty() or only.has("car"):
 		await _anim_car()
+	if only.is_empty() or only.has("portrait"):
+		await _anim_portrait()
+	if only.is_empty() or only.has("night"):
+		await _anim_night()
 	print("animation review: %d motions -> %s" % [motions.size(), _anim_dir])
 	get_tree().quit(0)
 
 # pictures of him, `between` frames apart, starting with the next frame (tall: the share of the screen's height in each)
 func _anim_strip(motion: String, between: int, count: int, tall: float = 0.8) -> void:
+	if _anim_video:
+		var dir := "%s/%s_city" % [_anim_dir, motion]
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+		for k in maxi(between * count, 150):   # (at least 2.5 s)
+			await _frames(1)
+			RenderingServer.force_draw(false)
+			var frame := get_viewport().get_texture().get_image()
+			frame.resize(1280, 720, Image.INTERPOLATE_LANCZOS)
+			frame.save_jpg(ProjectSettings.globalize_path("%s/f%05d.jpg" % [dir, k]), 0.92)
+		return
 	for k in count:
 		await _frames(1)   # (the picture is of the frame the inputs before it have been through)
 		RenderingServer.force_draw(false)
@@ -731,16 +775,87 @@ func _anim_car() -> void:
 	P.input.tap("exit")
 	await _anim_strip("car_exit", 6, 18, 0.45)
 
+# a still from a camera of the bot's own (the player's camera is left where it is): DIR/<name>.jpg at the window's size
+func _still(name: String, eye: Vector3, at: Vector3, fov: float) -> void:
+	var cam := Camera3D.new()
+	cam.fov = fov
+	get_tree().current_scene.add_child(cam)
+	cam.global_position = eye
+	cam.look_at(at)
+	cam.current = true
+	await _frames(3)
+	RenderingServer.force_draw(false)
+	get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("%s/%s.jpg" % [_anim_dir, name]), 0.92)
+	cam.queue_free()
+	P.camera.current = true
+
+# the lead's head close up at midday, front and three-quarter, with his cut-out materials (hair, beard, brows, lashes)
+# in alpha scissor and in alpha hash, for choosing between them; they are left as they were
+func _anim_portrait() -> void:
+	M.tod.set_preset("midday")
+	P.input.clear()
+	await _secs(1.0)
+	var ch: GameCharacter = P.character
+	var fwd := ch.global_basis.z
+	var side := ch.global_basis.x
+	var head := ch.head_pos()
+	var mats: Array[BaseMaterial3D] = []
+	for mi in ch.meshes:
+		for k in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(k) as BaseMaterial3D
+			if m != null and m.transparency in [BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR, BaseMaterial3D.TRANSPARENCY_ALPHA_HASH]:
+				mats.append(m)
+	var was := mats.map(func(m: BaseMaterial3D) -> int: return m.transparency)
+	for mode in ["scissor", "hash"]:
+		for m in mats:
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR if mode == "scissor" else BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+		await _still("portrait_front_" + mode, head + fwd * 0.7 + Vector3(0, 0.02, 0), head, 30.0)
+		await _still("portrait_three_" + mode, head + (fwd + side).normalized() * 0.7 + Vector3(0, 0.05, 0), head, 30.0)
+	for i in mats.size():
+		mats[i].transparency = was[i]
+
+# at night in Times Square beside the pedestrian on the pavement (kerb height: not crossing among the cars, not on the
+# steps) nearest the level's red steps (Duffy Square), both lit by the screens: is the lead lit as they are?
+func _anim_night() -> void:
+	M.tod.set_preset("night")
+	var rs: Dictionary = M.level["redSteps"]
+	P.spawn_at((float(rs["minX"]) + float(rs["maxX"])) * 0.5, (float(rs["minZ"]) + float(rs["maxZ"])) * 0.5, P.yaw)
+	P.input.clear()
+	await _secs(8.0)
+	var kerb := float(M.level["curbH"]) * 0.5
+	var best: Variant = null
+	for p in ctx.peds:
+		if p.alive and p.state in ["stand", "walk"]:
+			if _ground(p.pos) > kerb and _ground(p.pos) < kerb * 4.0 and (best == null or _dist2(p.pos, P.pos) < _dist2(best.pos, P.pos)):
+				best = p
+	if best == null:
+		print("animation review: no pedestrian on the pavement near the spawn")
+		return
+	var side := Vector3(cos(best.heading), 0.0, -sin(best.heading))
+	var at: Vector3 = best.pos + side * 1.2
+	if absf(_ground(at) - _ground(best.pos)) > 0.01:
+		at = best.pos - side * 1.2
+	P.spawn_at(at.x, at.z, best.heading)
+	P.snap_camera()
+	await _secs(0.4)   # (pedestrians this far from the spawn are drawn once he is near)
+	if best.char == null or not best.char.visible:
+		print("animation review: the pedestrian beside him is not drawn")
+		return
+	var mid: Vector3 = (P.character.global_position + best.char.global_position) * 0.5 + Vector3(0, 0.95, 0)
+	var fwd := Vector3(sin(best.heading), 0.0, cos(best.heading))
+	await _still("night_beside_ped", mid + fwd * 3.5 + Vector3(0, 0.2, 0), mid, 45.0)
+
 # ---- performance ---------------------------------------------------------------------------------------------
 ## On-foot feel probe: plays a fixed input script (walk, jog, sprint, a diagonal, a reversal, a 90-degree mouse turn, a
 ## stop, then a full camera orbit and a walk beside a building wall) and writes one row per frame: the player's position,
 ## speed and headings, the camera's position and angles, the lens-to-head distance, the collision pull-in and boom swing,
-## and both soles. Rows are taken in _process at a late priority, after the character has posed, so the soles belong to
+## and both soles (ly / ry: height above the ground he stands on; lslip / rslip: how far the sole point that was lowest
+## the frame before moved over the ground since). Rows are taken in _process at a late priority, after the character has posed, so the soles belong to
 ## the same frame as the position. Run it at the frame rate being judged (--fixed-fps 30).
 func _feel() -> void:
 	await _until(func() -> bool: return M.streamer.is_complete(), 90.0)
 	await _secs(1.0)
-	_feel_rows.append("t,phase,px,py,pz,speed,move_h,char_h,yaw,pitch,cx,cy,cz,cam_yaw,cam_pitch,cam_head,pull,boom_yo,lx,lz,rx,rz,plant_l,plant_r")
+	_feel_rows.append("t,phase,px,py,pz,speed,move_h,char_h,yaw,pitch,cx,cy,cz,cam_yaw,cam_pitch,cam_head,pull,boom_yo,lx,lz,rx,rz,plant_l,plant_r,ly,ry,lslip,rslip")
 	process_priority = 1000
 	var I := P.input
 	var steps: Array = [
@@ -804,6 +919,9 @@ func _feel_to_wall() -> void:
 	P.snap_camera()
 
 func _process(_dt: float) -> void:
+	if _step_at_ms > 0 and Time.get_ticks_msec() - _step_at_ms > int(STALL_SECONDS * 1000.0):
+		_stalled()
+		return
 	if _feel_phase == "":
 		return
 	var cam := P.camera.global_transform
@@ -814,18 +932,29 @@ func _process(_dt: float) -> void:
 	var r := Vector3.ZERO
 	var pl := false
 	var pr := false
+	var slip: Array[float] = [0.0, 0.0]
 	if ch.has_method("sole_world"):
 		l = ch.sole_world(0)
 		r = ch.sole_world(1)
 		pl = ch.is_foot_planted(0)
 		pr = ch.is_foot_planted(1)
+		for side in 2:   # how far the point of the sole that was lowest last frame has moved over the ground since
+			var pts: Array[Vector3] = ch.sole_points(side)
+			if _feel_sole[side].size() == 3:
+				var was: Vector3 = _feel_sole[side][_feel_low[side]]
+				slip[side] = Vector2(pts[_feel_low[side]].x - was.x, pts[_feel_low[side]].z - was.z).length()
+			_feel_sole[side] = pts
+			_feel_low[side] = 0
+			for j in 3:
+				if pts[j].y < pts[_feel_low[side]].y:
+					_feel_low[side] = j
 	_feel_rows.append(",".join(PackedStringArray([
 		"%.4f" % sim, _feel_phase, "%.4f" % P.pos.x, "%.4f" % P.pos.y, "%.4f" % P.pos.z, "%.4f" % P.speed,
 		"%.5f" % P.move_heading, "%.5f" % float(ch.heading), "%.5f" % P.yaw, "%.5f" % P.pitch,
 		"%.4f" % cam.origin.x, "%.4f" % cam.origin.y, "%.4f" % cam.origin.z,
 		"%.5f" % atan2(fwd.x, fwd.z), "%.5f" % asin(clampf(fwd.y, -1.0, 1.0)), "%.4f" % cam.origin.distance_to(head),
 		"%.4f" % (-1.0 if is_nan(P._cam_pull) else P._cam_pull), "%.4f" % P._boom_yo,
-		"%.4f" % l.x, "%.4f" % l.z, "%.4f" % r.x, "%.4f" % r.z, str(int(pl)), str(int(pr))])))
+		"%.4f" % l.x, "%.4f" % l.z, "%.4f" % r.x, "%.4f" % r.z, str(int(pl)), str(int(pr)), "%.4f" % (l.y - P.pos.y), "%.4f" % (r.y - P.pos.y), "%.4f" % slip[0], "%.4f" % slip[1]])))
 
 func _perf() -> void:
 	print("== performance run %.0f s (%s)" % [_perf_secs, DisplayServer.get_name()])

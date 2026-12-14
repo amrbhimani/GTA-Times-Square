@@ -123,5 +123,75 @@
    "assets/characters/hero/kofi_cloth_normal.jpg",
    "assets/characters/hero/kofi_cloth_orm.jpg"
   ]
+ },
+ {
+  "source": "MakeHuman (through MPFB 2.0.18)",
+  "id": "lead-makehuman-base",
+  "url": "http://www.makehumancommunity.org/",
+  "licence": "CC0 1.0",
+  "note": "the lead's base mesh, targets, game_engine rig and weights, skin young_african_male, eyes high-poly (brown), eyebrow001, eyelashes01 and shoes04 (the shoes, darkened); built, dressed and exported by tools/lead (pinned in tools/lead/lock.json)",
+  "files": [
+   "assets/characters/hero/lead.glb"
+  ]
+ },
+ {
+  "source": "MakeHuman Community asset by punkduck",
+  "id": "lead-motorcycle-jacket",
+  "url": "http://www.makehumancommunity.org/node/835",
+  "licence": "CC BY 3.0",
+  "note": "\"Motorcycle Jacket\" by punkduck, the lead's jacket; fitted to the lead by MPFB, textures re-encoded (tools/lead)",
+  "files": [
+   "assets/characters/hero/lead.glb"
+  ]
+ },
+ {
+  "source": "MakeHuman Community asset pack pants02, by punkduck",
+  "id": "lead-male-classic-jeans",
+  "url": "http://www.makehumancommunity.org/node/1655",
+  "licence": "CC BY 4.0",
+  "note": "\"male classic jeans\" by punkduck, the lead's jeans; fitted to the lead by MPFB, textures re-encoded (tools/lead)",
+  "files": [
+   "assets/characters/hero/lead.glb"
+  ]
+ },
+ {
+  "source": "MakeHuman Community asset by WojackOWL",
+  "id": "lead-low-taper-fade",
+  "url": "http://www.makehumancommunity.org/node/3662",
+  "licence": "CC BY (version not stated)",
+  "note": "\"Low Taper Fade\" by WojackOWL, the lead's hair; texture reduced to 1024 px, roughness raised (tools/lead)",
+  "files": [
+   "assets/characters/hero/lead.glb"
+  ]
+ },
+ {
+  "source": "MakeHuman Community asset by WojackOWL",
+  "id": "lead-beard-short",
+  "url": "http://www.makehumancommunity.org/node/3658",
+  "licence": "CC BY (version not stated)",
+  "note": "\"Beard\" (Beard_Short) by WojackOWL, the lead's beard; roughness raised (tools/lead)",
+  "files": [
+   "assets/characters/hero/lead.glb"
+  ]
+ },
+ {
+  "source": "Quaternius, Universal Animation Library (Standard)",
+  "id": "quaternius-ual1",
+  "url": "https://quaternius.itch.io/universal-animation-library",
+  "licence": "CC0 1.0",
+  "note": "animation clips for the lead; the mannequin and spell and sword clips removed by tools/lead",
+  "files": [
+   "assets/characters/anim/ual1.glb"
+  ]
+ },
+ {
+  "source": "Quaternius, Universal Animation Library 2 (Standard)",
+  "id": "quaternius-ual2",
+  "url": "https://quaternius.itch.io/universal-animation-library-2",
+  "licence": "CC0 1.0",
+  "note": "animation clips for the lead; the mannequin and farming, shield, sword and zombie clips removed by tools/lead",
+  "files": [
+   "assets/characters/anim/ual2.glb"
+  ]
  }
 ]

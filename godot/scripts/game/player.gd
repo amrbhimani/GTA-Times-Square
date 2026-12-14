@@ -24,8 +24,7 @@ signal jumped(pos: Vector3)
 signal landed(pos: Vector3, impact: float)
 signal downed
 
-# The paces, the way his speed and line of travel change and the jump's numbers are Locomotion's (taken from the
-# motion-capture clips he is animated with).
+# The paces, the way his speed and line of travel change and the jump's numbers are Locomotion's.
 const PACE_WALK := Locomotion.PACE_WALK
 const PACE_JOG := Locomotion.PACE_JOG
 const PACE_SPRINT := Locomotion.PACE_SPRINT
@@ -147,8 +146,6 @@ func setup(p_sys: VehicleSys, p_character: Node3D = null, p_camera: Camera3D = n
 	# the lead (GameCharacter) when the character data is exported, else the capsule stand-in
 	character = p_character if p_character != null else (GameCharacter.new("player") if FileAccess.file_exists("res://data/characters/rig.json") else PlaceholderCharacter.new())
 	add_child(character)
-	if character is GameCharacter:
-		character.foot_support = support_y
 	camera = p_camera if p_camera != null else Camera3D.new()
 	if camera.get_parent() == null:
 		add_child(camera)
@@ -164,9 +161,9 @@ func spawn_at(x: float, z: float, heading: float) -> void:
 	character.position = pos
 	speed = 0.0
 	if character is GameCharacter:
+		character.foot = foot
 		character.body_yaw = heading
 		character.rotation.y = heading
-		character.anim.mo = null
 		character.anim.spd_s = 0.0
 		character.anim.dir_a = 0.0
 	snap_camera()
@@ -403,10 +400,6 @@ func _update_xfer(dt: float) -> void:
 # ---- the update ------------------------------------------------------------------------------------
 func update(dt: float) -> void:
 	time += dt
-	if character is GameCharacter:
-		character.move_intent = -1.0
-		character.face_yaw = NAN
-		character.stop_remain = NAN
 	if not xfer.is_empty():
 		yaw -= input.mouse_dx * InputSetup.SENS_FOOT
 		pitch = clampf(pitch - input.mouse_dy * InputSetup.SENS_FOOT, -1.1, 1.15)
@@ -595,13 +588,12 @@ func _update_foot(dt: float) -> void:
 	J.want = want_h
 	# Hold the landing only when jumping in place.
 	var airborne: bool = J.phase == "air"
-	var top := speed
 	if J.phase == "pre":
 		if J.kind == "stand" and is_nan(want_h):
 			speed = maxf(0.0, speed - Locomotion.BRAKE_PLANT * dt)
 	elif not airborne:
 		var held: bool = J.phase == "land" and J.kind == "stand" and speed < 0.05 and J.t < float(Locomotion.JUMP.stand.still)
-		top = Locomotion.steer(foot, NAN if held else want_h, 0.0 if held else top0, J.phase == "land", dt)
+		Locomotion.steer(foot, NAN if held else want_h, 0.0 if held else top0, J.phase == "land", dt)
 	var mh := move_heading
 	var flying := _update_jump(dt, mh)
 	if airborne or flying:
@@ -632,10 +624,6 @@ func _update_foot(dt: float) -> void:
 	var sp_now := Vector2(J.vx, J.vz).length() if flying else speed
 	character.heading = yaw if aiming else (mh if sp_now > 0.04 else move_heading)
 	var rel := _angle_delta(character.heading, mh)
-	if character is GameCharacter:
-		character.move_intent = sp_now if flying else (0.0 if moving and sp_now < 0.02 else top)
-		character.face_yaw = character.heading
-		character.stop_remain = Locomotion.stop_remaining(foot) if J.phase == "" else NAN
 	if character.has_method("set_motion"):
 		character.set_motion({"speed": sp_now * cos(rel), "strafe": sp_now * sin(rel), "aiming": aiming, "pitch": pitch})
 	character.jump = null if J.phase == "" else {"phase": J.phase, "kind": J.kind, "t": J.t, "dur": J.dur, "u": J.u, "vy": J.vy, "vy0": J.vy0, "run": J.run, "gy": J.gy, "drop": J.drop, "fall": J.fall, "impact": J.impact}

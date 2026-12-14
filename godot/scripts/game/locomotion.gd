@@ -4,29 +4,44 @@ extends RefCounted
 ## change, and his jump. Player and the character test both step it, so what the test measures is what the game does.
 ##
 ## The numbers are taken from the motion-capture clips he is animated with (tools/mocap/README.md, "The game's motion";
-## `pnpm mocap:bake` prints them), so the body moves over the ground as the captured men moved:
+## `pnpm mocap:bake` prints them; LeadAnim plays them, baked onto his skeleton by tools/lead_mocap_bake.gd), so the body
+## moves over the ground as the captured men moved:
 ##   paces    the walk, jog and run clips' own speeds;
 ##   starts   from a stand his speed is the start clip's own speed at each distance covered, so the clip plays evenly
-##            and its planted feet stay planted (CharMocap plays it by distance);
-##   stops    letting go, his speed is the stop clip's own at each distance still to go;
+##            and its planted feet stay planted (LeadAnim plays it by distance: Foot.start_clip, start_d);
+##   stops    letting go, his speed is the stop clip's own at each distance still to go (Foot.stop_clip, stop_rem);
 ##   turning  the line of travel turns no faster than a runner's shoes hold (TURN_ACCEL);
 ##   jumps    real gravity with takeoff, flight and landing timed to the authored poses.
 
-const PACE_WALK := 1.5      # m/s: the walk clip's own 1.48 (CMU 39_14)
-const PACE_JOG := 3.45      # the jog clip's own (CMU 09_02)
-# DESIGN: 1.23 x the run clip's 4.87 m/s (CMU 127_08, the fastest steady run in the capture volume). Above the clip's own
-# speed CharMocap shortens its ground contacts; much further than this the stride outruns the legs (it was 6.4 on a
-# 4.08 m/s clip, 1.57 x: he sat back on bent knees, review strips 13 Dec 2026).
-const PACE_SPRINT := 6.0
+# The paces are the loops' own speeds on his skeleton (tools/lead_mocap_bake.gd prints them; LeadAnim checks these
+# against the baked clips): played at them the clips' feet stay planted at their own cadence.
+const PACE_WALK := 1.475    # m/s: the walk clip's (CMU 39_14)
+const PACE_JOG := 3.443     # the jog clip's (CMU 09_02)
+const PACE_RUN := 4.870     # the run clip's (CMU 127_08, the fastest steady run in the capture volume)
+# DESIGN: the sprint is the run played SPRINT_OVER faster than captured, the most it can be without looking sped up (the
+# same steps, a tenth quicker). CMU has no faster steady run to cut a sprint from: the library's runs (tools/mocap/
+# sources.json: 09_02, 16_36, 16_45, 104_37, 127_03, 127_08, 143_01) are all at or under 4.87 m/s within the volume.
+const SPRINT_OVER := 1.10
+const PACE_SPRINT := PACE_RUN * SPRINT_OVER
 const PACE_AIM := 1.3
-const RUN_FROM := 2.6       # m/s from which a start or a stop is the running clip's (CharMocap's own threshold)
+const RUN_FROM := 2.6       # m/s from which a start or a stop is the running clip's. DESIGN: between the walk and the jog
 
 # DESIGN: how much faster than captured each start and stop is played. The men in the captures were in no hurry (the walk's
 # start takes 2 s to reach 1.35 m/s, its stop 1.7 m from a slow walk); a player's are a brisker man's. A clip played k
 # times faster is the same steps over the same ground with k x k the acceleration: the running stop's hardest 3.5 m/s2
 # becomes 7.9, about what shoes hold on dry asphalt.
 const RATE := {"start_walk": 1.6, "start_run": 1.35, "stop_walk": 2.0, "stop_run": 1.5}
-const START_FLOOR := CharMocap.START_FLOOR   # m/s: a start is entered where its clip first moves this fast, not at its lean-in
+# A start is entered where its clip first moves at START_FLOOR, less START_LEAD of its lean into the step: the clips begin
+# with the subject standing still for up to a second.
+const START_FLOOR := 0.3    # m/s
+const START_LEAD := 0.1     # s. DESIGN
+# DESIGN: from a stand, a way asked for more than TURN_FROM off his facing is first a turn on the spot (the turn clips:
+# CMU 69_14, a quarter and about half a turn, and their mirrors), played TURN_RATE faster than captured; he sets off once
+# it has turned him TURN_GO of the way (the rest of the turn is the start's first step).
+const TURN_FROM := 1.0      # rad (57 degrees)
+const TURN_BIG := 2.0       # rad: from this the half-turn clip
+const TURN_RATE := 1.4
+const TURN_GO := 0.75
 const ACCEL := 4.5          # m/s2 gaining pace while already moving: the hardest of the running start (CMU 127_03)
 const BRAKE := 4.5          # m/s2 dropping to a slower pace while moving. DESIGN: as ACCEL
 const BRAKE_PLANT := 7.0    # m/s2 braking to reverse. DESIGN: 1.5 x the hardest of the captured quick stop (CMU 127_05, 4.7)
@@ -57,6 +72,12 @@ class Foot extends RefCounted:
 	var start_d: float = 0.0
 	var stop_clip: String = ""      # the stop he is following, if any, and how far it has still to go (m)
 	var stop_rem: float = 0.0
+	var turn_clip: String = ""      # the turn on the spot he is following, if any, the frame of it he is at, the heading
+	var turn_x: float = 0.0         # he turns from and by how much
+	var turn_y0: float = 0.0
+	var turn_dy: float = 0.0
+	var gait_phase: float = -1.0    # where his feet are in the gait cycle (0..1 from the left heel's strike; the animation
+	                                # sets it, -1: not walking or running): a stop is entered in step
 
 static var _profiles: Dictionary = {}
 static var _checked: bool = false
@@ -66,6 +87,26 @@ static func _damp(a: float, b: float, lambda: float, dt: float) -> float:
 
 # A start or stop clip's speed over its own ground: per frame the root's distance (from the entry frame for a start, to
 # the end for a stop) and speed, the speed made to fall steadily in a stop (a step's ripple must not speed him up).
+static var _start_x: Dictionary = {}
+
+## the frame of a start clip it is entered at (START_FLOOR, START_LEAD)
+static func start_frame(name: String) -> float:
+	if _start_x.has(name):
+		return _start_x[name]
+	CharData.ensure()
+	var c: CharData.Clip = CharData.clips.get(name, null)
+	var out := 0.0
+	if c != null:
+		var fps := CharData.clip_fps(c)
+		var idx := 0
+		for i in c.n:
+			if c.speed_curve[i] > START_FLOOR:
+				idx = i
+				break
+		out = maxf(0.0, floorf(idx - START_LEAD * fps))
+	_start_x[name] = out
+	return out
+
 static func _profile(name: String) -> Dictionary:
 	if _profiles.has(name):
 		return _profiles[name]
@@ -76,7 +117,7 @@ static func _profile(name: String) -> Dictionary:
 		var d := PackedFloat32Array()
 		var v := PackedFloat32Array()
 		var stop := name.begins_with("stop")
-		var i0 := 0 if stop else int(CharMocap.start_frame(name))
+		var i0 := 0 if stop else int(start_frame(name))
 		var z_end := c.root[(c.n - 1) * 3 + 1]
 		var low := INF
 		for i in range(i0, c.n):
@@ -107,15 +148,18 @@ static func _speed_at(P: Dictionary, dist: float, rising: bool) -> float:
 	var u := clampf((dist - d[i]) / span, 0.0, 1.0) if absf(span) > 1e-6 else 0.0
 	return lerpf(v[i], v[j], u) * float(P.rate)
 
-## Metres he still travels if he lets go now (what CharMocap plays the stop clip by), NAN when he is not stopping.
+## Metres he still travels if he lets go now (what LeadAnim plays the stop clip by), NAN when he is not stopping.
 static func stop_remaining(st: Foot) -> float:
 	return st.stop_rem if st.stop_clip != "" else NAN
 
 ## One step of speed and line of travel. want: the heading asked for (NAN: none). pace: the speed asked for. landing: in
-## the steps after a jump. Returns the speed he is heading for (what CharMocap takes as his intent).
+## the steps after a jump. Returns the speed he is heading for.
 static func steer(st: Foot, want: float, pace: float, landing: bool, dt: float) -> float:
 	var target := pace
 	var reversing := false
+	if _turn(st, want, pace, landing, dt):
+		st.speed = 0.0
+		return 0.0
 	if not is_nan(want):
 		var angle := wrapf(want - st.move_heading, -PI, PI)
 		var error := absf(angle)
@@ -156,6 +200,36 @@ static func steer(st: Foot, want: float, pace: float, landing: bool, dt: float) 
 	st.speed += clampf(_damp(0.0, target - st.speed, 16.0, dt), -accel * dt, accel * dt)
 	return target
 
+# From a stand, a way asked for far off his facing: a turn on the spot along the turn clip's own yaw (its root's turn,
+# shared out over the turn asked for), true while it lasts.
+static func _turn(st: Foot, want: float, pace: float, landing: bool, dt: float) -> bool:
+	if st.turn_clip == "":
+		if is_nan(want) or pace <= 0.0 or landing or st.speed >= START_FLOOR or st.start_clip != "":
+			return false
+		var dy := wrapf(want - st.move_heading, -PI, PI)
+		if absf(dy) <= TURN_FROM:
+			return false
+		var name := ("turn_l" if dy > 0.0 else "turn_r") + ("180" if absf(dy) > TURN_BIG else "90")
+		CharData.ensure()
+		if not CharData.clips.has(name):
+			return false
+		st.turn_clip = name
+		st.turn_x = 0.0
+		st.turn_y0 = st.move_heading
+		st.turn_dy = dy
+	var c: CharData.Clip = CharData.clips[st.turn_clip]
+	if not is_nan(want):
+		st.turn_dy = wrapf(want - st.turn_y0, -PI, PI)
+	st.turn_x = minf(st.turn_x + dt * CharData.clip_fps(c) * TURN_RATE, c.n - 1.0)
+	var i := mini(int(st.turn_x), c.n - 2)
+	var yaw := lerpf(c.root[i * 3 + 2], c.root[(i + 1) * 3 + 2], st.turn_x - i)
+	var f := clampf(yaw / c.turn, 0.0, 1.0) if c.turn != 0.0 else 1.0
+	st.move_heading = st.turn_y0 + st.turn_dy * f
+	if f >= TURN_GO or st.turn_x >= c.n - 1.0 or is_nan(want):
+		st.turn_clip = ""
+		return false
+	return true
+
 # letting go: down the stop clip's own speeds
 static func _stop(st: Foot, dt: float) -> void:
 	st.start_clip = ""
@@ -169,12 +243,19 @@ static func _stop(st: Foot, dt: float) -> void:
 		if P.is_empty():   # (no clips: the capsule stand-in)
 			st.speed = maxf(0.0, st.speed - BRAKE * dt)
 			return
-		# where the clip is going as fast as he is: from there it has stop_rem to go
+		# where the clip is going about as fast as he is, its feet where his are in the cycle: from there it has stop_rem
+		# to go (a frame's cost: the difference in speed, relative, and twice the difference in phase)
 		var d: PackedFloat32Array = P.d
 		var v: PackedFloat32Array = P.v
+		var ph: PackedFloat32Array = CharData.clips[name].phase
 		var i := 0
-		while i < v.size() - 1 and v[i] * float(P.rate) > st.speed:
-			i += 1
+		var best := INF
+		for k in int(v.size() * 0.7):
+			var dp := 0.5 if ph[k] < 0.0 or st.gait_phase < 0.0 else absf(wrapf(ph[k] - st.gait_phase, -0.5, 0.5))
+			var cost := absf(v[k] * float(P.rate) - st.speed) / maxf(st.speed, 1.0) + 2.0 * dp
+			if cost < best:
+				best = cost
+				i = k
 		st.stop_clip = name
 		st.stop_rem = d[i]
 		if i == 0 and v[0] * float(P.rate) < st.speed:   # faster than the clip ever is: braked down to it first

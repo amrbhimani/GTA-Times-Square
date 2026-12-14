@@ -1,0 +1,139 @@
+{
+ "version": 1,
+ "note": "Every input of tools/lead/build.mjs, pinned by size and SHA-256. pnpm lead:fetch downloads into tools/lead/cache/inputs/<group>/<file> and stops on any mismatch.",
+ "inputs": [
+  {
+   "group": "mpfb",
+   "file": "add-on-mpfb-v2.0.18.zip",
+   "url": "https://extensions.blender.org/download/sha256:c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad/add-on-mpfb-v2.0.18.zip",
+   "size": 45956992,
+   "sha256": "c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad",
+   "unpack": true
+  },
+  {
+   "group": "makehuman_system_assets",
+   "file": "makehuman_system_assets_cc0.zip",
+   "url": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+   "size": 280737770,
+   "sha256": "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107",
+   "unpack": true
+  },
+  {
+   "group": "pants02",
+   "file": "pants02_ccby.zip",
+   "url": "https://files.makehumancommunity.org/asset_packs/pants02/pants02_ccby.zip",
+   "size": 131847848,
+   "sha256": "9dbcd65e03ab100977079b6960e91c334bed92e948aeda5423f11997a133904a",
+   "unpack": true
+  },
+  {
+   "group": "motorcycle_jacket",
+   "file": "motorcyclejacket.mhclo",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/1665/373576589/motorcyclejacket.mhclo",
+   "size": 146645,
+   "sha256": "1bd78066c8b921b6c4183ed313638a7988f093e1d9873c92d9fa0b16dfc9d760"
+  },
+  {
+   "group": "motorcycle_jacket",
+   "file": "motorcyclejacket.mhmat",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/1665/459359390/motorcyclejacket.mhmat",
+   "size": 888,
+   "sha256": "2c9540302049ae566493642667aa2ddbd01b8808ca1d202a4540d5ec7a081a05"
+  },
+  {
+   "group": "motorcycle_jacket",
+   "file": "motorcyclejacket.obj",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/1665/14144229/motorcyclejacket.obj",
+   "size": 198736,
+   "sha256": "33a878b2de081b8df85d02d76aa11831427d539e9460025e088f0461c728c722"
+  },
+  {
+   "group": "motorcycle_jacket",
+   "file": "motorcyclejacket.png",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/1665/297756791/motorcyclejacket.png",
+   "size": 2258533,
+   "sha256": "00cd1cb580f5e0ef5c23935930580d46d8ee20efd4cac02e9e03fbd8300f3ce9"
+  },
+  {
+   "group": "motorcycle_jacket",
+   "file": "motorcyclejacket_normals.png",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/1665/892521965/motorcyclejacket_normals.png",
+   "size": 5640183,
+   "sha256": "540e3d1626227ace9c47140fd19276cfd8d20d62930f991ee663b5a706d2248e"
+  },
+  {
+   "group": "beard_wojack",
+   "file": "Beard_Short.mhclo",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/8124/321516561/Beard_Short.mhclo",
+   "size": 1051658,
+   "sha256": "6fed95a4c4ad318de2320b42d0f29c7c44a3d2288e56a05d5aff9c8987b54d3f"
+  },
+  {
+   "group": "beard_wojack",
+   "file": "Beard_Short.mhmat",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/8124/1598481587/Beard_Short.mhmat",
+   "size": 649,
+   "sha256": "00ea005627be294718f1c56f049f0488d5dfd674d725a264f1060a0692ff8ef3"
+  },
+  {
+   "group": "beard_wojack",
+   "file": "Beard_Short.obj",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/8124/2017659256/Beard_Short.obj",
+   "size": 923383,
+   "sha256": "63274c9316370e78f691cc6e657e851475b9d51875e5482afe8bd65c2c76c176"
+  },
+  {
+   "group": "beard_wojack",
+   "file": "BHL_FacialHair_Test_BaseColor_Alpha.png",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/8124/1785864276/BHL_FacialHair_Test_BaseColor_Alpha.png",
+   "size": 842085,
+   "sha256": "5b86f34fd2f4f56bddd68906fc12e91791e18aeb8b9d45f9214b4a248651514a"
+  },
+  {
+   "group": "low_taper_fade",
+   "file": "Low_Fade.mhclo",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/8124/637327043/Low_Fade.mhclo",
+   "size": 24424,
+   "sha256": "c61e29a4aa18ed579b68b2ef097254c4d8364e73beafef083e0ea81b0d04f362"
+  },
+  {
+   "group": "low_taper_fade",
+   "file": "Low_Fade.mhmat",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/8124/707505309/Low_Fade.mhmat",
+   "size": 783,
+   "sha256": "6136cc2d4003bb57ea3dcc2c644aa151179bcca328342334f3764d4b51bee8a3"
+  },
+  {
+   "group": "low_taper_fade",
+   "file": "Low_Fade.obj",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/8124/150356027/Low_Fade.obj",
+   "size": 28820,
+   "sha256": "9e7f58cfc66460dd555fd23e54d1cafd1a536e3e9f25dae829b33905e069f282"
+  },
+  {
+   "group": "low_taper_fade",
+   "file": "BHL_AfroHairB_Test_BaseColor_Alpha.png",
+   "url": "https://files.makehumancommunity.org/sites/default/files/clothes/8124/703291410/BHL_AfroHairB_Test_BaseColor_Alpha.png",
+   "size": 6773494,
+   "sha256": "26650bb79607ba05661a0ba5d32d9af57d6688b74b1c3f177d43af7e23be36bd"
+  },
+  {
+   "group": "ual1",
+   "file": "ual1-standard.zip",
+   "url": "https://quaternius.itch.io/universal-animation-library",
+   "size": 15904933,
+   "sha256": "cc73fc4e495b82958207316596317a3f40b9fa38065bde1027937452da537724",
+   "unpack": true,
+   "manual": "itch.io needs a browser session: open the page, choose the free Standard download, and save the zip as tools/lead/cache/inputs/ual1/ual1-standard.zip"
+  },
+  {
+   "group": "ual2",
+   "file": "ual2-standard.zip",
+   "url": "https://quaternius.itch.io/universal-animation-library-2",
+   "size": 18735003,
+   "sha256": "4008ea208a604773a2b2177d965f0f5d3195498b5bf838c3f5785d68e95f2a68",
+   "unpack": true,
+   "manual": "itch.io needs a browser session: open the page, choose the free Standard download, and save the zip as tools/lead/cache/inputs/ual2/ual2-standard.zip"
+  }
+ ]
+}

@@ -24,7 +24,7 @@ fidelity. So:
 | Command | What it does |
 |---|---|
 | `pnpm godot:export` | Starts Vite if needed (a server on :5173 is reused only if it serves this checkout; otherwise Vite starts on the next free port), opens the game in headless Chrome, runs the exporter (`tools/godot-export/export.js`), writes `godot/data/` and copies the `/assets/...` textures into `godot/assets/` (same path with the leading `/assets/` removed, e.g. `/assets/materials/x/x.jpg` -> `godot/assets/materials/x/x.jpg`) |
-| `pnpm godot:export -- --only=world,vehicles,mocap,audio` | Re-runs only the named parts (any subset). `materials.json` / `textures.json` are merged with what is on disk (ids are deterministic: textures by content hash, materials by name + descriptor hash). After vehicles/mocap changes run the check; after a long series of partial runs do one full export to drop stale materials |
+| `pnpm godot:export -- --only=world,vehicles,mocap,audio` | Re-runs only the named parts (any subset; `mocap` is the characters part). `materials.json` / `textures.json` are merged with what is on disk (ids are deterministic: textures by content hash, materials by name + descriptor hash). After vehicles/mocap changes run the check. `mocap` also bakes the lead's clips (`godot/tools/lead_mocap_bake.gd`, headless Godot; `GODOT` names the binary if it is not on the path) and replaces the character materials an earlier mocap run wrote; other parts only add, so after a long series of partial runs of them do one full export to drop stale materials |
 | `pnpm godot:export:check` | Validates `godot/data/` (offsets fit, materials/textures resolve) and prints totals per group and per cell |
 | `pnpm godot:build` | `godot --headless --path godot --script res://tools/build_world.gd` → `godot/data/built/` |
 | `pnpm godot:run` | Runs the game in Godot |
@@ -58,7 +58,7 @@ godot/data/
   shaders/<shaderId>.vert.glsl / .frag.glsl   GLSL of every custom material (see "Custom shaders")
   world/<chunk>.bin      geometry chunks (see below)
   vehicles/<type>.json + .bin   one per car type (+ vehicles/index.json) -- see "Vehicles"
-  characters/rig.json, mocap.json, index.json   skeleton, decoded mocap clips, model index -- see "Characters"
+  characters/rig.json, mocap.json, index.json   skeleton, decoded mocap clips, retro model index and specs -- see "Characters"
   audio.json + audio/**.wav   baked sounds -- see "Audio"
 ```
 
@@ -263,20 +263,40 @@ left, heading 0, chassis at rest, doors shut, wheels at ride height; same bin la
 
 ### Characters: `characters/`
 
-- `rig.json`: `bones[]` `{index, name, parent, parentIndex, rest [x,y,z] (model space), local [dx,dy,dz]}`: 52 bones (the 22 body bones of
-  mocap + fingers). Every rest rotation is identity; axes = character axes (+X left, +Y up, +Z forward), feet on y = 0.
+The robber, police officers and pedestrians are the browser build's retro characters, animated procedurally (CharAnim). The
+lead is Godot's own: `assets/characters/hero/lead.glb` (from `pnpm godot:assets`, tools/lead/README.md), driven by an
+AnimationTree (`scripts/characters/lead_anim.gd`; LeadPose and LeadFeet after it on the skeleton) whose clips are:
+
+- his locomotion, starts, stops, turns on the spot, jumps and idle: the CMU motion capture (`mocap.json`) baked onto his
+  skeleton by `godot/tools/lead_mocap_bake.gd` into `data/characters/lead_mocap.res` (an AnimationLibrary, generated: the
+  exporter's mocap part runs the bake after writing mocap.json, so `pnpm godot:export -- --only=mocap` regenerates both;
+  the bake alone: `godot --headless --path godot --script res://tools/lead_mocap_bake.gd`). One loop per gait (walk_slow,
+  walk, jog, run) placed at its recorded speed in a speed blend, the cycle shared from the left heel strike; Locomotion's
+  Foot state machine picks the start, stop and turn clips and their place (by distance for starts and stops). The idle and
+  the three jumps in mocap.json are authored on the capture's rig (tools/mocap/lib/balance.mjs), not recordings.
+- his upper-body actions (punches, pistol, reload, throw, hit reactions, death, aiming): the Quaternius Universal
+  Animation Library (`assets/characters/anim/ual1.glb`, `ual2.glb`), also from `pnpm godot:assets`.
+
+The browser's lead (kofi), its materials and wardrobe are not used by Godot and are not copied. A partial re-run of the
+mocap part drops the character materials (`ch_*`) an earlier run wrote and this one does not, and the textures only they
+used (tools/godot-export/run.mjs OWNS).
+
+- `rig.json`: `bones[]` `{index, name, parent, parentIndex, rest [x,y,z] (model space), local [dx,dy,dz]}`: 52 bones (22 body bones + fingers),
+  the procedural pose model (CharRig). Every rest rotation is identity; axes = character axes (+X left, +Y up, +Z forward), feet on y = 0.
+  The lead's procedural pose (used where no clip fits: long guns, hands up, car doors, the seat) is retargeted from it by LeadPose.
 - `mocap.json`: `{fps, bones[22] (names, = the first bones of the rig), clips: {name: {kind: idle|loop|move|turn|jump, fps, frames, duration, loop, quats
-  [frames*22*4] (local x y z w per bone, written straight to the bone), hipsPos [frames*3], contacts [frames] (bit0 left foot planted, bit1 right),
+  [frames*22*4] (local x y z w per bone), hipsPos [frames*3], contacts [frames] (bit0 left foot planted, bit1 right),
   speed, stride, rightStrikePhase (loops), rootMotion [frames*3] (x, z, yaw relative to frame 0; moves, turns and jumps), phase, speedCurve, turn,
   take, land (jumps: the frames he leaves the ground and lands at), tuck [frames] (jumps: m the soles are above the root in the air)}}}`.
-  Sampling: nlerp the two neighbouring frames per bone (shortest way round), loops wrap, others clamp (`src/characters/mocap/index.js sample()`).
+  Sampling: nlerp the two neighbouring frames per bone (shortest way round), loops wrap, others clamp (CharData.sample, `src/characters/mocap/index.js sample()`).
   Quaternions rounded to 5 decimals.
-- `index.json`: `models {key: {glb, tris, atlas, kind}}` (cop0-4, ped0-N, kofi), `hero {kofi: {glb, info}}`, `kinds`, `specs` (the retro specs: colours,
-  clothes, carried props per character), `materials {name: matId}` (the lead's skin/cloth/hair/fur/jacket materials with their shader uniforms,
-  and `retro`, the one material every other character uses with the glb's atlas as `map`).
+- `index.json` (version 2): `rig`, `mocap` (the paths above), `models {key: {glb, tris, atlas, kind}}` (robber, cop0-4, ped0-N), `kinds`, `specs` (the retro specs: colours,
+  clothes, carried props per character; `specs.player` is the lead's build and kit), `materials {retro: matId}` (the one material every
+  retro character uses with the glb's atlas as `map`).
 - The meshes are **not re-exported**: they already exist as skinned `.glb` files (built in Blender; joints named after rig.json) in
-  `public/assets/characters/`, which `pnpm godot:export` copies to `godot/assets/characters/` (paths in index.json are relative to `godot/assets/`).
-  The lead's textures are in `godot/assets/characters/hero/`. Not exported: weapon models (`weapons_geo.js`), the far crowd (`crowd.js`).
+  `public/assets/characters/`, which `pnpm godot:assets` copies to `godot/assets/characters/` (paths in index.json are relative to
+  `godot/assets/`), leaving out the browser's lead (`kofi.glb`, `hero/kofi*`, its wardrobe). Not exported: weapon models
+  (`weapons_geo.js`), the far crowd (`crowd.js`).
 
 ### Audio: `audio.json` + `audio/`
 

@@ -9,6 +9,14 @@ extends RefCounted
 ## Sounds and effects go out as GameEvents signals (sound, shot, tracer, muzzle_flash) instead of G.audio / G.fx calls.
 ## An arrest or a boxed-in player emits events.fail_requested('arrested') (the mission module / Downed answers it).
 
+## DESIGN: an officer on foot chases at this share of the player's sprint (src/game/police.js: 4.8 m/s, 0.8 of the
+## browser's 6.0 sprint), so a sprinting player still gains on him; it follows Locomotion.PACE_SPRINT.
+const CHASE_SPRINT := 0.8
+## DESIGN: within CLOSE_IN m he closes in at CLOSE_IN_SPEED m/s, a brisk walk between Locomotion.PACE_WALK and PACE_JOG
+## (src/game/police.js: 2.4; not a share of the sprint: it is how fast he steps up to make an arrest).
+const CLOSE_IN := 6.0
+const CLOSE_IN_SPEED := 2.4
+
 class Unit extends RefCounted:
 	var v: Vehicle
 	var state: String = "respond"
@@ -347,7 +355,7 @@ func _update_officer(o: Officer, dt: float) -> void:
 	var stop_at := 10.0 if hostile else 1.6
 	var speed := 0.0
 	if pl.alive and (d > stop_at or not los):
-		speed = 4.8 if d > 6.0 else 2.4
+		speed = Locomotion.PACE_SPRINT * CHASE_SPRINT if d > CLOSE_IN else CLOSE_IN_SPEED
 	o.speed += (speed - o.speed) * minf(1.0, dt * 8.0)
 	if o.speed > 0.05:
 		var np := Vector2(c.position.x + sin(c.heading) * o.speed * dt, c.position.z + cos(c.heading) * o.speed * dt)

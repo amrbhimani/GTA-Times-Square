@@ -9,7 +9,7 @@ extends Node3D
 ##                                                                              (planted foot drift while its contact holds) and posture (planted knee bend,
 ##                                                                              hips height, ankle spacing, chest bank, per segment), saves godot/shots/char_*.png
 ##                                                                              (windowed), prints the numbers and exits
-##   godot --path godot res://scenes/character_test.tscn -- --crowd=500 [--frames=600] [--nocol] [--mocap]
+##   godot --path godot res://scenes/character_test.tscn -- --crowd=500 [--frames=600] [--nocol]
 ##                                                                              the level's whole crowd (level.json peds, N people) around Times Square,
 ##                                                                              a camera moving through it; prints FPS and the per-part costs
 ##   godot --path godot res://scenes/character_test.tscn -- --lineup            the lead, the cop and a row of pedestrian variants, one picture
@@ -17,6 +17,11 @@ extends Node3D
 ##                                                                              animation review: every motion as a strip of frames (<out>/<motion>_<view>_NN.jpg,
 ##                                                                              tiled into contact sheets with ffmpeg), camera fixed to the motion's starting
 ##                                                                              heading so turns and drift show. Stills hide animation faults; strips do not.
+##   godot --path godot --fixed-fps 60 res://scenes/character_test.tscn -- --bot --seq --video [--view=side|rear] [--only=...] [--out=shots/video]
+##                                                                              the lead's locomotion as video: every frame of each motion of _video_script() at
+##                                                                              1280x720 (<out>/<motion>_<view>/f00000.jpg; ffmpeg makes the mp4) and per frame
+##                                                                              the numbers that stills hide (<out>/<motion>_<view>.csv: the fastest joint turn
+##                                                                              and its change, hips height, the head, the soles; godot/tools/lead_video_report.py)
 
 signal frame_done(dt: float)
 
@@ -65,6 +70,10 @@ var _seq_zoom: float = 2.3
 var _cap_n: int = 0
 var _cap_f: int = 0
 var _cap_path: String = ""
+var video: bool = false          # --video: every frame of the motions of _video_script(), and their numbers
+var _vid_csv: FileAccess
+var _vid_last: Dictionary = {}   # bone -> [world rotation, angular velocity] of the frame before
+var _vid_n: int = -1             # the frame whose numbers go with the picture being taken
 var _seq_vp: SubViewport
 
 # foot sliding
@@ -86,7 +95,7 @@ func _ready() -> void:
 	bot = args.has("bot")
 	seq = args.has("seq")
 	seq_view = String(args.get("view", "side"))
-	GameCharacter.debug_plain = args.has("plain")
+	video = seq and args.has("video")
 	shots_dir = String(args.get("out", "shots"))
 	level = JSON.parse_string(FileAccess.get_file_as_string("res://data/level.json"))
 	if args.has("crowd"):
@@ -170,14 +179,8 @@ func _build_people() -> void:
 	lead.name = "Lead"
 	add_child(lead)
 	lead.auto_update = false
-	if args.has("nomocap"):
-		lead.use_mocap = false
-	if args.has("retrolead"):
-		lead.queue_free()
-		lead = GameCharacter.new("player", 0, {"hero": false})
-		add_child(lead)
-		lead.auto_update = false
 	lead.position = Vector3(0, 0, 0)
+	lead.foot = b_foot
 	lead.heading = PI / 2.0
 	b_move_heading = PI / 2.0
 	b_want_heading = PI / 2.0
@@ -256,14 +259,13 @@ func _lead_step(dt: float) -> void:
 	var J := _jump
 	var jp: String = J["phase"]
 	var airborne := jp == "air"
-	var top := b_speed
 	if jp == "pre":
 		if J["kind"] == "stand" and not b_moving:
 			b_speed = maxf(0.0, b_speed - Locomotion.BRAKE_PLANT * dt)
 	elif not airborne:
 		var held: bool = jp == "land" and J["kind"] == "stand" and b_speed < 0.05 and float(J["t"]) < float(Locomotion.JUMP.stand.still)
 		var go := b_moving and not held
-		top = Locomotion.steer(b_foot, b_want_heading if go else NAN, b_top if go else 0.0, jp == "land", dt)
+		Locomotion.steer(b_foot, b_want_heading if go else NAN, b_top if go else 0.0, jp == "land", dt)
 	var mh := b_move_heading
 	var flying := _jump_step(dt, mh)
 	if flying:
@@ -274,9 +276,6 @@ func _lead_step(dt: float) -> void:
 	var sp_now := Vector2(J["vx"], J["vz"]).length() if flying else b_speed
 	lead.heading = b_yaw if b_aim else (mh if sp_now > 0.04 else b_move_heading)
 	var rel := CharMath.wrap_pi(mh - lead.heading)
-	lead.move_intent = sp_now if flying else (0.0 if b_moving and sp_now < 0.02 else top)
-	lead.face_yaw = lead.heading
-	lead.stop_remain = Locomotion.stop_remaining(b_foot) if J["phase"] == "" else NAN
 	lead.set_motion({"speed": sp_now * cos(rel), "strafe": sp_now * sin(rel), "aiming": b_aim, "pitch": b_pitch})
 	lead.position = b_pos
 	lead.jump = null if J["phase"] == "" else J.duplicate()
@@ -676,12 +675,12 @@ func _bot_start() -> void:
 		{"n": "exit_car", "d": 2.0, "state": "normal", "exitcar": true},
 		{"n": "dead", "d": 3.5, "die": true, "cam": "high", "shot": "16_dead"},
 		{"n": "get_up", "d": 2.0, "state": "normal", "cam": "front"},
-		{"n": "jacket", "d": 2.0, "jacket": true, "cam": "close", "shot": "17_jacket_closeup"},
+		{"n": "closeup", "d": 2.0, "cam": "close", "shot": "17_closeup"},
 	]
 	if seq:
-		_script = _seq_script()
+		_script = _video_script() if video else _seq_script()
 		_seq_vp = SubViewport.new()
-		_seq_vp.size = Vector2i(450, 600)
+		_seq_vp.size = Vector2i(1280, 720) if video else Vector2i(450, 600)
 		_seq_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		_seq_vp.msaa_3d = Viewport.MSAA_4X
 		add_child(_seq_vp)
@@ -755,9 +754,12 @@ func _seq_script() -> Array:
 func _seq_capture() -> void:
 	if _cap_path == "":
 		return
+	if _vid_n >= 0:
+		_video_numbers(_vid_n, 1.0 / float(Engine.physics_ticks_per_second))   # (run at --fixed-fps 60: the frame time)
+		_vid_n = -1
 	RenderingServer.force_draw(false)
 	var img := _seq_vp.get_texture().get_image()
-	if not args.has("full"):
+	if not args.has("full") and not video:
 		img.resize(300, 400, Image.INTERPOLATE_LANCZOS)
 	var err := img.save_jpg(_cap_path, 0.9)
 	if err != OK:
@@ -775,6 +777,10 @@ func _next_step() -> void:
 	if s.get("reset", false):   # a review motion starts from rest at the origin, whatever the one before it left
 		b_pos = Vector3.ZERO
 		b_speed = 0.0
+		b_foot.start_clip = ""
+		b_foot.stop_clip = ""
+		b_foot.turn_clip = ""
+		_feet = [{}, {}]   # (a contact held across the jump back to the origin is not a slide)
 		b_aim = false
 		b_pitch = 0.0
 		_cap_n = 0
@@ -820,8 +826,6 @@ func _next_step() -> void:
 			lead.play("exit_car")
 	if s.has("die"):
 		lead.play("die")
-	if s.has("jacket"):
-		lead.set_jacket(true)
 	if s.has("jump"):
 		_jump_cmd = true
 	if s.get("throw", false):
@@ -840,7 +844,19 @@ func _bot_frame(dt: float) -> void:
 	if s.has("cap"):
 		var cap: Array = s["cap"]
 		if _st >= float(cap[0]) - 1e-6:
-			if _cap_f % int(cap[1]) == 0 and _cap_f / int(cap[1]) < int(cap[2]):
+			if video:
+				var dir := "res://%s/%s_%s" % [shots_dir, s["n"], seq_view]
+				if _cap_n == 0:
+					DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+					if _vid_csv != null:
+						_vid_csv.close()
+					_vid_csv = FileAccess.open(dir + ".csv", FileAccess.WRITE)
+					_vid_csv.store_line("n,t,jump,trans,speed,w_max,w_bone,a_max,a_bone,wb_max,ab_max,ab_bone,hips_y,head_x,head_y,head_z,head_pitch,head_roll,solel_x,solel_y,solel_z,soler_x,soler_y,soler_z,plant_l,plant_r,x,z,phase")
+					_vid_last = {}
+				_cap_path = ProjectSettings.globalize_path("%s/f%05d.jpg" % [dir, _cap_n])
+				_vid_n = _cap_n
+				_cap_n += 1
+			elif _cap_f % int(cap[1]) == 0 and _cap_f / int(cap[1]) < int(cap[2]):
 				_cap_path = ProjectSettings.globalize_path("res://%s/%s_%s_%02d.jpg" % [shots_dir, s["n"], seq_view, _cap_n])
 				_cap_n += 1
 			_cap_f += 1
@@ -877,12 +893,110 @@ func _save_shot(n: String) -> void:
 	_shots_taken.append(path)
 	print("[shot] ", path)
 
+# ---- video: the motions, and the numbers of every frame -----------------------------------------------------------
+func _video_script() -> Array:
+	var H0 := PI / 2.0
+	var W := Locomotion.PACE_WALK
+	var J := Locomotion.PACE_JOG
+	var R := Locomotion.PACE_RUN
+	var S := Locomotion.PACE_SPRINT
+	var all := 1000000
+	var motions: Array = [
+		["walk_start_stop", [{"d": 1.0, "top": 0.0, "head": H0, "weapon": "fists", "cap": [0.0, 1, all]}, {"d": 4.5, "top": W, "cap": [0.0, 1, all]}, {"d": 2.5, "top": 0.0, "cap": [0.0, 1, all]}]],
+		["jog_start_stop", [{"d": 1.0, "top": 0.0, "head": H0, "weapon": "fists", "cap": [0.0, 1, all]}, {"d": 4.0, "top": J, "cap": [0.0, 1, all]}, {"d": 2.5, "top": 0.0, "cap": [0.0, 1, all]}]],
+		["run_start_stop", [{"d": 1.0, "top": 0.0, "head": H0, "weapon": "fists", "cap": [0.0, 1, all]}, {"d": 4.0, "top": R, "cap": [0.0, 1, all]}, {"d": 3.0, "top": 0.0, "cap": [0.0, 1, all]}]],
+		["sprint_start_stop", [{"d": 1.0, "top": 0.0, "head": H0, "weapon": "fists", "cap": [0.0, 1, all]}, {"d": 4.0, "top": S, "cap": [0.0, 1, all]}, {"d": 3.0, "top": 0.0, "cap": [0.0, 1, all]}]],
+		["walk_jog_run_blend", [{"d": 0.5, "top": 0.0, "head": H0, "weapon": "fists"}, {"d": 2.5, "top": W, "cap": [0.0, 1, all]}, {"d": 2.5, "top": J, "cap": [0.0, 1, all]}, {"d": 2.5, "top": R, "cap": [0.0, 1, all]}, {"d": 2.5, "top": W, "cap": [0.0, 1, all]}]],
+		["turn_on_the_spot", [{"d": 1.0, "top": 0.0, "head": H0, "weapon": "fists", "cap": [0.0, 1, all]}, {"d": 2.5, "top": W, "head": -H0, "cap": [0.0, 1, all]}, {"d": 2.0, "top": 0.0, "cap": [0.0, 1, all]}, {"d": 2.5, "top": W, "head": 0.0, "cap": [0.0, 1, all]}, {"d": 2.0, "top": 0.0, "cap": [0.0, 1, all]}]],
+		["jump_standing", [{"d": 1.0, "top": 0.0, "head": H0, "weapon": "fists", "cap": [0.0, 1, all]}, {"d": 2.5, "jump": true, "cap": [0.0, 1, all], "zoom": 2.8}]],
+		["jump_jog", [{"d": 2.5, "top": J, "head": H0, "weapon": "fists"}, {"d": 0.5, "cap": [0.0, 1, all]}, {"d": 2.5, "jump": true, "cap": [0.0, 1, all]}]],
+		["jump_sprint", [{"d": 2.5, "top": S, "head": H0, "weapon": "fists"}, {"d": 0.5, "cap": [0.0, 1, all]}, {"d": 2.5, "jump": true, "cap": [0.0, 1, all]}]],
+		["punches", [{"d": 1.0, "top": 0.0, "head": H0, "weapon": "fists", "aim": true, "yaw": H0, "cap": [0.0, 1, all]}, {"d": 2.5, "punch_at": 0.3, "punch2_at": 0.9, "cap": [0.0, 1, all]}]],
+	]
+	var only: PackedStringArray = String(args.get("only", "")).split(",", false)
+	var out: Array = []
+	for m in motions:
+		if not only.is_empty() and not only.has(String(m[0])):
+			continue
+		var first := true
+		for st: Dictionary in m[1]:
+			st["n"] = m[0]
+			st["cam"] = "seq"
+			if not st.has("zoom"):
+				st["zoom"] = 2.6
+			if first:
+				st["reset"] = true
+				first = false
+			out.append(st)
+	return out
+
+const _VID_SKIP := ["Index", "Middle", "Ring", "Little", "Thumb", "Eye", "Jaw"]
+## a frame's numbers (the CSV header in _bot_frame): the bone turning fastest in the world (deg/s) and the one whose turn
+## changes fastest (deg/s2), the hips' height, the head (position, pitch and roll in the world, deg), the lowest point of
+## each sole and whether the lead counts it planted
+func _video_numbers(n: int, dt: float) -> void:
+	if _vid_csv == null:
+		return
+	var sk := lead.skeleton
+	var m := sk.global_transform
+	var w_max := 0.0
+	var w_bone := ""
+	var a_max := 0.0
+	var a_bone := ""
+	var wb_max := 0.0   # the same without the hands, feet and toes (the extremities turn fastest, and the toes are the noisiest)
+	var ab_max := 0.0
+	var ab_bone := ""
+	for b in sk.get_bone_count():
+		var nm := sk.get_bone_name(b)
+		var skip := false
+		for k in _VID_SKIP:
+			skip = skip or nm.contains(k)
+		if skip:
+			continue
+		var q := (m.basis * sk.get_bone_global_pose(b).basis).get_rotation_quaternion()
+		var wv := Vector3.ZERO
+		if _vid_last.has(b):
+			var d: Quaternion = q * (_vid_last[b][0] as Quaternion).inverse()
+			if d.w < 0.0:
+				d = -d
+			var ang := 2.0 * acos(clampf(d.w, -1.0, 1.0))
+			wv = (Vector3(d.x, d.y, d.z).normalized() * ang / dt) if ang > 1e-6 else Vector3.ZERO
+			var body := not (nm.contains("Hand") or nm.contains("Foot") or nm.contains("Toes"))
+			if wv.length() > w_max:
+				w_max = wv.length()
+				w_bone = nm
+			if body:
+				wb_max = maxf(wb_max, wv.length())
+			if (_vid_last[b] as Array).size() > 2 and bool(_vid_last[b][2]):
+				var acc := ((wv - (_vid_last[b][1] as Vector3)) / dt).length()
+				if acc > a_max:
+					a_max = acc
+					a_bone = nm
+				if body and acc > ab_max:
+					ab_max = acc
+					ab_bone = nm
+		_vid_last[b] = [q, wv, _vid_last.has(b)]
+	var head := m * sk.get_bone_global_pose(sk.find_bone("Head"))
+	var hb := head.basis.orthonormalized()
+	var fwd := hb * Vector3(0, 0, 1)
+	var pitch := rad_to_deg(asin(clampf(fwd.y, -1.0, 1.0)))
+	var roll := rad_to_deg(asin(clampf((hb * Vector3(1, 0, 0)).y, -1.0, 1.0)))
+	var hips := lead.to_global(lead._lead.hips_local())
+	var sl := lead.sole_world(0)
+	var sr := lead.sole_world(1)
+	var J := String(_jump["phase"])
+	var tr := b_foot.turn_clip if b_foot.turn_clip != "" else (b_foot.start_clip if b_foot.start_clip != "" else b_foot.stop_clip)
+	_vid_csv.store_line("%d,%.4f,%s,%s,%.3f,%.1f,%s,%.0f,%s,%.1f,%.0f,%s,%.4f,%.4f,%.4f,%.4f,%.2f,%.2f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d,%.4f,%.4f,%.4f" % [
+		n, n * dt, J, tr, b_speed, rad_to_deg(w_max), w_bone, rad_to_deg(a_max), a_bone, rad_to_deg(wb_max), rad_to_deg(ab_max), ab_bone, hips.y, head.origin.x, head.origin.y,
+		head.origin.z, pitch, roll, sl.x, sl.y, sl.z, sr.x, sr.y, sr.z, int(lead.is_foot_planted(0)), int(lead.is_foot_planted(1)), b_pos.x, b_pos.z, b_foot.gait_phase])
+
 func _bot_finish() -> void:
+	if _vid_csv != null:
+		_vid_csv.close()
+		_vid_csv = null
 	_foot_report()
 	_posture_report()
 	_guard_report()
-	var mo := lead.anim.mo_ms / maxf(1.0, lead.anim.mo_n)
-	print("mocap pose cost: %.3f ms / frame (%d frames)" % [mo, lead.anim.mo_n])
 	print("BOT DONE: %d shots" % _shots_taken.size())
 	get_tree().quit()
 
@@ -946,10 +1060,6 @@ func _build_crowd_test() -> void:
 	peds.setup_with({"level": level, "collision": collision, "signals": sigs, "camera": cam, "count": count, "seed": 11})
 	peds.tod_name = tod.current
 	_signals = sigs
-	for k in peds.peds.size():
-		var p := peds.peds[k]
-		if args.has("mocap"):
-			pass
 	hud_setup()
 	print("[crowd] %d peds spawned (asked %d); far-crowd variants bake lazily" % [peds.peds.size(), count])
 	# bake everything the layout uses up front, like a loading screen would

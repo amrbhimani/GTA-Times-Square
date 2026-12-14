@@ -15,6 +15,10 @@ godot/assets/
 # mocap pipeline (tools/mocap): raw CMU ASF/AMC cache, pinned by tools/mocap/lock.json
 /tools/mocap/cache/
 
+# lead pipeline (tools/lead): pinned downloads and their unpacked copies (lock.json), and build outputs
+/tools/lead/cache/
+/tools/lead/build/
+
 # Godot benchmark/screenshot captures and Kofi v2 build outputs (regenerable, large)
 godot/shots/
 /tools/kofi_v2/build/

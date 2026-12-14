@@ -1,7 +1,8 @@
 class_name CharData
 extends RefCounted
-## Loads godot/data/characters/{rig,mocap,index}.json once and exposes the skeleton, the mocap clips and the model
-## index. The first 22 bones of the rig are the mocap bones, in the same order.
+## Loads godot/data/characters/{rig,mocap,index}.json once and exposes the procedural skeleton (CharRig, CharAnim), the
+## motion-capture clips (CMU, decoded by the exporter; Locomotion's jump is checked against them) and the character
+## specs. The first 22 bones of the rig are the mocap bones, in the same order.
 
 const NB := 22                 # mocap bones
 const NBONES := 52             # whole rig (fingers included)
@@ -131,7 +132,6 @@ static func ensure() -> void:
 			o.land = int(c["land"])
 			o.tuck = PackedFloat32Array(c["tuck"])
 		clips[name] = o
-	# (above the run clip's speed CharMocap.lead_pose shortens the run's ground contacts)
 	var order := ["walk_slow", "walk", "jog", "run"]
 	for k in order:
 		if clips.has(k):
@@ -140,6 +140,13 @@ static func ensure() -> void:
 	mocap_ready = loops.size() >= 3 and clips.has("idle")
 	if mocap_ready:
 		Locomotion.check()
+
+## A clip's frames a second: the bake's loops, starts, stops and jumps are 60 (a loop's last frame wraps to its first, so
+## its duration is frames / 60; the others' is (frames - 1) / 60), the authored idle and the legacy turns 30 (frames / 30).
+static func clip_fps(c: Clip) -> float:
+	var fa := c.n / c.dur
+	var fb := (c.n - 1) / c.dur
+	return roundf(fa if c.loop or absf(fa - roundf(fa)) < absf(fb - roundf(fb)) else fb)
 
 static func _read_json(path: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)

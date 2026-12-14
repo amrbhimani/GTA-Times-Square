@@ -23,7 +23,7 @@ vec3 ch_fill_light(vec3 fill, vec3 n) {
 	return fill * (0.42 + 0.58 * clamp(0.5 + 0.5 * n.y, 0.0, 1.0)) * (vec3(1.0) + 0.22 * n.x * vec3(1.0, -0.15, -1.0));
 }
 
-// Direct specular of one light for the hero shaders. A custom light() replaces Godot's built-in lighting, specular
+// Direct specular of one light (ch_ps2_retro). A custom light() replaces Godot's built-in lighting, specular
 // included, so the shaders that define one add this to SPECULAR_LIGHT themselves. GGX distribution, height-correlated
 // Smith visibility and Schlick Fresnel: the BRDF three.js's MeshPhysicalMaterial uses, so the port keeps the web
 // build's highlights. Multiply by ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT (LIGHT_COLOR already carries the PI that
@@ -55,25 +55,4 @@ vec3 ch_sheen(vec3 n, vec3 l, vec3 v, float sheen_rough, vec3 sheen_col) {
 	float d = (2.0 + inv) * pow(sin2, inv * 0.5) / (2.0 * PI);
 	float vis = 1.0 / (4.0 * (nl + nv - nl * nv));
 	return sheen_col * (d * vis * nl);
-}
-
-// soft ceiling of the web build's specular (hero_mat.js SPEC_KNEE 0.55, SPEC_MAX 1.4)
-const float CH_SPEC_KNEE = 0.55;
-const float CH_SPEC_MAX = 1.4;
-
-// perturbed normal from a tangent-space normal map using screen-space derivatives (the glb carries no tangents)
-vec3 ch_perturb(vec3 n, vec3 view_pos, vec2 uv, vec3 map_n, float strength) {
-	vec3 dp1 = dFdx(view_pos);
-	vec3 dp2 = dFdy(view_pos);
-	vec2 duv1 = dFdx(uv);
-	vec2 duv2 = dFdy(uv);
-	vec3 dp2perp = cross(dp2, n);
-	vec3 dp1perp = cross(n, dp1);
-	vec3 t = dp2perp * duv1.x + dp1perp * duv2.x;
-	vec3 bt = dp2perp * duv1.y + dp1perp * duv2.y;
-	float invmax = inversesqrt(max(dot(t, t), dot(bt, bt)) + 1e-12);
-	t *= invmax;
-	bt *= invmax;
-	vec3 m = vec3(map_n.xy * strength, map_n.z);
-	return normalize(t * m.x + bt * m.y + n * m.z);
 }

@@ -2,8 +2,7 @@ class_name CharRig
 extends RefCounted
 ## The pose model of one character: a local rotation per bone and the hips' position, in the character's own space
 ## (feet on y = 0, +Z forward, +X left; every rest rotation is identity). The animation code writes this; GameCharacter
-## copies it to its Skeleton3D. It is a port of the THREE.Bone arrays of rig.js, so anim.js / mocap/lead.js port over
-## one to one (fk = forward kinematics in character space, ik2 = the two-bone IK of anim.js).
+## copies it to its Skeleton3D. It is a port of the THREE.Bone arrays of rig.js, so anim.js ports over one to one (fk = forward kinematics in character space, ik2 = the two-bone IK of anim.js).
 
 var q: Array[Quaternion] = []
 var pos: PackedVector3Array = PackedVector3Array()

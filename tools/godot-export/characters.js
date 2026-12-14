@@ -1,7 +1,9 @@
-// Characters exporter (godot/PORT.md "characters/"): the shared skeleton, the decoded motion-capture clips, and an index of
-// the character models. The character meshes already exist as skinned .glb files in public/assets/characters/ (built in
-// Blender, joints named after the rig); run.mjs copies them to godot/assets/characters/, so they are not re-exported
-// through GLTFExporter (that would only lose the original skin weights and texture files).
+// Characters exporter (godot/PORT.md "characters/"): the procedural skeleton, the decoded motion-capture clips, and an
+// index of the retro character models and their specs. The meshes already exist as skinned .glb files in
+// public/assets/characters/ (built in Blender, joints named after the rig); pnpm godot:assets copies them to
+// godot/assets/characters/, so they are not re-exported through GLTFExporter (that would only lose the original skin
+// weights and texture files). The lead's model is not exported here: Godot has its own (characters/hero/lead.glb); the
+// browser's lead (kofi) and its materials stay in the browser build.
 import { BONES, REST } from '/src/characters/rig.js';
 import { BONES as MOCAP_BONES, CLIPS, NB } from '/src/characters/mocap/index.js';
 import DATA from '/src/characters/mocap/clips.json';
@@ -10,7 +12,7 @@ import { RETRO, COPS, RPEDS } from '/src/characters/retro/specs.js';
 const round = (arr, d) => { const k = 10 ** d, o = new Array(arr.length); for (let i = 0; i < arr.length; i++) o[i] = Math.round(arr[i] * k) / k; return o; };
 
 export async function exportCharacters(ctx) {
-  const { G, log, stats, plain, materialId, sendText } = ctx;
+  const { log, stats, plain, materialId, sendText } = ctx;
 
   // ---- skeleton: every bone has identity rest rotation (axes = character axes: +X left, +Y up, +Z forward), so the rest
   // pose is positions only. `rest` is model space (metres, character origin on the ground), `local` is relative to the parent.
@@ -53,33 +55,24 @@ export async function exportCharacters(ctx) {
   });
 
   // ---- character index: models are the game's own glb files
-  let man = {}, hero = {};
+  let man = {};
   try { man = await (await fetch('/assets/characters/manifest.json')).json(); } catch { /* none */ }
-  try { hero = await (await fetch('/assets/characters/hero/hero.json')).json(); } catch { /* none */ }
   const models = {};
-  for (const [key, m] of Object.entries(man)) models[key] = { glb: `characters/${key}.glb`, tris: m.tris, atlas: m.tex, kind: key.startsWith('cop') ? 'cop' : key.startsWith('ped') ? 'ped' : key };
-  const heroOut = {};
-  for (const [key, h] of Object.entries(hero)) heroOut[key] = { glb: `characters/hero/${h.file || key + '.glb'}`, info: plain(h) };
+  // (kofi.glb is the browser's retro lead: Godot's lead is its own model)
+  for (const [key, m] of Object.entries(man)) if (key !== 'kofi') models[key] = { glb: `characters/${key}.glb`, tris: m.tris, atlas: m.tex, kind: key.startsWith('cop') ? 'cop' : key.startsWith('ped') ? 'ped' : key };
 
-  // the lead's materials as the game builds them (src/characters/hero_mat.js: skin / cloth / hair / eye shaders), and the one retro material
-  // every other character is drawn with (src/characters/retro/mat.js)
+  // the one retro material every character but the lead is drawn with (src/characters/retro/mat.js)
   const mats = {};
-  try {
-    const { loadHeroes } = await import('/src/characters/hero.js');
-    const heroes = await loadHeroes(['kofi']);
-    const h = heroes.get('kofi');
-    if (h) for (const [slot, m] of Object.entries(h.mats)) if (m && m.isMaterial) mats['kofi_' + slot] = materialId(m, 'hero_' + slot);
-  } catch (e) { log('[export] hero materials failed: ' + (e && e.message)); }
   try {
     const { retroMaterial } = await import('/src/characters/retro/mat.js');
     mats.retro = materialId(retroMaterial(null, { name: 'ch_ps2_retro' }), 'ch_retro');
   } catch (e) { log('[export] retro material failed: ' + (e && e.message)); }
 
   await sendText('characters/index.json', {
-    version: 1, rig: 'characters/rig.json', mocap: 'characters/mocap.json', materials: mats,
-    note: 'glb paths are relative to godot/assets/ (copied from public/assets/characters/); skin joints are named after rig.json bones (hand/finger bones included, only the lead is skinned to the fingers)',
-    kinds: { player: { model: 'kofi', hero: 'kofi' }, cop: Object.keys(models).filter((k) => k.startsWith('cop')), ped: Object.keys(models).filter((k) => k.startsWith('ped')) },
-    models, hero: heroOut,
+    version: 2, rig: 'characters/rig.json', mocap: 'characters/mocap.json', materials: mats,
+    note: 'glb paths are relative to godot/assets/ (copied from public/assets/characters/); skin joints are named after rig.json bones; specs.player is the lead\'s build and kit (his model is characters/hero/lead.glb, not listed here)',
+    kinds: { cop: Object.keys(models).filter((k) => k.startsWith('cop')), ped: Object.keys(models).filter((k) => k.startsWith('ped')) },
+    models,
     specs: { player: plain(RETRO.player), robber: plain(RETRO.robber), cops: plain(COPS), peds: plain(RPEDS) },
     notShipped: ['weapon models (src/characters/weapons_geo.js)', 'the far crowd mesh (src/characters/crowd.js)'],
   });

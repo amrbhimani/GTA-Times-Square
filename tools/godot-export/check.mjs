@@ -117,7 +117,8 @@ if (await exists(path.join(DATA, 'vehicles', 'index.json'))) {
   }
 } else notes.push('vehicles not exported (run pnpm godot:export --only=vehicles)');
 
-// characters + mocap
+// characters + mocap (the retro models, the procedural rig and the motion-capture clips; the lead's model and clip packs
+// are checked by LeadAnim.missing())
 if (await exists(path.join(DATA, 'characters', 'index.json'))) {
   const ci = await json('characters/index.json'), rig = await json('characters/rig.json'), mc = await json('characters/mocap.json');
   const names = new Set(rig.bones.map((b) => b.name));
@@ -134,10 +135,9 @@ if (await exists(path.join(DATA, 'characters', 'index.json'))) {
     frames += c.frames;
   }
   for (const [k, m] of Object.entries(ci.models)) if (!(await exists(path.join(ASSETS, m.glb)))) err(`character ${k}: ${m.glb} not in godot/assets`);
-  for (const [k, h] of Object.entries(ci.hero)) if (!(await exists(path.join(ASSETS, h.glb)))) err(`hero ${k}: ${h.glb} not in godot/assets`);
   for (const [k, id] of Object.entries(ci.materials)) if (!materials[id]) err(`character material ${k} -> ${id} missing`); else usedMats.add(id);
   console.log(`characters: rig ${rig.bones.length} bones, ${Object.keys(mc.clips).length} clips / ${frames} frames, ${Object.keys(ci.models).length} glb models, ${Object.keys(ci.materials).length} materials`);
-} else notes.push('characters not exported (run pnpm godot:export --only=mocap)');
+} else notes.push('characters not exported (run pnpm godot:export -- --only=mocap)');
 
 // audio
 if (await exists(path.join(DATA, 'audio.json'))) {

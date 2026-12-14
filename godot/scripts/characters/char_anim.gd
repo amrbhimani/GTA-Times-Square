@@ -1,10 +1,8 @@
 class_name CharAnim
 extends RefCounted
 ## Procedural animation (port of src/characters/anim.js). Every frame the pose is rebuilt from scratch: locomotion (gait
-## with leg IK so a planted foot never slides), idle, then layers for aiming, one-shots and states. The lead (and any
-## character with use_mocap set) takes his locomotion from the motion-capture clips (char_mocap.gd) laid over the
-## procedural pose, which then only feeds the layers below. Writes ch.rig (a CharRig); GameCharacter copies it to the
-## Skeleton3D.
+## with leg IK so a planted foot never slides), idle, then layers for aiming, one-shots and states. Writes ch.rig (a
+## CharRig); GameCharacter copies it to the Skeleton3D, or for the lead LeadPose retargets the parts no clip covers.
 
 const HIPS := CharData.HIPS
 const SPINE1 := CharData.SPINE1
@@ -148,9 +146,6 @@ class State extends RefCounted:
 	var has_last_weapon: bool = false
 	var draw_t: float = 9.0
 	var jump: JumpSt = null
-	var mo: CharMocap.MoState = null
-	var mo_ms: float = 0.0
-	var mo_n: int = 0
 
 	func _init(p_seed: float = 0.0) -> void:
 		seed = p_seed
@@ -216,11 +211,9 @@ static func animate(ch: GameCharacter, dt: float) -> void:
 	var run := CharMath.sstep(2.6, 4.6, spd)
 	var L := clampf(0.9 + 0.45 * spd, 0.9, 3.7)
 	var D := clampf(_lerp(0.95, 0.8, minf(1.0, run * 1.6)) / L, 0.2, 0.6)   # a foot stays down for at most 95 cm of travel
-	var mo: bool = ch.use_mocap and CharData.mocap_ready
-	if not mo:
-		s.phase += dt * spd / L
-		if spd < 0.12 and s.die_t < 0.0:
-			s.phase = floorf(s.phase) + (0.12 if s.ws > 0.0 else 0.62)   # standing: ready to set off, the free leg just about to swing
+	s.phase += dt * spd / L
+	if spd < 0.12 and s.die_t < 0.0:
+		s.phase = floorf(s.phase) + (0.12 if s.ws > 0.0 else 0.62)   # standing: ready to set off, the free leg just about to swing
 	var ph := s.phase
 	var dead := s.die_t >= 0.0
 	s.aim_hold = maxf(0.0, s.aim_hold - dt)
@@ -387,7 +380,7 @@ static func animate(ch: GameCharacter, dt: float) -> void:
 		s.die_t += dt
 		dk1 = CharMath.sstep(0.0, 0.42, s.die_t)
 		dk2 = CharMath.sstep(0.28, 1.05, s.die_t)
-	root_states(b, s, sd, dk1, dk2, seat, ch.bend, dead, 0.0)
+	root_states(b, s, sd, dk1, dk2, seat, ch.bend, dead)
 	if dead and s.die_t > 1.5:
 		s.settled = true
 	# ---- legs
@@ -607,24 +600,12 @@ static func animate(ch: GameCharacter, dt: float) -> void:
 			b.set_e(toe, F.tb, 0, 0)
 		leg_states(b, s, side, dk2, seat)
 	# The eyes/head lead a glance and the shoulders follow, then ease back more slowly.
-	if not mo and not dead and (s.look_target != 0.0 or absf(s.glance) + absf(s.glance_chest) > 0.001):
+	if not dead and (s.look_target != 0.0 or absf(s.glance) + absf(s.glance_chest) > 0.001):
 		s.glance += (s.look_target - s.glance) * (1.0 - exp(-dt * (11.0 if s.look_target != 0.0 else 5.0)))
 		s.glance_chest += (s.glance - s.glance_chest) * (1.0 - exp(-dt * 4.0))
 		b.add_e(SPINE3, 0, 0.16 * s.glance_chest, 0)
 		b.add_e(NECK, 0, 0.32 * s.glance, -0.045 * s.glance)
 		b.add_e(HEAD, 0, 0.52 * s.glance, 0)
-	# ---- the lead: motion capture over the procedural pose (which then only feeds the layers below)
-	if mo:
-		var t0 := Time.get_ticks_usec()
-		CharMocap.lead_pose(ch, s, {"dt": dt, "sc": sc, "spd": spd, "aim_w": aim_w, "guard_w": s.guard_w, "dir_a": s.dir_a, "intent": ch.move_intent if ch.move_intent >= 0.0 else (spd if tm > 0.05 else 0.0)})
-		_lead_arms(ch, b, CharMath.sstep(1.8, 3.2, spd) if (holding and not H.get("two", false) and not dead) else 0.0)
-		root_states(b, s, sd, dk1, dk2, seat, ch.bend, dead, ch.bend_side)
-		if ch.mocap_feet:
-			CharMocap.lead_feet(ch, s, dt, (1.0 - dk2) * (1.0 - seat))
-		for side in 2:
-			leg_states(b, s, side, dk2, seat)
-		s.mo_ms += (Time.get_ticks_usec() - t0) / 1000.0
-		s.mo_n += 1
 	# ---- feet sent to points in the world (getting into and out of a car)
 	if ch.feet_t != null:
 		for side in 2:
@@ -655,11 +636,7 @@ static func animate(ch: GameCharacter, dt: float) -> void:
 				b.q[toe] = CharMath.qslerp(qa, b.q[toe], w)
 	# ---- jump
 	if ch.jump != null and not dead and seat < 0.5:
-		if not mo:
-			jump_layer(ch, s, b, dt)   # (the lead uses the authored track: CharMocap.lead_pose)
-		elif String(ch.jump["phase"]) == "air":
-			var jm: Dictionary = ch.jump
-			CharMocap.lead_ground(ch, minf(0.0, float(jm.get("gy", 0.0))) / sc + 0.002, jm.get("from", null))
+		jump_layer(ch, s, b, dt)
 	elif s.jump != null:
 		s.jump = null
 	# ---- hands up
@@ -816,8 +793,7 @@ static func _firearm(ch: GameCharacter, s: State, b: CharRig, H: Dictionary, gun
 	var two: float = 1.0 if HG.get("two", false) else 0.0
 	var kick: float = float(HG.get("kick", 1.0))
 	var pitch := clampf(s.pitch, -1.1, 1.1)
-	# he leans into the gun (AIM_LEAN, shared along the trunk; the lead's pelvis and knees add theirs in
-	# CharMocap._combat_stance) and the head stays level
+	# he leans into the gun (AIM_LEAN, shared along the trunk) and the head stays level
 	b.add_e(SPINE1, AIM_LEAN * 0.27 * aim_w, 0, 0)
 	b.add_e(SPINE2, (AIM_LEAN * 0.33 - pitch * 0.25) * aim_w, 0, 0)
 	b.add_e(SPINE3, (AIM_LEAN * 0.4 - pitch * 0.25) * aim_w, 0, 0)
@@ -1045,35 +1021,6 @@ static func _melee_throw(s: State, b: CharRig, H: Dictionary, gw: float, thw: fl
 			b.q[fo] = CharMath.qslerp(q3, b.q[fo], w)
 			b.q[ha] = CharMath.qslerp(qs, b.q[ha], w)
 
-## The lead's arms from motion capture, held as the procedural arms hold them: hanging ch.arm_out clear of the ribs (the
-## spec's armOut, which the clips do not carry: at the clips' own angle the jacket's sleeves sank 1.0-1.4 cm into its
-## sides at the waist, measured on the rest pose 2026-12-02), and the hands nearer the forearm's line. Standing, the
-## idle clip bends the wrists back 20-33 degrees, cocking the hands out from the thighs; CMU tracks each hand with two
-## wrist markers and one finger marker, so the wrist is the clips' least certain rotation, and the procedural arms hold
-## the hand in line. The forearm's twist that the hand bone carries is kept.
-const LEAD_WRIST_KEEP := 0.35   # DESIGN: the part of the clip's wrist bend kept (some give in the wrist as he walks)
-
-# Running with a gun in one hand. A runner's elbow is bent 100 to 140 degrees (the jog and run clips; character_test GAIT
-# "elbow"), which carries a pistol up beside his jaw, pointing at the sky. The gun hand runs lower and swings less
-# (DESIGN): the elbow keeps GUN_RUN_ELBOW of the clip's bend and the upper arm GUN_RUN_SWING of its swing about a hang a
-# little behind the hip, so the pistol rides at the waist pointing ahead and down.
-const GUN_RUN_ELBOW := 0.55
-const GUN_RUN_SWING := 0.6
-
-static func _lead_arms(ch: GameCharacter, b: CharRig, gun_run: float = 0.0) -> void:
-	for side in 2:
-		var sg := -1.0 if side else 1.0
-		var up := UPPERARM_R if side else UPPERARM_L
-		var ha := HAND_R if side else HAND_L
-		b.q[up] = CharMath.axis_angle(Vector3(0, 0, 1), sg * ch.arm_out) * b.q[up]   # as set_e(..., ZXY): about the parent's Z
-		var q: Quaternion = b.q[ha]
-		var twist := CharMath.qnorm(Quaternion(0, q.y, 0, q.w))   # about the hand bone's own axis (Y)
-		b.q[ha] = CharMath.qslerp(Quaternion.IDENTITY, q * CharMath.qinv(twist), LEAD_WRIST_KEEP) * twist
-	if gun_run > 0.001:
-		var hang := CharMath.euler(0.12, -0.05, -ch.arm_out - 0.06, ZXY)
-		b.q[UPPERARM_R] = CharMath.qslerp(b.q[UPPERARM_R], CharMath.qslerp(hang, b.q[UPPERARM_R], GUN_RUN_SWING), gun_run)
-		b.q[FOREARM_R] = CharMath.qslerp(b.q[FOREARM_R], CharMath.qslerp(Quaternion.IDENTITY, b.q[FOREARM_R], GUN_RUN_ELBOW), gun_run)
-
 static func _fingers(ch: GameCharacter, s: State, b: CharRig, H: Dictionary, gun: bool, holding: bool, aim_w: float, seat: float) -> void:
 	var dead := s.die_t >= 0.0
 	s.grip_w += ((1.0 if (holding and not dead) else 0.0) - s.grip_w) * (1.0 - exp(-ch.last_dt * 9.0))
@@ -1179,12 +1126,7 @@ static func _stand_pose(ch: GameCharacter, s: State, b: CharRig, move: float, sd
 					b.q[ha] = CharMath.qslerp(qs, b.q[ha], pw)
 
 # the hips and trunk while dying, seated (blend seat) or bent forward (ch.bend): laid over whatever the gait posed
-static func root_states(b: CharRig, s: State, sd: float, dk1: float, dk2: float, seat: float, bend: float, dead: bool, bend_side: float) -> void:
-	if bend_side != 0.0:
-		b.add_e(SPINE1, 0, 0, -bend_side * 0.25)
-		b.add_e(SPINE2, 0, 0, -bend_side * 0.35)
-		b.add_e(SPINE3, 0, 0, -bend_side * 0.35)
-		b.add_e(NECK, 0, 0, bend_side * 0.3)
+static func root_states(b: CharRig, s: State, sd: float, dk1: float, dk2: float, seat: float, bend: float, dead: bool) -> void:
 	var hp := b.pos[HIPS]
 	if dead:
 		var e2 := dk2 * dk2 * (3.0 - 2.0 * dk2)

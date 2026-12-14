@@ -1,0 +1,65 @@
+{
+ "version": 1,
+ "note": "What tools/lead/build.mjs makes from the inputs in lock.json. Paths are '<lock group>/<path inside the group>'. Body shape, outfit, tints and texture sizes are design choices (the look approved on 14 Dec 2026, 'B: human base + library clothes'); budgets are design constraints.",
+ "character": {
+  "mpfb_version": "2.0.18",
+  "blender_version": "5.3",
+  "macro": {
+   "gender": 1.0, "age": 0.5, "muscle": 0.85, "weight": 0.6, "proportions": 0.62, "height": 0.5,
+   "cupsize": 0.5, "firmness": 0.5, "race": { "asian": 0.0, "caucasian": 0.0, "african": 1.0 }
+  },
+  "rig": "game_engine",
+  "rig_bones": 53,
+  "armature_name": "lead_rig",
+  "skin": "makehuman_system_assets/skins/young_african_male/young_african_male.mhmat",
+  "parts": [
+   { "name": "body", "kind": "Body", "surface": "opaque", "double_sided": false, "texture_max": 2048 },
+   { "name": "eyes", "kind": "Eyes", "asset": "makehuman_system_assets/eyes/high-poly/high-poly.mhclo", "surface": "alpha_tested", "double_sided": false, "texture_max": 1024 },
+   { "name": "brows", "kind": "Eyebrows", "asset": "makehuman_system_assets/eyebrows/eyebrow001/eyebrow001.mhclo", "surface": "alpha_tested", "alpha_cutoff": 0.2, "double_sided": true, "texture_max": 512 },
+   { "name": "lashes", "kind": "Eyelashes", "asset": "makehuman_system_assets/eyelashes/eyelashes01/eyelashes01.mhclo", "surface": "alpha_tested", "double_sided": true, "texture_max": 512 },
+   { "name": "hair", "kind": "Hair", "asset": "low_taper_fade/Low_Fade.mhclo", "surface": "alpha_tested", "double_sided": true, "texture_max": 1024,
+     "roughness": 1.0, "specular": 0.0, "roughness_why": "MPFB gives the hair 0.5, so the close cap mesh lit like a smooth shiny shell; short cropped hair reads matte" },
+   { "name": "beard", "kind": "Clothes", "asset": "beard_wojack/Beard_Short.mhclo", "surface": "alpha_tested", "alpha_cutoff": 0.12, "double_sided": true, "texture_max": 1024,
+     "roughness": 0.9, "roughness_why": "MPFB gives the beard its default 0.5; alpha-tested strands then glint white at their edges" },
+   { "name": "jacket", "kind": "Clothes", "asset": "motorcycle_jacket/motorcyclejacket.mhclo", "surface": "opaque", "double_sided": true, "texture_max": 2048 },
+   { "name": "jeans", "kind": "Clothes", "asset": "pants02/clothes/punkduck_male_classic_jeans/punkduck_male_classic_jeans.mhclo", "surface": "opaque", "double_sided": true, "texture_max": 2048 },
+   { "name": "shoes", "kind": "Clothes", "asset": "makehuman_system_assets/clothes/shoes04/shoes04.mhclo", "surface": "opaque", "double_sided": false, "texture_max": 1024,
+     "tint": { "desaturate": 1.0, "value": 0.6, "why": "the shoes are black leather; the socks in the same texture are pale blue-white, and would show under the jeans' hem when a leg lifts, so the whole texture goes neutral grey and darker" } }
+  ],
+  "alpha_cutoff": 0.5,
+  "alpha_cutoff_note": "alpha-tested surfaces (hair cards, and the eyes, whose cornea shell is mapped to a fully transparent patch) keep texels at or above the cutoff; the beard and brows textures are mostly faint strands (median alpha 0.28 and 0.33), so they use lower cutoffs",
+  "jpeg_quality": 90
+ },
+ "budgets": {
+  "note": "Design constraints for the playable lead, checked on every build.",
+  "triangles_total": 45000,
+  "triangles_footwear": 8000,
+  "footwear_part": "shoes",
+  "sole": {
+   "note": "The clips put the foot down flat, so the footwear's underside at rest (measured by build_character.py, reported in report.json) must sit on y = 0 with the heel and the ball level and little toe spring. Limits set 15 Dec 2026 after the ankle boots' heel block and upturned toe floated and skidded in game.",
+   "ground_max_m": 0.005,
+   "heel_to_ball_max_m": 0.005,
+   "toe_spring_max_m": 0.015
+  },
+  "texture_max": 2048,
+  "glb_bytes": 12582912
+ },
+ "animations": [
+  {
+   "out": "ual1.glb",
+   "source": "ual1/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb",
+   "clips": 43,
+   "drop": ["Spell_Simple_Enter", "Spell_Simple_Exit", "Spell_Simple_Idle_Loop", "Spell_Simple_Shoot", "Sword_Attack", "Sword_Idle"]
+  },
+  {
+   "out": "ual2.glb",
+   "source": "ual2/Universal Animation Library 2[Standard]/Unreal-Godot/UAL2_Standard.glb",
+   "clips": 43,
+   "drop": ["Farm_Harvest", "Farm_PlantSeed", "Farm_Watering", "TreeChopping_Loop",
+            "Idle_Shield_Break", "Idle_Shield_Loop", "Shield_Dash", "Shield_OneShot",
+            "Sword_Block", "Sword_Dash", "Sword_Heavy_Combo", "Sword_Regular_A", "Sword_Regular_A_Rec", "Sword_Regular_B",
+            "Sword_Regular_B_Rec", "Sword_Regular_C", "Sword_Regular_Combo",
+            "Zombie_Idle_Loop", "Zombie_Scratch", "Zombie_Walk_Fwd_Loop"]
+  }
+ ]
+}
