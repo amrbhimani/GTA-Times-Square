@@ -7,7 +7,7 @@
 //   pnpm city:build    --region <id>                    normalize the cached data into tiles + region report
 //   pnpm city:validate --region <id>                    data-quality gates (exit 1 on failure)
 //   pnpm city:preview  --region <id>                    plan-view PNG of the region
-//   pnpm city:generate --region <id>                    game content from the validated tiles (the terrain asset)
+//   pnpm city:generate --region <id>                    game content from the validated tiles (the terrain and elevated-roadways assets)
 //   pnpm city          --region <id>                    fetch + build + validate + preview + generate
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +22,7 @@ import { validateRegion } from './lib/validate.mjs';
 import { regionSvg, terrainSvg, lidarSvg, renderPng } from './lib/preview.mjs';
 import { terrainLayers, TERRAIN_INPUTS, HALO, checkTerrainFrame } from './lib/terrain.mjs';
 import { terrainAsset } from './lib/generate.mjs';
+import { roadwaysAsset } from './lib/roadways.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -33,6 +34,7 @@ const P = {
   raw: path.join(ROOT, 'citydata/raw'),
   out: path.join(ROOT, 'citydata/build'),
   terrainAssets: path.join(ROOT, 'public/assets/world/terrain'),
+  roadwayAssets: path.join(ROOT, 'src/data/roadways'),   // imported by the level data (src/data/city.js)
 };
 const REGION_SCHEMA = 1;
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -216,6 +218,13 @@ const commands = {
     console.log(`terrain: ${header.cols} x ${header.rows} nodes every ${header.cellM} m from (${header.x0}, ${header.z0}), y ${header.stats.minYM} to ${header.stats.maxYM} m, ${header.stats.noDataNodes} nodes without data`);
     console.log(`  read back with the game's reader at ${checked} points: identical to the tiles`);
     console.log(`wrote ${rel(headerFile)} and ${rel(binFile)} (${(bin.length / 1024).toFixed(0)} KB)`);
+    if (region.elevatedRoadways?.length) {
+      const doc = roadwaysAsset({ region, tiles, frameDef, frameHash: hash }), file = path.join(P.roadwayAssets, `${region.id}.json`);
+      fs.mkdirSync(P.roadwayAssets, { recursive: true });
+      writeFileAtomic(file, `${stableStringify(doc, 2)}\n`);
+      for (const s of doc.sets) console.log(`roadways: ${s.id}: ${s.stats.ramps} ramp parts, ${s.stats.lengthM} m, deck y ${s.stats.minYM} to ${s.stats.maxYM} m from ${s.stats.deckPoints} survey points, at least ${s.stats.minClearanceM} m above the street grade`);
+      console.log(`wrote ${rel(file)}`);
+    }
   },
 
   async all() {

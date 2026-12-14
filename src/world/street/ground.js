@@ -77,6 +77,11 @@ export function buildGround(G, B, L) {
   // stone paving at sidewalk height. Buildings stand on top of it.
   for (const b of level.blocks) if (b.paved) B.get('@plaza').rectY(b.minX + 0.6, b.minZ + 0.6, b.maxX - 0.6, b.maxZ - 0.6, H);
 
+  // ---- yards: open ground under elevated roadways (level.yards), concrete at sidewalk height. It lies just under
+  // the sidewalk strip that already reaches a little way inside the old building line.
+  const YARD_DROP = 0.005;
+  for (const y of level.yards ?? []) alleyB.rectY(y.minX, y.minZ, y.maxX, y.maxZ, H - YARD_DROP);
+
   // ---- alleys: dished toward a central drain line, ramping up to the sidewalk at each mouth ---
   for (const a of level.alleys) {
     const cols = DISH_X.map((c) => c * a.half / 2.5);

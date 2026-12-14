@@ -7,6 +7,7 @@
 // Static geometry is merged into one mesh per material; lit signs share one canvas atlas.
 import * as THREE from 'three';
 import { addPortAuthority } from './port_authority.js';
+import { addElevatedRoadways } from './ramps.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { faceLine } from '../buildings/batch.js';
 import { THEATRES, drawNvLogo, drawEmblem, NV_GREEN } from '../billboards/ads.js';
@@ -276,6 +277,7 @@ export async function createLandmarks(G) {
     }
   }
   addPortAuthority(G, group);
+  addElevatedRoadways(G, group);
   G.scene.add(group);
   return out;
 }

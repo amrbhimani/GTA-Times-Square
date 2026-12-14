@@ -1,0 +1,701 @@
+{
+  "frameHash": "ac60d3308e82fb0c",
+  "inputsSha256": "3bddd6a6e4a8b56fff2e343bf22641055d7b357fe2e5698f135d36545143f339",
+  "kind": "elevated-roadways",
+  "method": "spot-profile/1",
+  "navd88AtY0M": 14.74,
+  "params": {
+    "maxGradePct": 12,
+    "minClearanceM": 3
+  },
+  "region": "midtown_west",
+  "schemaVersion": 1,
+  "sets": [
+    {
+      "id": "port_authority_ramps",
+      "name": "Port Authority Bus Terminal ramps",
+      "ramps": [
+        {
+          "ends": [
+            "clipped",
+            "joint"
+          ],
+          "flow": "both",
+          "heights": [
+            {
+              "alongM": 24.11,
+              "kind": "bridge",
+              "point": "599fc692acaba468",
+              "y": 10.28
+            },
+            {
+              "alongM": 61.38,
+              "kind": "spot",
+              "point": "60e0c3d7ca197fd9",
+              "y": 13.03
+            },
+            {
+              "alongM": 85.52,
+              "kind": "bridge",
+              "point": "d68adc9f8ef92e7d",
+              "y": 14.55
+            }
+          ],
+          "id": 67318,
+          "level": {
+            "from": 4,
+            "to": 4
+          },
+          "name": "PORT AUTHORITY BUS TERMINAL RAMP",
+          "part": 0,
+          "points": [
+            [
+              -651.54,
+              8.7,
+              340
+            ],
+            [
+              -648.45,
+              8.93,
+              338.42
+            ],
+            [
+              -643.66,
+              9.27,
+              336.41
+            ],
+            [
+              -635.32,
+              9.84,
+              333.7
+            ],
+            [
+              -628.83,
+              10.28,
+              332.15
+            ],
+            [
+              -626.78,
+              10.44,
+              331.66
+            ],
+            [
+              -618.11,
+              11.08,
+              330.33
+            ],
+            [
+              -591.72,
+              13.03,
+              329.94
+            ],
+            [
+              -579.33,
+              13.81,
+              329.75
+            ],
+            [
+              -574.3,
+              14.13,
+              329.69
+            ],
+            [
+              -569.28,
+              14.44,
+              330.04
+            ],
+            [
+              -567.61,
+              14.55,
+              330.29
+            ],
+            [
+              -564.3,
+              14.55,
+              330.79
+            ],
+            [
+              -559.4,
+              14.55,
+              331.93
+            ],
+            [
+              -547.65,
+              14.55,
+              335.38
+            ]
+          ],
+          "travelLanes": 2,
+          "widthFrom": null,
+          "widthM": 6.71
+        },
+        {
+          "ends": [
+            "clipped",
+            "joint"
+          ],
+          "flow": "forward",
+          "heights": [
+            {
+              "alongM": 1,
+              "kind": "spot",
+              "point": "3c3daf25aa4c5b95",
+              "y": 1.8
+            },
+            {
+              "alongM": 10.24,
+              "kind": "spot",
+              "point": "28d6d817572c37fa",
+              "y": 2.14
+            },
+            {
+              "alongM": 12.49,
+              "kind": "spot",
+              "point": "7ad5315289d0d7df",
+              "y": 2.32
+            },
+            {
+              "alongM": 72.06,
+              "kind": "spot",
+              "point": "be35fde058b4b743",
+              "y": 4.38
+            },
+            {
+              "alongM": 77.66,
+              "kind": "bridge",
+              "point": "cbb5c8d7f4e0cf0e",
+              "y": 4.54
+            }
+          ],
+          "id": 67334,
+          "level": {
+            "from": 4,
+            "to": 4
+          },
+          "name": "PORT AUTHORITY BUS TERMINAL EN",
+          "part": 0,
+          "points": [
+            [
+              -669.34,
+              1.8,
+              340
+            ],
+            [
+              -668.54,
+              1.8,
+              339.4
+            ],
+            [
+              -668.4,
+              1.81,
+              339.3
+            ],
+            [
+              -666.55,
+              1.89,
+              337.97
+            ],
+            [
+              -664.69,
+              1.97,
+              336.66
+            ],
+            [
+              -662.82,
+              2.06,
+              335.37
+            ],
+            [
+              -660.96,
+              2.14,
+              334.12
+            ],
+            [
+              -660.93,
+              2.14,
+              334.1
+            ],
+            [
+              -659.08,
+              2.32,
+              332.88
+            ],
+            [
+              -659.03,
+              2.32,
+              332.85
+            ],
+            [
+              -656.39,
+              2.43,
+              331.47
+            ],
+            [
+              -653.69,
+              2.53,
+              330.18
+            ],
+            [
+              -650.96,
+              2.63,
+              329
+            ],
+            [
+              -648.18,
+              2.73,
+              327.92
+            ],
+            [
+              -645.36,
+              2.84,
+              326.94
+            ],
+            [
+              -642.51,
+              2.94,
+              326.06
+            ],
+            [
+              -639.47,
+              3.05,
+              324.92
+            ],
+            [
+              -636.34,
+              3.17,
+              324.01
+            ],
+            [
+              -633.16,
+              3.28,
+              323.35
+            ],
+            [
+              -629.93,
+              3.39,
+              322.94
+            ],
+            [
+              -601.33,
+              4.38,
+              322.93
+            ],
+            [
+              -595.73,
+              4.54,
+              322.93
+            ],
+            [
+              -565.73,
+              5.62,
+              322.92
+            ],
+            [
+              -559.75,
+              5.84,
+              323.21
+            ],
+            [
+              -553.81,
+              6.05,
+              323.88
+            ],
+            [
+              -547.92,
+              6.27,
+              324.93
+            ]
+          ],
+          "travelLanes": null,
+          "widthFrom": 67333,
+          "widthM": 6.71
+        },
+        {
+          "ends": [
+            "joint",
+            "clipped"
+          ],
+          "flow": "forward",
+          "heights": [],
+          "id": 67353,
+          "level": {
+            "from": 4,
+            "to": 4
+          },
+          "name": "PORT AUTHORITY BUS TERMINAL EXIT",
+          "part": 0,
+          "points": [
+            [
+              -671.68,
+              2.16,
+              323.33
+            ],
+            [
+              -687.36,
+              1.45,
+              340
+            ]
+          ],
+          "travelLanes": 2,
+          "widthFrom": null,
+          "widthM": 6.1
+        },
+        {
+          "ends": [
+            "joint",
+            "joint"
+          ],
+          "flow": "forward",
+          "heights": [
+            {
+              "alongM": 6.44,
+              "kind": "spot",
+              "point": "b4a7836bbb529fcb",
+              "y": 6.1
+            },
+            {
+              "alongM": 52.49,
+              "kind": "bridge",
+              "point": "f9bf6fb0edb6d8c4",
+              "y": 4.98
+            },
+            {
+              "alongM": 67.36,
+              "kind": "spot",
+              "point": "f189b49a3c10a7f4",
+              "y": 4.54
+            }
+          ],
+          "id": 67354,
+          "level": {
+            "from": 4,
+            "to": 4
+          },
+          "name": "PORT AUTHORITY BUS TERMINAL EXIT",
+          "part": 0,
+          "points": [
+            [
+              -547.66,
+              6.1,
+              305.5
+            ],
+            [
+              -554.1,
+              6.1,
+              305.57
+            ],
+            [
+              -600.15,
+              4.98,
+              306.11
+            ],
+            [
+              -615.02,
+              4.54,
+              306.28
+            ],
+            [
+              -642.18,
+              3.48,
+              306.59
+            ],
+            [
+              -647.47,
+              3.26,
+              308.66
+            ],
+            [
+              -652.63,
+              3.04,
+              311.03
+            ],
+            [
+              -657.65,
+              2.82,
+              313.69
+            ],
+            [
+              -662.5,
+              2.6,
+              316.64
+            ],
+            [
+              -667.18,
+              2.38,
+              319.85
+            ],
+            [
+              -671.68,
+              2.16,
+              323.33
+            ]
+          ],
+          "travelLanes": 2,
+          "widthFrom": null,
+          "widthM": 6.71
+        },
+        {
+          "ends": [
+            "joint",
+            "joint"
+          ],
+          "flow": "forward",
+          "heights": [
+            {
+              "alongM": 48.8,
+              "kind": "bridge",
+              "point": "af5164ea6d8fc1cb",
+              "y": 6.79
+            },
+            {
+              "alongM": 56.1,
+              "kind": "spot",
+              "point": "4624314c76d41a2d",
+              "y": 6.25
+            },
+            {
+              "alongM": 108.46,
+              "kind": "bridge",
+              "point": "d37132898b69be26",
+              "y": 2.94
+            },
+            {
+              "alongM": 124.08,
+              "kind": "spot",
+              "point": "4e5a4834ef7173f2",
+              "y": 2.16
+            }
+          ],
+          "id": 199711,
+          "level": {
+            "from": 4,
+            "to": 4
+          },
+          "name": "PORT AUTHORITY BUS TERMINAL EXIT",
+          "part": 0,
+          "points": [
+            [
+              -547.93,
+              10.22,
+              316.81
+            ],
+            [
+              -554.33,
+              9.76,
+              315.6
+            ],
+            [
+              -560.79,
+              9.3,
+              314.73
+            ],
+            [
+              -567.28,
+              8.85,
+              314.21
+            ],
+            [
+              -596.54,
+              6.79,
+              313.93
+            ],
+            [
+              -603.84,
+              6.25,
+              313.86
+            ],
+            [
+              -620.97,
+              5.17,
+              313.69
+            ],
+            [
+              -629.11,
+              4.65,
+              314.56
+            ],
+            [
+              -637.14,
+              4.13,
+              316.05
+            ],
+            [
+              -645.04,
+              3.62,
+              318.16
+            ],
+            [
+              -655.54,
+              2.94,
+              320.2
+            ],
+            [
+              -670.88,
+              2.16,
+              323.17
+            ],
+            [
+              -671.68,
+              2.16,
+              323.33
+            ]
+          ],
+          "travelLanes": 2,
+          "widthFrom": null,
+          "widthM": 6.71
+        },
+        {
+          "ends": [
+            "joint",
+            "open"
+          ],
+          "flow": "both",
+          "heights": [],
+          "id": 205829,
+          "level": {
+            "from": 4,
+            "to": 0
+          },
+          "name": "PORT AUTHORITY BUS TERMINAL RAMP",
+          "part": 0,
+          "points": [
+            [
+              -547.65,
+              14.55,
+              335.38
+            ],
+            [
+              -541.69,
+              14.55,
+              337.84
+            ]
+          ],
+          "travelLanes": 2,
+          "widthFrom": null,
+          "widthM": 6.71
+        },
+        {
+          "ends": [
+            "joint",
+            "open"
+          ],
+          "flow": "both",
+          "heights": [],
+          "id": 205830,
+          "level": {
+            "from": 4,
+            "to": 0
+          },
+          "name": "PORT AUTHORITY BUS TERMINAL EN",
+          "part": 0,
+          "points": [
+            [
+              -547.92,
+              6.27,
+              324.93
+            ],
+            [
+              -540.76,
+              6.27,
+              327.83
+            ]
+          ],
+          "travelLanes": null,
+          "widthFrom": 67333,
+          "widthM": 6.71
+        },
+        {
+          "ends": [
+            "joint",
+            "open"
+          ],
+          "flow": "both",
+          "heights": [
+            {
+              "alongM": 4.99,
+              "kind": "spot",
+              "point": "198326e31813fd75",
+              "y": 10.22
+            }
+          ],
+          "id": 205831,
+          "level": {
+            "from": 4,
+            "to": 0
+          },
+          "name": "PORT AUTHORITY BUS TERMINAL EXIT",
+          "part": 0,
+          "points": [
+            [
+              -547.93,
+              10.22,
+              316.81
+            ],
+            [
+              -543.07,
+              10.22,
+              317.91
+            ],
+            [
+              -540.4,
+              10.22,
+              318.52
+            ]
+          ],
+          "travelLanes": 2,
+          "widthFrom": null,
+          "widthM": 6.71
+        },
+        {
+          "ends": [
+            "joint",
+            "open"
+          ],
+          "flow": "both",
+          "heights": [],
+          "id": 205832,
+          "level": {
+            "from": 4,
+            "to": 0
+          },
+          "name": "PORT AUTHORITY BUS TERMINAL EXIT",
+          "part": 0,
+          "points": [
+            [
+              -547.66,
+              6.1,
+              305.5
+            ],
+            [
+              -540.15,
+              6.44,
+              305.52
+            ]
+          ],
+          "travelLanes": 2,
+          "widthFrom": null,
+          "widthM": 6.71
+        }
+      ],
+      "stats": {
+        "deckPoints": 62,
+        "lengthM": 537.55,
+        "maxYM": 14.55,
+        "minClearanceM": 8.64,
+        "minYM": 1.45,
+        "ramps": 9
+      },
+      "streetName": "^PORT AUTHORITY BUS TERMINAL (EN|EXIT|RAMP)$"
+    }
+  ],
+  "sources": {
+    "elevation": {
+      "dataset": "9uxf-ng6q",
+      "rowsUpdatedAt": "2024-04-24T20:50:47.000Z"
+    },
+    "streets": {
+      "dataset": "inkn-q76z",
+      "rowsUpdatedAt": "2026-12-13T06:20:45.000Z"
+    }
+  }
+}

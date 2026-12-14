@@ -11,6 +11,13 @@
         "maxZ": 340
       },
       "legacyCheck": true,
+      "elevatedRoadways": [
+        {
+          "id": "port_authority_ramps",
+          "name": "Port Authority Bus Terminal ramps",
+          "streetName": "^PORT AUTHORITY BUS TERMINAL (EN|EXIT|RAMP)$"
+        }
+      ],
       "source": "src/data/city.js BOUND (41st to 48th Street, east edge past Sixth Avenue) extended west over the river to cover playable.minX (-1672) and the piers",
       "knownDifferences": {
         "traffic:11 AVE": "CSCL TRAFDIR has 11th Avenue one-way southbound through this region; src/data/city.js leaves it two-way (oneway undefined). The data is authoritative; the level is corrected when its streets are generated from these tiles."

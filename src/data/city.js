@@ -20,6 +20,8 @@ import { level as TS, CURB_H, inLot } from './levels/times_square.js';
 import { westSide } from './districts/west_side.js';
 import { riverfront } from './districts/riverfront.js';
 import { terminalLots, addTerminalCrowd } from './port_authority.js';
+import { clearLotsUnderDecks } from '../core/roadways.js';
+import ROADWAYS from './roadways/midtown_west.json' with { type: 'json' };
 import { makeRng } from '../core/util.js';
 
 export { CURB_H };
@@ -67,7 +69,12 @@ const street = (id) => streets.find((s) => s.id === id);
 // ---- blocks, alleys, lots -------------------------------------------------------------------------
 const blocks = [...tsBlocks, ...WS.blocks, RF.park];
 const alleys = [...(TS.alleys || []), ...WS.alleys];
-const lots = terminalLots([...tsLots, ...WS.lots], blocks, alleys);
+// the elevated roadways of the region (the bus terminal's ramps), from the city survey. The filler buildings the
+// west side generator put where their decks run are removed: in the survey that ground is open under the ramps.
+// The asset is checked where it is built (src/world/landmarks/ramps.js), not here: tools/citydata reads this level
+// for its cross-checks, and must still be able to run to regenerate an asset written by an older version.
+const roadways = ROADWAYS;
+const { lots, yards } = clearLotsUnderDecks(terminalLots([...tsLots, ...WS.lots], blocks, alleys), roadways);
 
 // ---- intersections (Times Square's first, in its own order) --------------------------------------------
 const intersections = [];
@@ -171,6 +178,8 @@ cells.push({ id: 'river', minX: -1700, maxX: HWY.c - HWY.half, minZ: BOUND.minZ 
 const shots = {
   ...TS.shots,
   port_authority: { cam:[curb.x,1.84,curb.z], target:[curb.x-32.4,8.44,curb.z+23.4], fov:58 },
+  // Ninth Avenue north of W 41st Street, looking downtown at the bus terminal's ramps crossing the avenue
+  terminal_ramps: { cam: [AVE.ninth + 3, 1.7, ST[41] - 34], target: [AVE.ninth - 12, 9, ST[41] + 30], fov: 62 },
   west_44: { cam: [AVE.ninth + 24, 1.7, ST[44]], target: [AVE.eleventh, 4, ST[44]], fov: 55 },
   west_42: { cam: [-560, 1.7, 214], target: [-900, 12, 205], fov: 60 },           // 42nd St at Ninth, looking west to the river
   west_46: { cam: [-300, 1.7, -128], target: [-560, 10, -120], fov: 60 },         // 46th St just west of Eighth
@@ -209,6 +218,10 @@ export const level = {
   // the real ground under the map: the street-grade terrain of the citydata region that covers it (src/core/terrain.js;
   // made by "pnpm city:generate --region midtown_west" from tools/citydata/regions.json)
   terrain: { src: '/assets/world/terrain/midtown_west.json' },
+  // the decks above the street grade (src/core/roadways.js), built by src/world/landmarks/ramps.js
+  roadways,
+  // the open ground left under them where filler buildings were removed, paved by src/world/street/ground.js
+  yards,
   // the piers reach into the river: people may walk out on them (the railings keep everyone out of the water)
   playable: { minX: -1672, maxX: BOUND.maxX - 18, minZ: BOUND.minZ + 18, maxZ: BOUND.maxZ - 18 },
   // street furniture and litter: Times Square's own zone, and the whole west side

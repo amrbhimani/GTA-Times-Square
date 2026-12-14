@@ -10,7 +10,8 @@ fetch ──► citydata/raw/      raw API responses and GeoTIFF windows, gzippe
 build ──► citydata/build/    normalized tiles in the game frame (with a terrain grid each) + a per-region report
 validate                     data-quality gates and a cross-check against the current level
 preview ► citydata/build/preview/<region>.png and <region>-terrain.png
-generate ► public/assets/     game content from tiles that pass validation: today the terrain asset
+generate ► public/assets/, src/data/roadways/   game content from tiles that pass validation: the terrain asset
+                             and the elevated roadways asset
 ```
 
 `generate` reads only `citydata/build/tiles`, and refuses a region that fails validation. Nothing downstream
@@ -24,7 +25,7 @@ may call the city's APIs. More of the level (streets, lots, buildings) is to be 
 | `pnpm city:fetch --region <id> [--only buildings,streets] [--update] [--concurrency 4]` | download what the cache and lock do not already have, plus elevation, street and water data from the ring of tiles around the region (the terrain reads it) |
 | `pnpm city:build --region <id>` | normalize the cached raw data into tiles and `citydata/build/regions/<id>.json` |
 | `pnpm city:validate --region <id>` | run the gates; exit code 1 on any failure |
-| `pnpm city:generate --region <id>` | write the region's terrain asset (`public/assets/world/terrain/<id>.json` + `.bin`, below), after checking the tiles pass validation; it reads the asset back with the game's reader and compares it with the tiles |
+| `pnpm city:generate --region <id>` | write the region's terrain asset (`public/assets/world/terrain/<id>.json` + `.bin`, below) and, when the region lists `elevatedRoadways`, its elevated roadways asset (`src/data/roadways/<id>.json`, below), after checking the tiles pass validation; it reads the asset back with the game's reader and compares it with the tiles |
 | `pnpm city:preview --region <id>` | plan-view PNG (land, water, parks, roadbed, sidewalks, buildings by height, kerbs, trees, the level's grid in red), and a terrain PNG (0.5 m bands with survey points) and a LiDAR change map (blue is lower, orange is higher, cream is unchanged) |
 | `pnpm city:calibrate [--write] [--update]` | fit the game frame to the real street centre lines and report residuals; also sets the vertical datum |
 | `pnpm city:datum [--write] [--update]` | set the vertical datum only, leaving the horizontal fit as it is |
@@ -226,6 +227,46 @@ that no longer occurs is itself a failure, so stale entries can't build up. Expe
 failures go in the region report under `issues`, by code, with a count and example ids. Validation prints the
 features with no terrain height as `note:` lines.
 
+### The elevated roadways asset (`src/data/roadways/<region>.json`, `schemaVersion: 1`)
+
+Ramps and viaducts above the street grade, written by `city:generate` (`lib/roadways.mjs`) for the structures a
+region lists as `elevatedRoadways` in `regions.json`: `{ id, name, streetName }`, where `streetName` is a regular
+expression matched against the CSCL street name of `ramp` records. Which structures to build is a design choice.
+Everything about them is the survey's:
+
+- **Centre line:** the CSCL ramp's line, its pieces joined, cut to the region's bounds.
+- **Width:** the CSCL street width (the roadway). A ramp the CSCL gives no width takes the width of the ramp of the
+  same name that continues it at an end, and `widthFrom` names that ramp. A ramp with neither stops the stage.
+- **Deck height:** the planimetric elevation points on the deck: `bridge` points, and `spot` points at least 3 m
+  above the terrain (a spot under a ramp belongs to the street, a spot that high to the deck). A point belongs to
+  the nearest ramp whose width covers it. A ramp's profile is the straight line between its points in order along
+  it; where ramps meet they share the height of the nearest point along any of them; past its last point a ramp
+  runs level. A ramp with no height on it or on a ramp it joins stops the stage, and so does a profile steeper
+  than 12 % (a point from a deck above or below).
+
+| Field | Meaning |
+|---|---|
+| `sets[].ramps[]` | one per CSCL ramp and part (`id` is the CSCL physical id; a ramp that leaves the region and returns has several parts) |
+| `points` | the centre line as `[x, y, z]` in the game frame; y is the road surface of the deck. Straight lines between points are the profile |
+| `widthM`, `widthFrom`, `travelLanes`, `flow`, `level` | from the CSCL record (`level` is its from/to level code; the heights do not use it) |
+| `ends` | for each end: `joint` (another ramp of the set continues there), `open` (nothing does) or `clipped` (cut by the region's bounds) |
+| `heights` | the survey points the profile passes through: elevation point id, kind, distance along the part, y |
+| `stats` | per set: parts, length, lowest and highest deck, lowest clearance above the terrain, deck points used (over the whole structure, the part outside the region included) |
+| `method`, `params`, `frameHash`, `navd88AtY0M`, `sources`, `inputsSha256` | as in the terrain asset |
+
+The level imports the file (`src/data/city.js`, `level.roadways`), so it reaches Godot inside `level.json`. Its
+reader and plan geometry are `src/core/roadways.js`; `src/world/landmarks/ramps.js` builds the decks, parapets,
+piers and collision boxes, which `pnpm godot:export --only=world` carries to Godot with the rest of the world. The
+survey does not say what carries a deck: deck depth, parapets and pier spacing are design choices, labelled in
+`ramps.js`. Buildings the level generator put where a deck runs are removed (`clearLotsUnderDecks`): in the survey
+that ground is open under the ramps. The street module paves the footprints they leave
+(`level.yards`), so there is ground to stand on under the decks.
+
+Midtown West has one set, `port_authority_ramps`: nine CSCL records (five ramps and the four short connectors that end them at Ninth Avenue's centre line), 538 m, over Ninth Avenue south of
+W 41st Street. Their decks stand 1.5 to 14.6 m above the datum and at least 8.6 m above the street. Because
+`city:generate` reads the level for its cross-checks and the level imports this file, the file has to exist before
+the stage can run: on a checkout without it, restore it from git first.
+
 ## Adding a region
 
 1. Add an entry to `regions.json`: game-frame `bounds`, a `note` describing the area, and `legacyCheck: false`
@@ -274,11 +315,19 @@ shipped data.
 - Planimetric feature codes are kept as raw `featCode` values until a generator needs to tell them apart. Map
   them from the dictionary at that point.
 - Street furniture, signals, signs, subway entrances and building façades are not covered by these datasets.
-- The terrain is the street network at grade. Structures are not in it yet: ramps, viaducts, the bus-terminal
-  ramps, the Lincoln Tunnel approaches and the piers. Their spot elevations are kept in `elevation` and marked
-  `off_grade` or `inconsistent`, ready for that step. Where a structure's road is coded at grade, as the Lincoln
-  Tunnel exit in the Dyer Avenue cut, the surface follows its spots down (to 0.4 m NAVD88) as a smooth dip about
-  40 m across rather than a walled cut. Piers more than 100 m from a street spot have no terrain at all.
+- The terrain is the street network at grade. Structures are not in it: their spot elevations are kept in
+  `elevation` and marked `off_grade` or `inconsistent`. Inside Midtown West the centre lines above grade (CSCL
+  level 4) are the Port Authority Bus Terminal ramps over Ninth Avenue south of W 41st Street, which are built
+  (the elevated roadways asset, above), and the Manhattan Cruise Terminal ramp along Twelfth Avenue (z −254 to
+  −121) and the W 46th Street pedestrian overpass, which are not built yet. The Lincoln Tunnel approaches and the
+  Dyer Avenue cut start near W 39th Street (z ≥ 420), south of this region (z ≤ 340); Dyer Avenue between W 41st
+  and W 42nd Street is an ordinary street at grade. Piers more than 100 m from a street spot have no terrain.
+- The bus terminal's ramps are decks to look at and drive under. Nothing drives on them: there is no way up inside
+  the map (they come from Dyer Avenue and the tunnel, south of z = 340), and traffic and navigation do not know
+  them. Their centre lines stop at Ninth Avenue's centre line in the CSCL; the game carries each deck on, level,
+  into the terminal's wall (`dockReach` in `ramps.js`). Deck heights are sparse (about one point every 30 to 60 m),
+  so short dips and crests between points are not in the profile. Collision is axis-aligned boxes, which
+  overstate a deck that runs diagonally by up to its own width.
 - The bare-earth survey reflects 2017 conditions and contains interpolated values beneath buildings.
   Filters preserve the general shape of open ground. Small features and grade-separated surfaces need dedicated meshes.
 - Streets and collision use the same terrain in the browser and Godot. A procedural building's floor
