@@ -9,7 +9,9 @@ import { tileKey } from './frame.mjs';
 import { LAYERS, normalizeLot } from './layers.mjs';
 import { stableStringify, writeFileAtomic, sha256 } from './store.mjs';
 import { clipPolygonsToRect, clipLinesToRect, bboxOf } from './geo.mjs';
-import { buildTerrain, TERRAIN_INPUTS, HALO } from './terrain.mjs';
+import { lidarSampler, readLidar, PAD_M } from './lidar.mjs';
+import { FUSION } from './fusion.mjs';
+import { buildTerrain, terrainLayers, TERRAIN, TERRAIN_INPUTS, HALO } from './terrain.mjs';
 
 export const TILE_SCHEMA = 1;
 const EXAMPLES = 8;
@@ -70,8 +72,18 @@ export function buildTile({ frame, frameDef, registry, store, i, j }) {
   }
   let terrain;
   if (TERRAIN_INPUTS.every((id) => registry.sources[id])) {
-    const { features, inputs } = neighbourhood({ frame, store, i, j });
-    const t = buildTerrain({ frame, i, j, elevation: features.elevation, streets: features.streets });
+    const { features, inputs } = neighbourhood({ frame, store, i, j, registry });
+    let lidar;
+    if (registry.rasters?.lidar) {
+      const radius = Math.ceil(2 * FUSION.smoothM / TERRAIN.cellM) * TERRAIN.cellM + FUSION.sampleM;
+      if (radius > PAD_M) throw new Error(`LiDAR filter needs ${radius} m of context. Increase PAD_M and fetch again.`);
+      const raster = registry.rasters.lidar;
+      const entry = readLidar(frame, i, j, raster, store);
+      sources.lidar = { ...store.lock.datasets.lidar, sha256: entry.sha256 };
+      inputs.push({ source: 'lidar', tile: key, sha256: entry.sha256 });
+      lidar = lidarSampler(frame, entry.records, FUSION.sampleM);
+    }
+    const t = buildTerrain({ frame, i, j, elevation: features.elevation, streets: features.streets, lidar, water: features.water });
     for (const [code, id] of t.issues) issues.add(code, id);
     terrain = { ...t.terrain, inputs };
   }
@@ -86,9 +98,9 @@ export function buildTile({ frame, frameDef, registry, store, i, j }) {
  * a tile edge is in both raw responses) and in id order. `inputs` records which raw entries they came from.
  * Issues of these features are left to the tiles that store them.
  */
-function neighbourhood({ frame, store, i, j }) {
+function neighbourhood({ frame, store, i, j, registry }) {
   const ctx = { issue: () => null, lot: () => null }, features = {}, inputs = [];
-  for (const id of TERRAIN_INPUTS) {
+  for (const id of terrainLayers(registry)) {
     const byId = new Map();
     for (let dj = -HALO; dj <= HALO; dj++) for (let di = -HALO; di <= HALO; di++) {
       const k = tileKey(i + di, j + dj), e = store.readRaw(id, k);

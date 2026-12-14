@@ -8,6 +8,54 @@
       "attribution": "Contains data from NYC Open Data (City of New York)."
     }
   },
+  "rasters": {
+    "lidar": {
+      "dataset": "9307",
+      "title": "2017 NYC Topobathy Lidar DEM: New York City",
+      "publisher": "New York City Department of Information Technology and Telecommunications via NOAA Office for Coastal Management",
+      "page": "https://www.fisheries.noaa.gov/inport/item/64732",
+      "terms": "NOAA lists no access constraints. The model describes May–July 2017 conditions. See InPort for use limitations and the requested citation.",
+      "base": "https://noaa-nos-coastal-lidar-pds.s3.us-east-1.amazonaws.com/dem/NYC_topobathy_BE_DEM_2017_9307/",
+      "index": "NYC_topobathy_BE_DEM_2017_m9307_EPSG-6539.vrt",
+      "indexSha256": "0540ef03cd0ddfeffab570d0a85312ee821277fceb27d6809bb7a199d9bebe58",
+      "format": "GeoTIFF",
+      "overview": 2,
+      "note": "Derived from the VRT GeoTransform and DstRect. For each file, west and north in EPSG:6539, then columns and rows at 1 ftUS. Heights are EPSG:6360 (NAVD88 ftUS).",
+      "sheets": {
+        "be_NYC_001.tif": [913082, 125000, 11918, 6604],
+        "be_NYC_002.tif": [925000, 125000, 5319, 1446],
+        "be_NYC_004.tif": [913344, 143329, 11656, 18329],
+        "be_NYC_005.tif": [925000, 150000, 25000, 25000],
+        "be_NYC_006.tif": [950000, 150000, 22001, 17301],
+        "be_NYC_007.tif": [978750, 150000, 21250, 8088],
+        "be_NYC_008.tif": [1000000, 150000, 25000, 13918],
+        "be_NYC_009.tif": [1025000, 150000, 12250, 5389],
+        "be_NYC_012.tif": [926654, 175000, 23346, 25000],
+        "be_NYC_013.tif": [950000, 175000, 25000, 25000],
+        "be_NYC_014.tif": [975000, 175000, 25000, 25000],
+        "be_NYC_015.tif": [1000000, 175000, 25000, 25000],
+        "be_NYC_016.tif": [1025000, 175000, 25000, 25000],
+        "be_NYC_017.tif": [1050000, 175000, 8246, 22581],
+        "be_NYC_018.tif": [932658, 175183, 2507, 183],
+        "be_NYC_019.tif": [951743, 194957, 22369, 19957],
+        "be_NYC_020.tif": [975675, 200000, 24325, 25000],
+        "be_NYC_021.tif": [1000000, 200000, 25000, 25000],
+        "be_NYC_022.tif": [1025000, 200000, 25000, 25000],
+        "be_NYC_023.tif": [1050000, 200000, 10883, 25000],
+        "be_NYC_025.tif": [979137, 225000, 20863, 25000],
+        "be_NYC_026.tif": [1000000, 225000, 25000, 25000],
+        "be_NYC_027.tif": [1025000, 225000, 25000, 25000],
+        "be_NYC_028.tif": [1050000, 224929, 17709, 24929],
+        "be_NYC_029.tif": [987489, 250000, 12511, 25000],
+        "be_NYC_030.tif": [1000000, 250000, 25000, 25000],
+        "be_NYC_031.tif": [1025000, 250000, 23826, 25000],
+        "be_NYC_033.tif": [999537, 250465, 463, 465],
+        "be_NYC_034.tif": [1000000, 273169, 25000, 23169],
+        "be_NYC_035.tif": [1025000, 271339, 24947, 21339],
+        "be_NYC_036.tif": [1050157, 258590, 1972, 8588]
+      }
+    }
+  },
   "sources": {
     "buildings": {
       "title": "Building Footprints (BUILDING)",

@@ -74,6 +74,19 @@ test('every asphalt triangle follows the survey within the paint clearance', () 
   assert.ok(i.length && worst < 0.006, 'worst centroid error in metres: ' + worst);
 });
 
+test('alleys follow both the LiDAR bends and the drain profile between grid lines', () => {
+  assert.equal(header.sources.lidar.dataset, '9307');
+  const bufs = new Bufs(G);
+  buildGround(G, bufs, G.layout);
+  const { p, i } = bufs.get('alley_concrete');
+  let worst = 0;
+  for (let k = 0; k < i.length; k += 3) {
+    const centre = axis => (p[i[k] * 3 + axis] + p[i[k + 1] * 3 + axis] + p[i[k + 2] * 3 + axis]) / 3;
+    worst = Math.max(worst, Math.abs(centre(1) - G.groundY(centre(0), centre(2))));
+  }
+  assert.ok(i.length && worst < 0.01, 'worst alley error in metres: ' + worst);
+});
+
 test('ground rays and solids work below zero, uphill and with ground ignored', () => {
   const collision = makeCollision((x, z) => -10 + x / 10);
   const start = new Vector3(0, -9, 0), down = new Vector3(0, -1, 0);

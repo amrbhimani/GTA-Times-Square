@@ -19,8 +19,8 @@ import { fetchTiles, haloOf } from './lib/fetch.mjs';
 import { buildTiles, frameHash, TILE_SCHEMA } from './lib/build.mjs';
 import { calibrate, verticalDatum, AVENUE_NAMES, streetName } from './lib/calibrate.mjs';
 import { validateRegion } from './lib/validate.mjs';
-import { regionSvg, terrainSvg, renderPng } from './lib/preview.mjs';
-import { TERRAIN, TERRAIN_INPUTS, HALO, checkTerrainFrame } from './lib/terrain.mjs';
+import { regionSvg, terrainSvg, lidarSvg, renderPng } from './lib/preview.mjs';
+import { terrainLayers, TERRAIN_INPUTS, HALO, checkTerrainFrame } from './lib/terrain.mjs';
 import { terrainAsset } from './lib/generate.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -123,11 +123,13 @@ const commands = {
     const { registry, frameDef, frame, regions, store } = load();
     requireCalibrated(frameDef);
     const region = regionOf(regions, frame), only = opt.only?.split(',');
-    if (only) for (const id of only) if (!registry.sources[id]) throw new Error(`--only: unknown source "${id}"`);
-    // a tile's terrain also reads its neighbours' elevation and street records, so those are fetched around the region
+    if (only) for (const id of only) if (!registry.sources[id] && !registry.rasters?.[id]) throw new Error(`--only: unknown source "${id}"`);
+    // The terrain filter reads survey and hydrography records beyond each tile edge.
     checkTerrainFrame(frame.tileSize);
-    const halo = { tiles: haloOf(region.tiles, HALO), sources: TERRAIN_INPUTS };
-    console.log(`fetching ${region.tiles.length} tiles of ${region.id} (${only?.join(', ') ?? 'all sources'}), and ${halo.tiles.length} around it (${TERRAIN_INPUTS.join(', ')})`);
+    const halo = { tiles: haloOf(region.tiles, HALO), sources: terrainLayers(registry) };
+    const extra = halo.sources.filter(id => !only || only.includes(id));
+    console.log(`fetching ${region.tiles.length} tiles of ${region.id} (${only?.join(', ') ?? 'all sources'})` +
+      (extra.length ? `, and ${halo.tiles.length} around it (${extra.join(', ')})` : ''));
     const t0 = Date.now();
     const stats = await fetchTiles({ frame, registry, store, tiles: region.tiles, halo, only, update: opt.update, concurrency: Number(opt.concurrency) });
     console.log(`done in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${stats.fetched} fetched, ${stats.cached} from cache; lock: ${rel(P.lock)}`);
@@ -144,7 +146,7 @@ const commands = {
     const doc = {
       schemaVersion: REGION_SCHEMA, tileSchemaVersion: TILE_SCHEMA, region: region.id, name: region.name, bounds: region.bounds,
       frame: { hash: frameHash(frameDef), origin: frameDef.origin, gridBearingDeg: frameDef.gridBearingDeg, tileSize: frameDef.tileSize, elevation: frameDef.elevation },
-      datasets: Object.fromEntries(Object.keys(registry.sources).map((id) => [id, store.lock.datasets[id] ?? null])),
+      datasets: Object.fromEntries(Object.keys({ ...registry.sources, ...registry.rasters }).map((id) => [id, store.lock.datasets[id] ?? null])),
       totals, tiles: index, issues: issues.toJSON(),
     };
     const file = path.join(P.out, 'regions', `${region.id}.json`);
@@ -160,7 +162,7 @@ const commands = {
     const tiles = readTiles(region);
     const legacy = region.legacyCheck ? await legacyLevel() : null;
     const terrain = TERRAIN_INPUTS.every((id) => registry.sources[id]);
-    const { failures, known, notes, metrics } = validateRegion({ tiles, frameHash: frameHash(frameDef), legacy, knownDifferences: region.knownDifferences, terrain });
+    const { failures, known, notes, metrics } = validateRegion({ tiles, frameHash: frameHash(frameDef), legacy, knownDifferences: region.knownDifferences, terrain, lidar: !!registry.rasters?.lidar });
     // metric names say their unit: ...M metres, ...Count a count, anything else a share
     for (const [k, v] of Object.entries(metrics)) {
       if (k === 'legacyFlow') console.log(`  traffic direction agrees with the level on ${v.agree}/${v.checked} streets`);
@@ -183,7 +185,10 @@ const commands = {
     const drawings = [[region.id, regionSvg({ tiles, bounds: b, legacy, title: `${region.name} (red: the level's hand-placed grid)`, metresPerPx })]];
     if (tiles.every((t) => t.terrain)) {
       drawings.push([`${region.id}-terrain`, terrainSvg({ tiles, bounds: b, metresPerPx, title: `${region.name}: street grade, game y`
-        + ` (${TERRAIN.method}; dots: spots used, red: inconsistent, orange: on a structure, grey: off the centre lines)` })]);
+        + ` (${tiles[0].terrain.method}; dots: spots used, red: inconsistent, orange: on a structure, grey: off the centre lines)` })]);
+    }
+    if (tiles.every(t => t.terrain?.lidar?.deltaCm)) {
+      drawings.push([`${region.id}-lidar`, lidarSvg({ tiles, bounds: b, title: region.name, metresPerPx })]);
     }
     for (const [name, svg] of drawings) {
       const svgFile = path.join(P.out, 'preview', `${name}.svg`), pngFile = svgFile.replace(/\.svg$/, '.png');
@@ -201,7 +206,7 @@ const commands = {
     if (!TERRAIN_INPUTS.every((id) => registry.sources[id])) throw new Error(`generate: sources.json lacks the terrain's inputs (${TERRAIN_INPUTS.join(', ')})`);
     const legacy = region.legacyCheck ? await legacyLevel() : null;
     const hash = frameHash(frameDef);
-    const { failures } = validateRegion({ tiles, frameHash: hash, legacy, knownDifferences: region.knownDifferences, terrain: true });
+    const { failures } = validateRegion({ tiles, frameHash: hash, legacy, knownDifferences: region.knownDifferences, terrain: true, lidar: !!registry.rasters?.lidar });
     if (failures.length) throw new Error(`generate: ${region.id} fails ${failures.length} validation check(s); run "pnpm city:validate --region ${region.id}" and fix them first`);
     const { header, bin, checked } = terrainAsset({ region, tiles, frameDef, frameHash: hash });
     fs.mkdirSync(P.terrainAssets, { recursive: true });

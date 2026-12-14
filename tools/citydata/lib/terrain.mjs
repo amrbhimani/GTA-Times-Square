@@ -31,9 +31,11 @@
 // gets no bumps from the method. It is a small numeric routine with no suitable maintained library in this
 // toolchain, so it is written here and tested.
 //
-// LOCALITY. A value depends only on data within 2 RADIUS + SNAP of where it is evaluated, and every sum runs over
+// Where configured, the last step blends bare-earth residuals off the road (fusion.mjs).
+// LOCALITY. The survey fit reads within 2 RADIUS + SNAP, plus the LiDAR smoothing halo. Every sum runs over
 // points in id order. A tile is built from its own raw data and its 8 neighbours' (HALO), so a tile is the same
 // whichever region builds it, and the nodes two tiles share are bit-identical (validation checks both).
+import { FUSION, fuseTerrain } from './fusion.mjs';
 import { gridHeight } from '../../../src/core/terrain.js';   // (the game's sampler: the pipeline samples as the game does)
 
 /**
@@ -83,11 +85,13 @@ export const TERRAIN = Object.freeze({
 
 /** The layers the terrain reads, from the tile and from its neighbours within HALO tiles. */
 export const TERRAIN_INPUTS = ['elevation', 'streets'];
+// Calibration uses the survey only. The fusion kernel also needs water polygons across tile boundaries.
+export const terrainLayers = registry => registry.rasters?.lidar ? [...TERRAIN_INPUTS, 'water'] : TERRAIN_INPUTS;
 export const HALO = 1;
 
 /** Throws unless the terrain of a tile can be built from the tile and its HALO neighbours (see LOCALITY). */
 export function checkTerrainFrame(tileSize, p = TERRAIN) {
-  const reach = 2 * p.radiusM + p.snapM;
+  const reach = 2 * p.radiusM + p.snapM + Math.ceil(2 * FUSION.smoothM / p.cellM) * p.cellM;
   if (reach > HALO * tileSize) throw new Error(`terrain: data within ${reach} m of a node is needed, more than ${HALO} tile(s) of ${tileSize} m: raise HALO or lower radiusM`);
   if (tileSize % p.cellM !== 0) throw new Error(`terrain: cellM ${p.cellM} does not divide tileSize ${tileSize}`);
 }
@@ -229,11 +233,14 @@ const cm = (m) => Math.round(m * 100) / 100;
  * order, no duplicates); `frame` converts NAVD88 to game y. Returns { terrain, issues } where terrain is the tile's
  * `terrain` document and issues lists [code, id] for the spots anchored in the tile that were not used.
  */
-export function buildTerrain({ frame, i, j, elevation, streets, p = TERRAIN }) {
+export function buildTerrain({ frame, i, j, elevation, streets, lidar, water = [], p = TERRAIN }) {
   checkTerrainFrame(frame.tileSize, p);
   const area = frame.tileBounds(i, j);
   const spots = elevation.filter((e) => e.kind === 'spot');
-  const { accepted, verdicts } = classifySpots(spots, streets, area, p);
+  const halo = lidar ? Math.ceil(2 * FUSION.smoothM / p.cellM) * p.cellM : 0;
+  const { accepted, verdicts } = classifySpots(spots, streets, {
+    minX: area.minX - halo, maxX: area.maxX + halo, minZ: area.minZ - halo, maxZ: area.maxZ + halo,
+  }, p);
 
   const n = frame.tileSize / p.cellM + 1, yCm = new Array(n * n);
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
@@ -241,6 +248,11 @@ export function buildTerrain({ frame, i, j, elevation, streets, p = TERRAIN }) {
     yCm[r * n + c] = h === null ? null : Math.round(frame.elevationToY(h) * 100);
   }
 
+  const grid = { x0: area.minX, z0: area.minZ, cellM: p.cellM, cols: n, rows: n, yCm };
+  const stats = lidar && fuseTerrain({
+    grid, sample: lidar, streets, accepted, water, distance: linesDistance,
+    base: (x, z) => surfaceAt(accepted, x, z, p),
+  });
   const issues = [], points = [];
   const owned = spots.filter((s) => frame.tileOf(s.position[0], s.position[1]).join('_') === `${i}_${j}`);
   for (const s of owned) {
@@ -248,6 +260,10 @@ export function buildTerrain({ frame, i, j, elevation, streets, p = TERRAIN }) {
     const [x, z] = s.position, h = surfaceAt(accepted, x, z, p);
     const pt = { id: s.id, use: v.use, streetId: v.streetId, residualM: h === null ? null : cm(s.navd88M - h) };
     if (v.use === 'grade') {
+      if (lidar) {
+        const dem = lidar(x, z);
+        pt.lidarDifferenceM = dem === null ? null : cm(dem - s.navd88M);
+      }
       const loo = surfaceAt(accepted, x, z, p, accepted.find((q) => q.id === s.id));
       pt.looM = loo === null ? null : cm(s.navd88M - loo);
       if (!v.screened) issues.push(['terrain.spot_unscreened', s.id]);
@@ -258,9 +274,10 @@ export function buildTerrain({ frame, i, j, elevation, streets, p = TERRAIN }) {
   }
   return {
     terrain: {
-      method: p.method,
-      params: Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'method')),
-      grid: { x0: area.minX, z0: area.minZ, cellM: p.cellM, cols: n, rows: n, yCm },
+      method: lidar ? p.method + '+lidar/1' : p.method,
+      params: { ...Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'method')), ...(lidar && { lidar: FUSION }) },
+      ...(stats && { lidar: stats }),
+      grid,
       spots: points,
     },
     issues,

@@ -111,3 +111,34 @@ export async function renderPng(svgFile, pngFile, { width, height }) {
     await browser.close();
   }
 }
+
+// Applied height changes only. Group cells by colour to keep the SVG small and the
+// outlines of the published kerbs legible at the full-region scale.
+export function lidarSvg({ tiles, bounds, title, metresPerPx }) {
+  const { minX, maxX, minZ, maxZ } = bounds, w = maxX - minX, h = maxZ - minZ, top = 40 * metresPerPx;
+  const colours = ['#163567', '#3568a3', '#6ba6cb', '#b4d7e8', '#f7f4ed', '#fcdbac', '#f6a358', '#d96632', '#a33126'];
+  const bands = colours.map(() => []);
+  for (const t of tiles) {
+    const { grid: g, lidar } = t.terrain;
+    const c = g.cellM;
+    lidar.deltaCm.forEach((delta, i) => {
+      if (!delta) return;
+      const x = g.x0 + i % g.cols * c, z = g.z0 + Math.floor(i / g.cols) * c;
+      const band = Math.min(4, Math.ceil(Math.abs(delta) / 20));
+      bands[4 + Math.sign(delta) * band].push(`M${x - c / 2} ${z - c / 2}h${c}v${c}h-${c}Z`);
+    });
+  }
+  const out = [`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w / metresPerPx)}" height="${Math.round(h / metresPerPx) + 40}" viewBox="${minX} ${minZ - top} ${w} ${h + top}" font-family="Helvetica" font-size="${18 * metresPerPx}">`,
+    `<svg x="${minX}" y="${minZ}" width="${w}" height="${h}" viewBox="${minX} ${minZ} ${w} ${h}">`,
+    `<rect x="${minX}" y="${minZ}" width="${w}" height="${h}" fill="${colours[4]}"/>`];
+  bands.forEach((cells, i) => {
+    if (cells.length) out.push(`<path fill="${colours[i]}" shape-rendering="crispEdges" d="${cells.join('')}"/>`);
+  });
+  out.push(`<path d="${polyPath(tiles.flatMap(t => t.water.flatMap(f => f.polygons)))}" fill="#cad3d9" fill-rule="evenodd"/>`,
+    `<path d="${linePath(tiles.flatMap(t => t.curbs.flatMap(f => f.lines)))}" fill="none" stroke="#172c3c" stroke-opacity=".6" stroke-width=".5"/>`,
+    `</svg><rect x="${minX}" y="${minZ - top}" width="${w}" height="${top}" fill="#162b3d"/>`,
+    `<text x="${minX + 6}" y="${minZ - top / 3}" fill="white" font-weight="bold">LiDAR height change  ·  ${esc(title)}</text>`);
+  const labels = ['&lt; −60','−60 to −41','−40 to −21','−20 to −1','0 cm','+1 to +20','+21 to +40','+41 to +60','&gt; +60'];
+  colours.forEach((fill, i) => out.push(`<g transform="translate(${maxX - (9 - i) * 138 * metresPerPx},${minZ - top / 2})"><rect x="0" y="-5" width="10" height="10" fill="${fill}"/><text x="14" y="3" fill="white">${labels[i]}</text></g>`));
+  return out.join('\n') + '</svg>';
+}

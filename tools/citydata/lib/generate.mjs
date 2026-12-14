@@ -55,6 +55,11 @@ export function terrainAsset({ region, tiles, frameDef, frameHash }) {
   for (let k = 0; k < cm.length; k++) bin.writeInt16LE(cm[k], 2 * k);
 
   const inputs = [...new Set(tiles.flatMap((t) => t.terrain.inputs.map((e) => `${e.source}/${e.tile}:${e.sha256}`)))].sort();
+  const sources = {};
+  for (const id of [...new Set(tiles.flatMap(t => t.terrain.inputs.map(e => e.source)))].sort()) {
+    const { sha256: hash, ...metadata } = tiles[0].sources[id];
+    sources[id] = metadata;
+  }
   const header = {
     schemaVersion: TERRAIN_SCHEMA,
     kind: 'terrain',
@@ -65,7 +70,7 @@ export function terrainAsset({ region, tiles, frameDef, frameHash }) {
     encoding: 'int16le-cm', noData: NO_DATA,
     bin: `${region.id}.bin`,
     binSha256: sha256(bin),
-    sources: Object.fromEntries(['elevation', 'streets'].map((id) => [id, { dataset: tiles[0].sources[id].dataset, rowsUpdatedAt: tiles[0].sources[id].rowsUpdatedAt }])),
+    sources,
     inputsSha256: sha256(inputs.join('\n')),
     stats: { minYM: min / 100, maxYM: max / 100, noDataNodes: noData },
   };

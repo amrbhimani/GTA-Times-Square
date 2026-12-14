@@ -17,6 +17,8 @@ export const GATES = {
  */
 // measured on Midtown West in parentheses
 export const TERRAIN_GATES = {
+  lidarLandCoverage: { min: 0.99 },         // DEM returns on supported land, before screening
+  lidarMedianAbsDifferenceM: { max: 0.5 }, // raw DEM against the independent street survey, before blending
   terrainSpotAcceptance: { min: 0.95 },     // grade / (grade + inconsistent) candidate spots (97.1%)
   terrainCoverage: { min: 0.998 },          // vertices of roadbed, sidewalks, kerbs and buildings with a height
                                             // (99.91%: every gap is a pier or pier shed on the Hudson, see notes)
@@ -33,7 +35,7 @@ export const TERRAIN_GATES = {
  * whether neighbouring tiles agree, and whether the frame's datum holds. Returns { metrics, failures, notes }: notes
  * are expected gaps, reported but not failures.
  */
-export function terrainMetrics(tiles) {
+export function terrainMetrics(tiles, requireLidar = false) {
   const failures = [], metrics = {}, notes = [];
   const without = tiles.filter((t) => !t.terrain).map((t) => t.tile.key);
   if (without.length) return { metrics, notes, failures: [`tiles without terrain (re-run build): ${without.join(', ')}`] };
@@ -41,6 +43,35 @@ export function terrainMetrics(tiles) {
   const maxAbs = (a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
   const verdicts = tiles.flatMap((t) => t.terrain.spots);
+  if (requireLidar || tiles.some(t => t.terrain.lidar)) {
+    let land = 0, sampled = 0, changed = 0, rejected = 0;
+    for (const t of tiles) {
+      const stats = t.terrain.lidar;
+      if (!stats || !t.sources?.lidar?.sha256 || !t.terrain.inputs?.some(e => e.source === 'lidar' && e.sha256 === t.sources.lidar.sha256)) {
+        failures.push(`missing LiDAR provenance for tile ${t.tile.key} (fetch and rebuild)`);
+        continue;
+      }
+      if (stats.deltaCm?.length !== t.terrain.grid.yCm.length ||
+          stats.deltaCm.filter(d => d !== 0).length !== stats.changed ||
+          ![stats.land, stats.sampled, stats.rejected, stats.changed].every(n => Number.isInteger(n) && n >= 0) ||
+          stats.sampled > stats.land || stats.rejected > stats.sampled || stats.changed > stats.sampled) {
+        failures.push(`invalid LiDAR counts or offsets for tile ${t.tile.key} (rebuild)`);
+        continue;
+      }
+      land += stats.land;
+      sampled += stats.sampled;
+      changed += stats.changed;
+      rejected += stats.rejected;
+    }
+    metrics.lidarLandCoverage = land ? sampled / land : 1;
+    metrics.lidarRejectedCount = rejected;
+    metrics.lidarChangedCount = changed;
+    const gradeSpots = verdicts.filter(s => s.use === 'grade');
+    const errors = gradeSpots.filter(s => Number.isFinite(s.lidarDifferenceM)).map(s => Math.abs(s.lidarDifferenceM)).sort((a, b) => a - b);
+    if (gradeSpots.length && !errors.length) failures.push('LiDAR has no returns at accepted street spots');
+    metrics.lidarSpotCount = errors.length;
+    if (errors.length) metrics.lidarMedianAbsDifferenceM = (errors[errors.length >> 1] + errors[(errors.length - 1) >> 1]) / 2;
+  }
   const grade = verdicts.filter((s) => s.use === 'grade').length, inconsistent = verdicts.filter((s) => s.use === 'inconsistent').length;
   metrics.terrainSpotAcceptance = grade + inconsistent ? grade / (grade + inconsistent) : 1;
 
@@ -165,7 +196,7 @@ export function checkLegacyFlow(streets, legacyStreets, nameOf) {
  * accepted (regions.json); a matching failure is reported under `known` instead of failing the gate, and a known
  * difference that no longer occurs is itself a failure, so the list cannot go stale.
  */
-export function validateRegion({ tiles, frameHash, legacy, knownDifferences = {}, terrain = false }) {
+export function validateRegion({ tiles, frameHash, legacy, knownDifferences = {}, terrain = false, lidar = false }) {
   const failures = [], metrics = {}, notes = [];
   const all = (layer) => tiles.flatMap((t) => t[layer] ?? []);
   const stale = tiles.filter((t) => t.frame !== frameHash).map((t) => t.tile.key);
@@ -186,7 +217,7 @@ export function validateRegion({ tiles, frameHash, legacy, knownDifferences = {}
     if (new Set(ids).size !== ids.length) failures.push(`${layer}: an id appears in more than one tile`);
   }
   if (terrain) {
-    const t = terrainMetrics(tiles);
+    const t = terrainMetrics(tiles, lidar);
     Object.assign(metrics, t.metrics);
     failures.push(...t.failures);
     notes.push(...t.notes);

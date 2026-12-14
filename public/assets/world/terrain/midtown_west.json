@@ -1,19 +1,26 @@
 {
   "bin": "midtown_west.bin",
-  "binSha256": "823068fbd715531b69f921cfaeda5ef7f2e41cefbc9abf67c68a1f5fed05fabf",
+  "binSha256": "4f361f8b7e60aa00684c151f81affaa89ebf5d2bd49d209a1f1f675bf1858a31",
   "cellM": 4,
   "cols": 532,
   "encoding": "int16le-cm",
   "frameHash": "ac60d3308e82fb0c",
-  "inputsSha256": "13bb7c05d32ed25ac9f91e0c9af187ead8acc105a8726862606411970d10f13a",
+  "inputsSha256": "8b0ea18b7bf4afa7ce9e074fcb354dda9ba849fd208b2e88d6110d492e3ce0b3",
   "kind": "terrain",
-  "method": "grade-mls/1",
+  "method": "grade-mls/1+lidar/1",
   "navd88AtY0M": 14.74,
   "noData": -32768,
   "params": {
     "blunderM": 1,
     "cellM": 4,
     "irlsIterations": 10,
+    "lidar": {
+      "blendM": 20,
+      "rejectM": 1.5,
+      "roadMarginM": 6,
+      "sampleM": 2.5,
+      "smoothM": 6
+    },
     "minNeighbours": 3,
     "minRadiusM": 40,
     "radiusM": 100,
@@ -31,13 +38,23 @@
       "dataset": "9uxf-ng6q",
       "rowsUpdatedAt": "2024-04-24T20:50:47.000Z"
     },
+    "lidar": {
+      "dataset": "9307",
+      "indexSha256": "0540ef03cd0ddfeffab570d0a85312ee821277fceb27d6809bb7a199d9bebe58",
+      "name": "2017 NYC Topobathy Lidar DEM: New York City",
+      "overview": 2
+    },
     "streets": {
       "dataset": "inkn-q76z",
       "rowsUpdatedAt": "2026-12-13T06:20:45.000Z"
+    },
+    "water": {
+      "dataset": "pjs3-c3z5",
+      "rowsUpdatedAt": "2024-04-24T20:08:25.000Z"
     }
   },
   "stats": {
-    "maxYM": 4.75,
+    "maxYM": 5.44,
     "minYM": -16.53,
     "noDataNodes": 14334
   },

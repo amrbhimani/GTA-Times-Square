@@ -84,6 +84,20 @@ export function buildGround(G, B, L) {
     const n = Math.round((a.to - a.from - 2 * RAMP) / 4);
     for (let i = 1; i < n; i++) rows.push(a.from + RAMP + (a.to - a.from - 2 * RAMP) * i / n);
     rows.push(a.to - RAMP, a.to - RAMP * 0.75, a.to - RAMP * 0.5, a.to - RAMP * 0.25, a.to);
+    // Keep both the drain profile and every bend in the underlying bilinear grid.
+    if (G.terrain) {
+      const { x0, z0, cellM } = G.terrain;
+      const split = (cuts, origin) => {
+        const first = Math.floor((cuts[0] - origin) / cellM) + 1, last = cuts.at(-1);
+        for (let i = first; origin + i * cellM < last; i++) {
+          const v = origin + i * cellM;
+          if (!cuts.some(c => Math.abs(c - v) < 1e-5)) cuts.push(v);
+        }
+        cuts.sort((a, b) => a - b);
+      };
+      split(rows, z0);
+      split(cols, x0 - a.c);
+    }
     gridSurface(alleyB, rows.map((z) => cols.map((c) => [a.c + c, alleyY(level, a, a.c + c, z), z])));
   }
 }

@@ -1,4 +1,5 @@
 // Stage 1, fetch: download the raw records of every source for a set of tiles into the cache, pinned by the lock.
+import { lidarFetcher } from './lidar.mjs';
 import { tileKey } from './frame.mjs';
 import { whereFor, fetchAll, datasetInfo } from './socrata.mjs';
 import { requestHash, sha256 } from './store.mjs';
@@ -101,6 +102,12 @@ export async function fetchTiles({ frame, registry, store, tiles, halo = { tiles
     count(await getEntry({ store, sourceId: id, source, key: tileKey(i, j), wheres, update, log, net: netOpts }));
   })), concurrency);
 
+  const lidar = registry.rasters?.lidar;
+  if (lidar && (!only || only.includes('lidar'))) {
+    const read = lidarFetcher(lidar, store, update, log);
+    await pool(tiles.map(([i, j]) => async () => count(await read(frame, i, j))), concurrency);
+    store.setDataset('lidar', { dataset: lidar.dataset, name: lidar.title, overview: lidar.overview, indexSha256: lidar.indexSha256 });
+  }
   store.saveLock();
   return stats;
 }
