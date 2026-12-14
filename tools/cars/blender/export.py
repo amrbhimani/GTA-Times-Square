@@ -413,8 +413,8 @@ def main():
         'wheelMeshes': {'front': wheel_meshes},
         'extras': [{'name': 'steer', 'pivot': [round(float(x), 5) for x in car['steer_pivot']], 'meshes': steer_ids}],
         'lods': lods,
-        'stats': {'nearTris': near_tris - sum(l['tris'] for l in lods), 'wheelTris': wheel_tris,
-                  'nearTrisFourWheels': near_tris - sum(l['tris'] for l in lods) + 3 * wheel_tris},
+        'stats': {'nearTris': near_tris, 'wheelTris': wheel_tris,   # (near_tris: counted before the LODs were added)
+                  'nearTrisFourWheels': near_tris + 3 * wheel_tris},
         'meshes': W.meshes,
     }
     out = os.path.join(os.path.abspath(o['out']), o['car'])

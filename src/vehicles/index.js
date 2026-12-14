@@ -15,6 +15,7 @@ import { createProbe } from './probe.js';
 import { stepVehicle, collidePair, H_STEP } from './physics.js';
 import { installCrash } from './crash.js';
 import { loadMeshy, meshyModel, meshySpec, meshyLod, MESHY_CARS } from './meshy.js';
+import { loadAuthored, authoredCars, authoredSize } from './authored.js';
 
 const buildCar = (spec, lvl) => (spec.style === 'supercar' ? (spec.v2 ? buildSupercarV2 : buildSupercar)(spec, lvl) : buildPlain(spec, lvl));
 // ?car=v2 drives the wave 4/5 rebuild of the supercar instead of the design the level ships with (kept, not lost)
@@ -43,6 +44,7 @@ function mergeCar(car, slots, instanced) {
   }
   for (const a of car.anchors.wheels) {
     const m = xf(a.x, a.r || car.spec.wr, a.z, 0, a.x < 0 ? Math.PI : 0, 0), w = (!a.front && car.wheelR) || car.wheel;
+    if (w.parts) { for (const p of w.parts) get(slots.includes(p.slot) ? p.slot : 'matte').merge(p.geo, m); continue; }   // (a Blender-built wheel: authored.js)
     get('matte').merge(w.tyre, m); get('metal').merge(w.rim, m); if (w.fixed) get('paint').merge(w.fixed, m);
   }
   for (const plate of [by.get('plate'), by.get('plate_r')]) {
@@ -61,6 +63,9 @@ export async function create(G, opts = {}) {
   // The loader for imported car models (meshy.js) stays, but this edition ships none.
   const want = G.params?.car;
   const meshy = new Map();
+  // the types modelled in Blender (authored.js): their size comes from the model, before any car of theirs exists
+  const authored = await loadAuthored(TYPES);
+  for (const [type, A] of Object.entries(authored)) Object.assign(SPECS[type], authoredSize(A));
   for (const [key, m] of meshy) { SPECS[key] = meshySpec(m); m.spec = SPECS[key]; }
   const hero = SPECS[want]?.meshy ? want : null;
   SPECS.supercar = want === 'v2' ? { ...SUPERCAR_V2, v2: true } : hero ? { ...SPECS[hero], type: 'supercar' } : SUPERCAR_V1;
@@ -75,7 +80,7 @@ export async function create(G, opts = {}) {
       if (m) return m;
       if (SPECS[type]?.meshy) { m = { ...meshy.get(SPECS[type].meshy), spec: SPECS[type] }; models.set(type, m); return m; }
       const t0 = performance.now();
-      const spec = SPECS[type], hi = buildCar(spec, 2), mid = buildCar(spec, 1), lo = buildCar(spec, 0);
+      const spec = SPECS[type], [hi, mid, lo] = authored[type] ? authoredCars(authored[type], spec) : [buildCar(spec, 2), buildCar(spec, 1), buildCar(spec, 0)];
       const t1 = performance.now();
       // The detailed model with its doors shut is one geometry per material, doors included. The same car with the two
       // front doors as separate pieces (so they can swing) is built the first time a door of that type opens: split().
@@ -95,7 +100,8 @@ export async function create(G, opts = {}) {
         }
         return split;
       };
-      const wheelOf = (w) => ({ tyre: w.tyre.build(), rim: w.rim.build(), fixed: w.fixed ? w.fixed.build() : null, fixedMat: w.fixedMat }), wTris = (w) => w.tyre.tris + w.rim.tris + (w.fixed ? w.fixed.tris : 0);
+      const wheelOf = (w) => (w.parts ? { parts: w.parts.map((p) => ({ ...p, geo: p.geo.build() })) } : { tyre: w.tyre.build(), rim: w.rim.build(), fixed: w.fixed ? w.fixed.build() : null, fixedMat: w.fixedMat });
+      const wTris = (w) => (w.parts ? w.parts.reduce((t, p) => t + p.geo.tris, 0) : w.tyre.tris + w.rim.tris + (w.fixed ? w.fixed.tris : 0));
       // parts that move on their own (the supercar's engine and wing): one group each, a geometry per material
       const extras = (hi.extras || []).map((ex) => { const geoms = {}; for (const [name, geo] of ex.parts.map) if (geo.idx.length) { geoms[name] = geo.build(); hiTris += geo.tris; } return { name: ex.name, pivot: ex.pivot, geoms }; });
       m = {

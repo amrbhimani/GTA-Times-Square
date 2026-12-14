@@ -204,9 +204,9 @@
   }
  ],
  "stats": {
-  "nearTris": 50416,
+  "nearTris": 77930,
   "wheelTris": 5090,
-  "nearTrisFourWheels": 65686
+  "nearTrisFourWheels": 93200
  },
  "meshes": [
   {

@@ -120,9 +120,14 @@ export class Vehicle {
     for (const a of mdl.anchors.wheels) {
       const pivot = new THREE.Group(), spin = new THREE.Group();
       const wm = (!a.front && mdl.wheelR) || mdl.wheel, wr = a.r || this.spec.wr;
-      const t = new THREE.Mesh(wm.tyre, M.matte), r = new THREE.Mesh(wm.rim, M.metal);
-      t.castShadow = r.castShadow = true; t.receiveShadow = r.receiveShadow = true;
-      spin.add(t, r); pivot.add(spin); pivot.position.set(a.x, wr, a.z);
+      pivot.add(spin); pivot.position.set(a.x, wr, a.z);
+      if (wm.parts) {   // a Blender-built wheel (authored.js): each part its own material, the fixed ones (the caliper) on the hub
+        for (const p of wm.parts) { const m = new THREE.Mesh(p.geo, matOf(p.slot)); m.name = p.part; m.castShadow = !p.fixed; m.receiveShadow = true; (p.fixed ? pivot : spin).add(m); }
+      } else {
+        const t = new THREE.Mesh(wm.tyre, M.matte), r = new THREE.Mesh(wm.rim, M.metal);
+        t.castShadow = r.castShadow = true; t.receiveShadow = r.receiveShadow = true;
+        spin.add(t, r);
+      }
       if (wm.fixed) { const c = new THREE.Mesh(wm.fixed, M[wm.fixedMat] || M.caliper || matOf('paint')); c.name = 'caliper'; c.castShadow = false; pivot.add(c); }   // brake caliper: steers with the wheel, does not spin
       const base = a.x < 0 ? Math.PI : 0; pivot.rotation.y = base;
       this.wheels.push({ pivot, spin, base, front: a.front, sign: a.x < 0 ? -1 : 1, x: a.x, z: a.z, r: wr });

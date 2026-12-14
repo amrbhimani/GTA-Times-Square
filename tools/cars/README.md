@@ -6,9 +6,9 @@ instead of the game's procedural box-and-curve generator (`src/vehicles/`). Only
 ```
 designs/<car>.py ──► carlib (Blender, headless) ──► public/assets/vehicles/<car>/model.json + model.bin
                                                      public/assets/vehicles/index.json   which cars are built here
-pnpm godot:export ──► godot/data/vehicles/<car>.json/.bin   (tools/godot-export/vehicles.js uses the built model in
-                                                             place of the procedural one; physics, paint, plates and
-                                                             lamp colours stay the game's)
+browser game ──► src/vehicles/authored.js loads it at start and uses it in place of the procedural model
+pnpm godot:export ──► godot/data/vehicles/<car>.json/.bin   (the same, through the browser game's models)
+In both, physics, paint, plates and lamp colours stay the game's; the spec's size becomes the model's.
 ```
 
 `model.bin` has the same mesh layout as the game's vehicle files (godot/PORT.md, "Vehicles").
@@ -46,8 +46,8 @@ slot, a missing font).
 Materials carry the game slot they map to (`paint trim glass matte metal lamp_* plate decal:<cell> …`) as custom
 properties in `carlib/build.py`. The game's own materials are used in play; the Blender colours only serve preview.
 
-The taxi, as exported: 65 k triangles near (body 45 k, each wheel 5 k), LODs 20 k and 7 k, 4.9 MB. The procedural
-taxi was 63 k / 14 k / 5 k.
+The taxi, as exported: 93 k triangles near (body and doors 73 k, each wheel 5 k), LODs 20 k and 7 k, 4.9 MB. The
+procedural taxi was 63 k / 14 k / 5 k.
 
 ## No brands
 

@@ -4,28 +4,11 @@
 // centre, car faces +Z, heading 0, chassis at rest.
 import { SPECS, COLORS } from '/src/vehicles/specs.js';
 import { DECAL } from '/src/vehicles/details.js';
+import { loadAuthored } from '/src/vehicles/authored.js';
 
 // Cars built in Blender (tools/cars/README.md) are listed in public/assets/vehicles/index.json. Such a type takes its
 // meshes, anchors, wheels, extras and levels of detail from that model (same layout as this exporter writes); the spec,
 // physics, paint, plates and lamp materials stay the game's own, and each mesh's slot picks the game material.
-const AUTHORED = '/assets/vehicles/';
-async function fetchOk(url, kind) {
-  const r = await fetch(url);
-  const ct = r.headers.get('content-type') || '';
-  if (!r.ok || (kind === 'json' && !/json/.test(ct))) throw new Error(`[export] ${url}: HTTP ${r.status} ${ct} (run pnpm cars:build)`);
-  return kind === 'json' ? r.json() : r.arrayBuffer();
-}
-async function loadAuthored() {
-  const idx = await fetchOk(AUTHORED + 'index.json', 'json');
-  if (idx.version !== 1) throw new Error(`[export] ${AUTHORED}index.json: version ${idx.version}, this exporter reads 1`);
-  const out = {};
-  for (const [type, e] of Object.entries(idx.models)) {
-    const j = await fetchOk(AUTHORED + e.json, 'json');
-    if (j.version !== 1 || j.type !== type) throw new Error(`[export] ${AUTHORED}${e.json}: version ${j.version} type ${j.type}, want 1 / ${type}`);
-    out[type] = { j, bin: await fetchOk(AUTHORED + e.json.replace(/[^/]*$/, j.file), 'bin') };
-  }
-  return out;
-}
 // one mesh entry of an authored model as a BufferGeometry; a decal's uv (0..1 over its lettering, slot 'decal:<cell>')
 // goes into that cell of the decal atlas (DECAL, src/vehicles/details.js)
 function authoredGeometry(THREE, A, i) {
@@ -69,8 +52,7 @@ export async function exportVehicles(ctx) {
   if (!V) { log('[export] no vehicles module'); return; }
   const types = V.types.filter((t) => SPECS[t] && !SPECS[t].meshy);
   const index = { version: 1, types: [], colors: plain(COLORS), lampStates: LAMP_STATES, lights: LIGHTS };
-  const authored = await loadAuthored();
-  for (const t of Object.keys(authored)) if (!types.includes(t)) throw new Error(`[export] ${AUTHORED}index.json lists '${t}', not a vehicle type of the game`);
+  const authored = await loadAuthored(types);   // (the game's own loader: it checks the manifest's types and versions)
   for (const type of types) {
     const v = V.spawn(type, { x: 0, z: 0, heading: 0, color: 1, parked: false });
     try {
