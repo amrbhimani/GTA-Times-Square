@@ -336,7 +336,21 @@ exported GLSL as Godot shaders.
 - **Main scene**: `scripts/main.gd` (args after `--`: `--tod`, `--fly`, `--noplayer`, `--nocars`, `--sync`, `--lightscale`; T = next
   time of day, Y = rain). `--shot` / `--cam` load all cells synchronously and skip the player. Parked cars: level.parked spawned as
   physics `Vehicle`s within 130 m of the player (removed beyond 200 m); the `hero` one is the exported visual only.
-- `tools/verify_ground.gd`: downward rays onto the street meshes vs `CollisionWorld.ground_height`.
+- `tools/verify_ground.gd`: downward rays onto the street meshes vs `CollisionWorld.ground_height`, and (when the level has a
+  terrain) the real ground minus those meshes, by surface.
+
+## Terrain (scripts/world/terrain.gd)
+
+The real ground of a level's region: `level.json` `terrain.src` names it under `/assets/`, so it is read from
+`res://assets/world/terrain/<region>.json` + `.bin` (made by `pnpm city:generate`, format in tools/citydata/README.md, "The terrain
+asset"; copied here by `pnpm godot:assets`). `Terrain.height_at(x, z)` is the ground's game y, or NAN where the survey does not reach;
+it is a port of `src/core/terrain.js` with the same arithmetic, and `tools/test/terrain.test.mjs` runs both on the same points
+(`tools/terrain_probe.gd`) and requires them to agree to 1e-9 m. `CollisionWorld.configure_ground_from_level()` loads it into
+`CollisionWorld.terrain`; `main.gd` stops if the level names a terrain that does not load (a missing file or a header and heights
+from different runs).
+
+`ground_height()` does not read the terrain yet. The exported streets and buildings are still built flat (road at 0, kerb at
+`CURB_H`), and the ground has to stay where the meshes are, so the switch is made together with building the world on the terrain.
 
 ## Car visuals (CarModel)
 

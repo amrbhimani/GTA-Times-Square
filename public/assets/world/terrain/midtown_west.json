@@ -1,0 +1,46 @@
+{
+  "bin": "midtown_west.bin",
+  "binSha256": "823068fbd715531b69f921cfaeda5ef7f2e41cefbc9abf67c68a1f5fed05fabf",
+  "cellM": 4,
+  "cols": 532,
+  "encoding": "int16le-cm",
+  "frameHash": "ac60d3308e82fb0c",
+  "inputsSha256": "13bb7c05d32ed25ac9f91e0c9af187ead8acc105a8726862606411970d10f13a",
+  "kind": "terrain",
+  "method": "grade-mls/1",
+  "navd88AtY0M": 14.74,
+  "noData": -32768,
+  "params": {
+    "blunderM": 1,
+    "cellM": 4,
+    "irlsIterations": 10,
+    "minNeighbours": 3,
+    "minRadiusM": 40,
+    "radiusM": 100,
+    "slopeRidge": 0.01,
+    "snapM": 5,
+    "supportNeighbours": 8,
+    "supportScale": 1.25,
+    "tukeyM": 2
+  },
+  "region": "midtown_west",
+  "rows": 169,
+  "schemaVersion": 1,
+  "sources": {
+    "elevation": {
+      "dataset": "9uxf-ng6q",
+      "rowsUpdatedAt": "2024-04-24T20:50:47.000Z"
+    },
+    "streets": {
+      "dataset": "inkn-q76z",
+      "rowsUpdatedAt": "2026-12-13T06:20:45.000Z"
+    }
+  },
+  "stats": {
+    "maxYM": 4.75,
+    "minYM": -16.53,
+    "noDataNodes": 14334
+  },
+  "x0": -1792,
+  "z0": -332
+}

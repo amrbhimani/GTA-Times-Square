@@ -34,6 +34,7 @@
 // LOCALITY. A value depends only on data within 2 RADIUS + SNAP of where it is evaluated, and every sum runs over
 // points in id order. A tile is built from its own raw data and its 8 neighbours' (HALO), so a tile is the same
 // whichever region builds it, and the nodes two tiles share are bit-identical (validation checks both).
+import { gridHeight } from '../../../src/core/terrain.js';   // (the game's sampler: the pipeline samples as the game does)
 
 /**
  * Parameters: method choices, each measured on Midtown West by the leave-one-out RMS above (791 spots; 0.201 m
@@ -266,12 +267,8 @@ export function buildTerrain({ frame, i, j, elevation, streets, p = TERRAIN }) {
   };
 }
 
-/** Game y (metres) at (x, z) by bilinear interpolation of a tile's terrain grid; null outside it or next to a gap. */
+/** Game y (metres) at (x, z) by bilinear interpolation of a tile's terrain grid (gridHeight); null outside it or next to a gap. */
 export function sampleTerrain(terrain, x, z) {
-  const g = terrain.grid, fx = (x - g.x0) / g.cellM, fz = (z - g.z0) / g.cellM;
-  if (!(fx >= 0 && fz >= 0 && fx <= g.cols - 1 && fz <= g.rows - 1)) return null;
-  const c = Math.min(Math.floor(fx), g.cols - 2), r = Math.min(Math.floor(fz), g.rows - 2), u = fx - c, v = fz - r;
-  const y00 = g.yCm[r * g.cols + c], y10 = g.yCm[r * g.cols + c + 1], y01 = g.yCm[(r + 1) * g.cols + c], y11 = g.yCm[(r + 1) * g.cols + c + 1];
-  if (y00 === null || y10 === null || y01 === null || y11 === null) return null;
-  return ((1 - v) * ((1 - u) * y00 + u * y10) + v * ((1 - u) * y01 + u * y11)) / 100;
+  const g = terrain.grid;
+  return gridHeight(g, (k) => g.yCm[k], x, z);
 }

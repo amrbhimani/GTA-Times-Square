@@ -73,6 +73,10 @@ func _ready() -> void:
 	collision = CollisionWorld.new()
 	collision.load_json("res://data/collision.json")
 	collision.configure_ground_from_level(level)
+	if level.has("terrain") and collision.terrain == null:
+		push_error("[main] the level's terrain did not load (the error above says why); stopping")
+		get_tree().quit(1)
+		return
 	sys = VehicleSys.new(collision)
 	var pl: Dictionary = level.get("playable", {})
 	if not pl.is_empty():

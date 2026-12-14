@@ -10,7 +10,7 @@ The code's MIT licence does not cover these assets. The CC0 and OFL assets keep 
 
 ## City map data
 
-The real-world map data (building footprints and heights, tax lots, street centre lines, kerbs, sidewalks, roadbed, shoreline, hydrography, parks, street trees and surveyed ground elevations) comes from [NYC Open Data](https://opendata.cityofnewyork.us/), published by the City of New York under the [NYC Open Data Terms of Use](https://opendata.cityofnewyork.us/overview/#termsofuse). `tools/citydata/sources.json` lists each dataset with its id and data dictionary. `tools/citydata/lock.json` records the exact version used.
+The real-world map data (building footprints and heights, tax lots, street centre lines, kerbs, sidewalks, roadbed, shoreline, hydrography, parks, street trees and surveyed ground elevations) comes from [NYC Open Data](https://opendata.cityofnewyork.us/), published by the City of New York under the [NYC Open Data Terms of Use](https://opendata.cityofnewyork.us/overview/#termsofuse). `tools/citydata/sources.json` lists each dataset with its id and data dictionary. `tools/citydata/lock.json` records the exact version used. The terrain the game ships (`public/assets/world/terrain/`) is derived from the street centre lines and the surveyed ground elevations, and its header names both datasets.
 
 ## Other assets
 

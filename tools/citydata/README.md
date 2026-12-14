@@ -10,19 +10,21 @@ fetch ──► citydata/raw/      raw API responses, gzipped, pinned by tools/c
 build ──► citydata/build/    normalized tiles in the game frame (with a terrain grid each) + a per-region report
 validate                     data-quality gates and a cross-check against the current level
 preview ► citydata/build/preview/<region>.png and <region>-terrain.png
+generate ► public/assets/     game content from tiles that pass validation: today the terrain asset
 ```
 
-`generate` (map data → level content in the JS generators) and the Godot build come next and read
-only `citydata/build/tiles`. Nothing downstream may call the city's APIs.
+`generate` reads only `citydata/build/tiles`, and refuses a region that fails validation. Nothing downstream
+may call the city's APIs. More of the level (streets, lots, buildings) is to be generated from the tiles the same way.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `pnpm city --region midtown_west` | fetch + build + validate + preview |
+| `pnpm city --region midtown_west` | fetch + build + validate + preview + generate |
 | `pnpm city:fetch --region <id> [--only buildings,streets] [--update] [--concurrency 4]` | download what the cache and lock do not already have, plus the elevation and street data of the ring of tiles around the region (the terrain reads it) |
 | `pnpm city:build --region <id>` | normalize the cached raw data into tiles and `citydata/build/regions/<id>.json` |
 | `pnpm city:validate --region <id>` | run the gates; exit code 1 on any failure |
+| `pnpm city:generate --region <id>` | write the region's terrain asset (`public/assets/world/terrain/<id>.json` + `.bin`, below), after checking the tiles pass validation; it reads the asset back with the game's reader and compares it with the tiles |
 | `pnpm city:preview --region <id>` | plan-view PNG (land, water, parks, roadbed, sidewalks, buildings by height, kerbs, trees, the level's grid in red), and a terrain PNG (street grade in 0.5 m bands, with every spot elevation marked by how it was used) |
 | `pnpm city:calibrate [--write] [--update]` | fit the game frame to the real street centre lines and report residuals; also sets the vertical datum |
 | `pnpm city:datum [--write] [--update]` | set the vertical datum only, leaving the horizontal fit as it is |
@@ -44,8 +46,8 @@ x = 0. This frame is shared with `src/data/city.js` and `godot/PORT.md`.
   West Side Highway, which the level places 27.8 m off) is reported but kept out of the fit. Re-running with
   `--write` changes every tile's frame hash, so all tiles must be rebuilt (validation enforces this).
 - **Elevation:** `y = NAVD88 metres − elevation.navd88AtY0M`, so y = 0 is the level's road surface at the origin
-  (7th Avenue × W 44th Street). `navd88AtY0M` is the terrain surface (below) evaluated at the origin: 14.74 m,
-  from the 11 street spot elevations within 53 m. It used to be the median ground elevation of nearby building
+  (7th Avenue midway between 44th and 45th Street, where Broadway crosses it). `navd88AtY0M` is the terrain
+  surface (below) evaluated at the origin: 14.74 m, from the 11 street spot elevations within 53 m. It used to be the median ground elevation of nearby building
   footprints (15.39 m), which is the ground at the building line, about 0.65 m above the roadway. Changing the
   datum changes the frame hash, so every tile must be rebuilt.
 - **Tiles:** `tileSize` metres, half-open `[i·T, (i+1)·T)` on x and z. Key `"i_j"`.
@@ -135,6 +137,30 @@ A tile's terrain reads the elevation and street data of its 8 neighbours, which 
 that ring around the region. Every input sum is local and ordered, so a tile is identical whichever region builds
 it, and the nodes on a shared edge are identical in both tiles.
 
+### The terrain asset (`public/assets/world/terrain/<region>.json` + `.bin`, `schemaVersion: 1`)
+
+`city:generate` merges the tiles' grids into one grid over the region's bounds, the form the game loads. It is
+committed with the other assets, so the game runs without the pipeline's cache. The browser reads it with
+`src/core/terrain.js` (the level's `terrain.src`, loaded at boot into `G.terrain`) and Godot with
+`godot/scripts/world/terrain.gd` (copied by `pnpm godot:assets`). The pipeline samples its tiles with the same
+function as the browser (`gridHeight`), and `tools/test/terrain.test.mjs` checks that Godot gives the same heights
+to 1e-9 m.
+
+| Header field | Meaning |
+|---|---|
+| `x0`, `z0`, `cellM`, `cols`, `rows` | node (c, r) is at (x0 + c·cellM, z0 + r·cellM); nodes are stored row by row, x fastest |
+| `encoding`, `noData` | `int16le-cm`: each node is a little-endian int16 of game y in centimetres; `noData` (−32768) where the survey does not reach |
+| `bin`, `binSha256` | the heights file beside the header, and its SHA-256: both readers refuse a pair from different runs |
+| `method`, `params`, `frameHash`, `navd88AtY0M` | how the tiles were built and in which frame and datum |
+| `sources`, `inputsSha256` | the datasets, and a hash of every raw input entry the region's terrain read |
+| `stats` | lowest and highest y, nodes without data |
+
+A height is bilinear between the four nodes around the point, and there is none (null in JS, NAN in Godot) outside
+the grid or in a cell with a node without data. Midtown West: 532 × 169 nodes, 176 KB. On land, y runs from −13.1 m
+by the West Side Highway to 4.8 m by Sixth Avenue and 41st Street; over the river, where the surface carries on out
+to the piers, it reaches −16.5 m. The 14,334 nodes without data are all over the Hudson, west of the bulkhead.
+Loading takes about 16 ms in the browser and a height about 30 ns.
+
 ## Validation (`city:validate`)
 
 | Gate | Threshold | midtown_west now |
@@ -212,4 +238,5 @@ shipped data.
 - Between streets (inside blocks, parks and plazas) the surface is interpolated from the streets around it. The
   city's 2017 LiDAR bare-earth model (hosted by NOAA as `NYC_topobathy_BE_DEM_2017_9307`, with no access constraints listed; licence to be confirmed) would measure those
   areas directly and is the next source to evaluate.
-- Nothing in the game reads the terrain yet: the level is still flat.
+- The game loads the terrain but does not stand on it yet: the streets, buildings and ground collision are still
+  flat at y = 0 and the kerb height. Building the world on it is the next step (`godot/PORT.md`, "Terrain").

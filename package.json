@@ -25,7 +25,8 @@
     "city:fetch": "node tools/citydata/cli.mjs fetch",
     "city:build": "node tools/citydata/cli.mjs build",
     "city:validate": "node tools/citydata/cli.mjs validate",
-    "city:preview": "node tools/citydata/cli.mjs preview"
+    "city:preview": "node tools/citydata/cli.mjs preview",
+    "city:generate": "node tools/citydata/cli.mjs generate"
   },
   "dependencies": {
     "three": "^0.187.0"

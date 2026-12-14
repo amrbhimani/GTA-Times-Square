@@ -65,6 +65,10 @@ var _has_level_ground: bool = false
 var ground_rects: Array = []
 ## Ramps for tests: [{minX,maxX,minZ,maxZ, axis:"z"|"x", y_start, y_end}] linear in z (or x) across the rect.
 var ground_ramps: Array = []
+## The real ground of the level's region (Terrain, from level.json `terrain`), or null when the level names none.
+## ground_height() does not read it yet: the exported streets are still flat, and the ground follows them until the
+## world itself is built on the terrain (godot/PORT.md, "Terrain"). tools/verify_ground.gd measures the difference.
+var terrain: Terrain = null
 
 ## Port of surfaceAt()/groundY() in src/data/city.js. `level` is level.json (streets: [{axis,c,half,from,to}], alleys,
 ## backdrop.west or river shore). Anything missing is skipped, so a partial level still works.
@@ -74,6 +78,7 @@ func configure_ground_from_level(level: Dictionary) -> void:
 	var bd: Dictionary = level.get("backdrop", {})
 	_shore = float(bd.get("west", -INF))
 	_has_level_ground = not _streets.is_empty()
+	terrain = Terrain.for_level(level)
 
 func surface_at(x: float, z: float) -> String:
 	if not _has_level_ground:

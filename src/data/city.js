@@ -205,6 +205,9 @@ export const level = {
   }, ...TS.attract] : TS.attract,
   todLevel: 'times_square',   // (the hours look as they do on Times Square: src/data/tod.js TOD_LEVEL)
   bounds: BOUND,
+  // the real ground under the map: the street-grade terrain of the citydata region that covers it (src/core/terrain.js;
+  // made by "pnpm city:generate --region midtown_west" from tools/citydata/regions.json)
+  terrain: { src: '/assets/world/terrain/midtown_west.json' },
   // the piers reach into the river: people may walk out on them (the railings keep everyone out of the water)
   playable: { minX: -1672, maxX: BOUND.maxX - 18, minZ: BOUND.minZ + 18, maxZ: BOUND.maxZ - 18 },
   // street furniture and litter: Times Square's own zone, and the whole west side

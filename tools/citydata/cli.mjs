@@ -7,7 +7,8 @@
 //   pnpm city:build    --region <id>                    normalize the cached data into tiles + region report
 //   pnpm city:validate --region <id>                    data-quality gates (exit 1 on failure)
 //   pnpm city:preview  --region <id>                    plan-view PNG of the region
-//   pnpm city          --region <id>                    fetch + build + validate + preview
+//   pnpm city:generate --region <id>                    game content from the validated tiles (the terrain asset)
+//   pnpm city          --region <id>                    fetch + build + validate + preview + generate
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -20,6 +21,7 @@ import { calibrate, verticalDatum, AVENUE_NAMES, streetName } from './lib/calibr
 import { validateRegion } from './lib/validate.mjs';
 import { regionSvg, terrainSvg, renderPng } from './lib/preview.mjs';
 import { TERRAIN, TERRAIN_INPUTS, HALO, checkTerrainFrame } from './lib/terrain.mjs';
+import { terrainAsset } from './lib/generate.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -30,6 +32,7 @@ const P = {
   lock: path.join(HERE, 'lock.json'),
   raw: path.join(ROOT, 'citydata/raw'),
   out: path.join(ROOT, 'citydata/build'),
+  terrainAssets: path.join(ROOT, 'public/assets/world/terrain'),
 };
 const REGION_SCHEMA = 1;
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -190,8 +193,28 @@ const commands = {
     }
   },
 
+  // game content, from tiles that pass validation only
+  async generate() {
+    const { registry, frameDef, frame, regions } = load();
+    const region = regionOf(regions, frame);
+    const tiles = readTiles(region);
+    if (!TERRAIN_INPUTS.every((id) => registry.sources[id])) throw new Error(`generate: sources.json lacks the terrain's inputs (${TERRAIN_INPUTS.join(', ')})`);
+    const legacy = region.legacyCheck ? await legacyLevel() : null;
+    const hash = frameHash(frameDef);
+    const { failures } = validateRegion({ tiles, frameHash: hash, legacy, knownDifferences: region.knownDifferences, terrain: true });
+    if (failures.length) throw new Error(`generate: ${region.id} fails ${failures.length} validation check(s); run "pnpm city:validate --region ${region.id}" and fix them first`);
+    const { header, bin, checked } = terrainAsset({ region, tiles, frameDef, frameHash: hash });
+    fs.mkdirSync(P.terrainAssets, { recursive: true });
+    const binFile = path.join(P.terrainAssets, header.bin), headerFile = path.join(P.terrainAssets, `${region.id}.json`);
+    writeFileAtomic(binFile, bin);
+    writeFileAtomic(headerFile, `${stableStringify(header, 2)}\n`);
+    console.log(`terrain: ${header.cols} x ${header.rows} nodes every ${header.cellM} m from (${header.x0}, ${header.z0}), y ${header.stats.minYM} to ${header.stats.maxYM} m, ${header.stats.noDataNodes} nodes without data`);
+    console.log(`  read back with the game's reader at ${checked} points: identical to the tiles`);
+    console.log(`wrote ${rel(headerFile)} and ${rel(binFile)} (${(bin.length / 1024).toFixed(0)} KB)`);
+  },
+
   async all() {
-    await commands.fetch(); await commands.build(); await commands.validate(); await commands.preview();
+    await commands.fetch(); await commands.build(); await commands.validate(); await commands.preview(); await commands.generate();
   },
 };
 
