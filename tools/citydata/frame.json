@@ -8,9 +8,8 @@
   "gridBearingDeg": 28.979274,
   "tileSize": 256,
   "elevation": {
-    "navd88AtY0M": 15.39,
-    "sidewalkNavd88M": 15.54,
-    "samples": 63
+    "navd88AtY0M": 14.74,
+    "spots": 11
   },
   "calibration": {
     "intersections": 56,
@@ -59,6 +58,18 @@
         "dataset": "inkn-q76z",
         "sha256": "afc166dece9b1fb6755074a48bec327048e1155f8e4d55ff9ea9515ab600e3a4",
         "fetchedAt": "2026-12-02T03:36:26.319Z"
+      },
+      "datum": {
+        "elevation": {
+          "dataset": "9uxf-ng6q",
+          "sha256": "987c2fc2d50ba69e34b3d77170c452bd365bdfd8a4bba9862c5320aa3960dfe4",
+          "fetchedAt": "2026-12-14T09:42:50.494Z"
+        },
+        "streets": {
+          "dataset": "inkn-q76z",
+          "sha256": "4a9cccb1ce168402752d6d2dd7e1fc463c9128609f9215743c50e9cc07671faf",
+          "fetchedAt": "2026-12-14T09:42:50.671Z"
+        }
       }
     }
   }

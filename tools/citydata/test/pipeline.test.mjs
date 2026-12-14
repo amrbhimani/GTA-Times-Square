@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../lib/store.mjs';
-import { getEntry } from '../lib/fetch.mjs';
+import { getEntry, haloOf } from '../lib/fetch.mjs';
 import { fitRigid } from '../lib/calibrate.mjs';
-import { checkLegacyFlow, validateRegion } from '../lib/validate.mjs';
+import { checkLegacyFlow, validateRegion, TERRAIN_GATES } from '../lib/validate.mjs';
 
 const source = { domain: 'data.example', dataset: 'abcd-1234', format: 'json', spatial: { type: 'latlon', lat: 'lat', lon: 'lon' }, id: 'id', select: ['id'] };
 const serve = (rows) => ({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => rows }) });
@@ -83,4 +83,67 @@ test('known differences are reported, and a stale one fails', () => {
   assert.match(stale.failures[0], /no longer occurs/);
   const otherFrame = validateRegion({ tiles: tile([]), frameHash: 'other' });
   assert.match(otherFrame.failures[0], /different frame/);
+});
+
+test('the halo is the ring of tiles around a region, row-major, without the region', () => {
+  assert.deepEqual(haloOf([[0, 0], [1, 0]], 1), [[-1, -1], [0, -1], [1, -1], [2, -1], [-1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [2, 1]]);
+  assert.equal(haloOf([[0, 0]], 2).length, 24);
+  assert.deepEqual(haloOf([], 1), []);
+});
+
+// Two 8 m tiles side by side with 4 m terrain cells (3 x 3 nodes, the middle column shared), an accepted spot, and
+// a building on each; the east one stands on a pier over water.
+const flat = () => [0, 0, 0, 0, 0, 0, 0, 0, 0];
+function terrainTiles({ west = flat(), east = flat(), spots = [{ id: 'e1', use: 'grade', looM: 0.1 }] } = {}) {
+  const square = (x, z, d) => [[x, z], [x + d, z], [x + d, z + d], [x, z + d]];
+  const tile = (i, yCm, extra) => ({
+    tile: { key: `${i}_0`, i, j: 0, minX: 8 * i, maxX: 8 * i + 8, minZ: 0, maxZ: 8 }, frame: 'h', streets: [], trees: [],
+    terrain: { grid: { x0: 8 * i, z0: 0, cellM: 4, cols: 3, rows: 3, yCm }, spots: [] },
+    elevation: [], roadbed: [], sidewalks: [], curbs: [], buildings: [], water: [], ...extra,
+  });
+  return [
+    tile(0, west, {
+      terrain: { grid: { x0: 0, z0: 0, cellM: 4, cols: 3, rows: 3, yCm: west }, spots },
+      elevation: [{ id: 'e1', position: [2, 2], y: 0.05 }, { id: 'e2', position: [6, 6], y: 3 }],
+      buildings: [{ id: 1, footprint: [{ outer: square(1, 1, 2), holes: [] }] }],
+    }),
+    tile(1, east, {
+      buildings: [{ id: 2, footprint: [{ outer: square(13, 5, 2), holes: [] }] }],
+      water: [{ polygons: [{ outer: square(12, 4, 4), holes: [] }] }],
+    }),
+  ];
+}
+const terrainCheck = (o) => validateRegion({ tiles: terrainTiles(o), frameHash: 'h', terrain: true });
+
+test('terrain validation: the stored grid against the spots, coverage, seams and the datum', () => {
+  const ok = terrainCheck();
+  assert.deepEqual([ok.failures, ok.notes], [[], []]);
+  assert.equal(ok.metrics.terrainSpotAcceptance, 1);
+  assert.equal(Math.round(ok.metrics.terrainFitRmsM * 1000), 50);
+  assert.equal(ok.metrics.terrainLooRmsM, 0.1);
+  assert.deepEqual([ok.metrics.terrainCoverage, ok.metrics.terrainSeamMismatchCount, ok.metrics.terrainOriginYM], [1, 0, 0]);
+  // the inconsistent spot is counted against acceptance and not measured
+  const rejected = terrainCheck({ spots: [{ id: 'e1', use: 'grade', looM: 0.1 }, { id: 'e2', use: 'inconsistent' }] });
+  assert.equal(rejected.metrics.terrainSpotAcceptance, 0.5);
+  assert.equal(Math.round(rejected.metrics.terrainFitRmsM * 1000), 50);
+  assert.match(rejected.failures.join('\n'), /terrainSpotAcceptance/);
+});
+
+test('terrain validation fails on a seam, a moved datum or a grid far from the spots', () => {
+  const seam = flat(); seam[3] = 1;                                 // the east tile's first node of row 1
+  assert.match(terrainCheck({ east: seam }).failures.join('\n'), /1 nodes differ between neighbouring tiles \(0_0\/1_0 node 1: 0 vs 1 cm\)/);
+  assert.equal(terrainCheck({ east: seam }).metrics.terrainSeamMismatchCount, 1);
+  const raised = flat().map(() => 5);                               // the whole west tile 5 cm up: y = 0.05 at the origin
+  assert.match(terrainCheck({ west: raised }).failures.join('\n'), /terrainOriginYM/);
+  const off = flat().map(() => -100);                               // 1 m under the spot
+  assert.match(terrainCheck({ west: off }).failures.join('\n'), /terrainFitMaxM/);
+});
+
+test('terrain validation lists what has no height, and fails when too much has none', () => {
+  const hole = flat(); hole[8] = null;                              // the east tile's far corner node
+  const r = terrainCheck({ east: hole });
+  assert.equal(r.metrics.terrainCoverage, 4 / 8);                  // every vertex of the cell next to the gap
+  assert.deepEqual(r.notes, ['no terrain height at 4 vertices of buildings 2 (4 over water), e.g. (13, 5)']);
+  assert.match(r.failures.join('\n'), /terrainCoverage/);
+  assert.match(validateRegion({ tiles: [{ ...terrainTiles()[0], terrain: undefined }], frameHash: 'h', terrain: true }).failures[0], /without terrain/);
 });

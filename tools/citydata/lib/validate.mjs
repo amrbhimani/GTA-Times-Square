@@ -2,11 +2,125 @@
 //
 // Thresholds are release gates for data quality. They are set from the first full import of Midtown West
 // (see the region report) with margin; lowering one is a decision to accept worse data, made in review.
+import { sampleTerrain } from './terrain.mjs';
+import { pointInRing } from './geo.mjs';
+
 export const GATES = {
   buildingHeightCoverage: 0.98,   // share of buildings with a measured roof height
   buildingLotCoverage: 0.95,      // share of buildings with a valid BBL that joined a PLUTO lot
   streetWidthCoverage: 0.95,      // share of vehicular segments with a paved width
 };
+
+/**
+ * Gates on the terrain (terrain.mjs), with the Midtown West values they were set from. `min` and `max` are bounds on
+ * the metric of the same name in validateRegion's metrics.
+ */
+// measured on Midtown West in parentheses
+export const TERRAIN_GATES = {
+  terrainSpotAcceptance: { min: 0.95 },     // grade / (grade + inconsistent) candidate spots (97.1%)
+  terrainCoverage: { min: 0.998 },          // vertices of roadbed, sidewalks, kerbs and buildings with a height
+                                            // (99.91%: every gap is a pier or pier shed on the Hudson, see notes)
+  terrainFitRmsM: { max: 0.12 },            // stored grid vs the accepted spots it was fitted to (0.085 m)
+  terrainFitMaxM: { max: 0.6 },             // (0.42 m)
+  terrainLooRmsM: { max: 0.25 },            // each accepted spot predicted from the others: the honest accuracy
+                                            // (0.201 m; the survey is ASPRS vertical Class 2 at 1"=100')
+  terrainSeamMismatchCount: { max: 0 },     // nodes two tiles share must be identical (0)
+  terrainOriginYM: { maxAbs: 0.01 },        // the datum: y = 0 at the origin, checked when a tile covers it (0.000)
+};
+
+/**
+ * Terrain metrics of a region: how the stored grids meet the survey, whether they cover what will stand on them,
+ * whether neighbouring tiles agree, and whether the frame's datum holds. Returns { metrics, failures, notes }: notes
+ * are expected gaps, reported but not failures.
+ */
+export function terrainMetrics(tiles) {
+  const failures = [], metrics = {}, notes = [];
+  const without = tiles.filter((t) => !t.terrain).map((t) => t.tile.key);
+  if (without.length) return { metrics, notes, failures: [`tiles without terrain (re-run build): ${without.join(', ')}`] };
+  const rms = (a) => (a.length ? Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length) : 0);
+  const maxAbs = (a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+
+  const verdicts = tiles.flatMap((t) => t.terrain.spots);
+  const grade = verdicts.filter((s) => s.use === 'grade').length, inconsistent = verdicts.filter((s) => s.use === 'inconsistent').length;
+  metrics.terrainSpotAcceptance = grade + inconsistent ? grade / (grade + inconsistent) : 1;
+
+  // the stored product end to end: bilinear samples of the cm grid against the spots, in game y
+  const fit = [], loo = [];
+  for (const t of tiles) {
+    const byId = new Map((t.elevation ?? []).map((e) => [e.id, e]));
+    for (const s of t.terrain.spots) {
+      if (s.use !== 'grade') continue;
+      const e = byId.get(s.id);
+      if (!e) { failures.push(`terrain of tile ${t.tile.key}: spot ${s.id} is not in its elevation layer`); continue; }
+      const y = sampleTerrain(t.terrain, e.position[0], e.position[1]);
+      if (y === null) failures.push(`terrain of tile ${t.tile.key} has no height at accepted spot ${s.id}`);
+      else fit.push(e.y - y);
+      if (s.looM !== null) loo.push(s.looM);
+    }
+  }
+  metrics.terrainFitRmsM = rms(fit); metrics.terrainFitMaxM = maxAbs(fit);
+  metrics.terrainLooRmsM = rms(loo); metrics.terrainLooMaxM = maxAbs(loo);
+
+  // coverage: the vertices of what the generators will place on the surface that have a height. The surface ends
+  // RADIUS from the last street spot, so piers and pier sheds out on the water have none (their decks are
+  // structures); each feature with a gap is listed, with how many of its missing vertices are over water
+  const water = tiles.flatMap((t) => (t.water ?? []).flatMap((w) => w.polygons));
+  const overWater = (v) => water.some((p) => pointInRing(v, p.outer) && !p.holes.some((h) => pointInRing(v, h)));
+  let vertices = 0, covered = 0;
+  const gaps = new Map();
+  for (const t of tiles) {
+    const features = [
+      ...['roadbed', 'sidewalks'].flatMap((l) => (t[l] ?? []).map((f) => [l, f.id, f.polygons.flatMap((p) => [p.outer, ...p.holes])])),
+      ...(t.curbs ?? []).map((f) => ['curbs', f.id, f.lines]),
+      ...(t.buildings ?? []).map((b) => ['buildings', b.id, b.footprint.map((p) => p.outer)]),
+    ];
+    for (const [layer, id, rings] of features) for (const r of rings) for (const v of r) {
+      // a building stored whole in this tile can reach past its edge: sample the tile that contains the vertex
+      const owner = tiles.find((u) => v[0] >= u.tile.minX && v[0] <= u.tile.maxX && v[1] >= u.tile.minZ && v[1] <= u.tile.maxZ);
+      if (!owner) continue;                                          // outside the region: its tile is not built
+      vertices++;
+      if (sampleTerrain(owner.terrain, v[0], v[1]) !== null) { covered++; continue; }
+      const key = `${layer} ${id}`, g = gaps.get(key) ?? { missing: 0, overWater: 0, at: v };
+      g.missing++; if (overWater(v)) g.overWater++;
+      gaps.set(key, g);
+    }
+  }
+  metrics.terrainCoverage = vertices ? covered / vertices : 1;
+  for (const [key, g] of gaps) notes.push(`no terrain height at ${g.missing} vertices of ${key} (${g.overWater} over water), e.g. (${g.at.join(', ')})`);
+
+  // seams: the last column (row) of a tile and the first of its east (south) neighbour are the same nodes
+  const byKey = new Map(tiles.map((t) => [t.tile.key, t]));
+  let mismatches = 0;
+  const firstMismatch = [];
+  for (const a of tiles) {
+    const g = a.terrain.grid;
+    for (const [di, dj] of [[1, 0], [0, 1]]) {
+      const b = byKey.get(`${a.tile.i + di}_${a.tile.j + dj}`);
+      if (!b) continue;
+      const h = b.terrain.grid;
+      for (let k = 0; k < g.cols; k++) {
+        const ya = di ? g.yCm[k * g.cols + g.cols - 1] : g.yCm[(g.rows - 1) * g.cols + k];
+        const yb = di ? h.yCm[k * h.cols] : h.yCm[k];
+        if (ya !== yb) { mismatches++; if (!firstMismatch.length) firstMismatch.push(`${a.tile.key}/${b.tile.key} node ${k}: ${ya} vs ${yb} cm`); }
+      }
+    }
+  }
+  metrics.terrainSeamMismatchCount = mismatches;
+  if (mismatches) failures.push(`terrain: ${mismatches} nodes differ between neighbouring tiles (${firstMismatch[0]}): the build is not local`);
+
+  const origin = tiles.find((t) => t.tile.minX <= 0 && t.tile.maxX >= 0 && t.tile.minZ <= 0 && t.tile.maxZ >= 0);
+  if (origin) metrics.terrainOriginYM = sampleTerrain(origin.terrain, 0, 0);
+
+  for (const [k, g] of Object.entries(TERRAIN_GATES)) {
+    const v = metrics[k];
+    if (v === undefined) continue;
+    if (v === null) failures.push(`${k}: no value`);
+    else if (g.min !== undefined && v < g.min) failures.push(`${k} ${v} is under the gate of ${g.min}`);
+    else if (g.max !== undefined && v > g.max) failures.push(`${k} ${v} is over the gate of ${g.max}`);
+    else if (g.maxAbs !== undefined && Math.abs(v) > g.maxAbs) failures.push(`${k} ${v} is outside the gate of ±${g.maxAbs}`);
+  }
+  return { metrics, failures, notes };
+}
 
 const VEHICULAR = new Set(['street', 'highway', 'bridge', 'tunnel', 'ramp']);
 
@@ -47,12 +161,12 @@ export function checkLegacyFlow(streets, legacyStreets, nameOf) {
 }
 
 /**
- * Returns { failures, known, metrics }. `knownDifferences` maps a check key to the reason it was reviewed and
+ * Returns { failures, known, metrics }. `terrain` adds the terrain checks (terrainMetrics). `knownDifferences` maps a check key to the reason it was reviewed and
  * accepted (regions.json); a matching failure is reported under `known` instead of failing the gate, and a known
  * difference that no longer occurs is itself a failure, so the list cannot go stale.
  */
-export function validateRegion({ tiles, frameHash, legacy, knownDifferences = {} }) {
-  const failures = [], metrics = {};
+export function validateRegion({ tiles, frameHash, legacy, knownDifferences = {}, terrain = false }) {
+  const failures = [], metrics = {}, notes = [];
   const all = (layer) => tiles.flatMap((t) => t[layer] ?? []);
   const stale = tiles.filter((t) => t.frame !== frameHash).map((t) => t.tile.key);
   if (stale.length) failures.push(`tiles built with a different frame (re-run build): ${stale.join(', ')}`);
@@ -71,6 +185,12 @@ export function validateRegion({ tiles, frameHash, legacy, knownDifferences = {}
     const ids = all(layer).map((f) => f.id);
     if (new Set(ids).size !== ids.length) failures.push(`${layer}: an id appears in more than one tile`);
   }
+  if (terrain) {
+    const t = terrainMetrics(tiles);
+    Object.assign(metrics, t.metrics);
+    failures.push(...t.failures);
+    notes.push(...t.notes);
+  }
   const known = [];
   if (legacy) {
     const r = checkLegacyFlow(streets, legacy.streets, legacy.nameOf);
@@ -79,5 +199,5 @@ export function validateRegion({ tiles, frameHash, legacy, knownDifferences = {}
     for (const k of Object.keys(knownDifferences)) if (!seen.has(k)) failures.push(`known difference "${k}" no longer occurs: remove it from regions.json`);
     metrics.legacyFlow = { checked: r.checked.length, agree: r.checked.length - r.failures.length };
   }
-  return { failures, known, metrics };
+  return { failures, known, notes, metrics };
 }

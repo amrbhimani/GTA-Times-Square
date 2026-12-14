@@ -242,6 +242,32 @@
         "status"
       ]
     },
+    "elevation": {
+      "title": "NYC Planimetric Database: Elevation Points",
+      "publisher": "NYC Office of Technology and Innovation",
+      "domain": "data.cityofnewyork.us",
+      "dataset": "9uxf-ng6q",
+      "page": "https://data.cityofnewyork.us/d/9uxf-ng6q",
+      "dictionary": "https://github.com/CityOfNewYork/nyc-planimetrics/blob/main/Capture_Rules.md",
+      "terms": "nyc-open-data",
+      "format": "geojson",
+      "spatial": {
+        "type": "geometry",
+        "column": "the_geom"
+      },
+      "id": "source_id",
+      "select": [
+        "the_geom",
+        "source_id",
+        "feat_code",
+        "sub_code",
+        "elevation",
+        "status"
+      ],
+      "units": {
+        "elevation": "US survey foot, NAVD88 (Capture_Rules.md: 'The vertical datum for all features is NAVD88'; ASPRS vertical Class 2 at 1\"=100')"
+      }
+    },
     "trees": {
       "title": "2015 Street Tree Census - Tree Data",
       "publisher": "NYC Department of Parks and Recreation",

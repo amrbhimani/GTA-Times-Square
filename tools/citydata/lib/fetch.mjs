@@ -54,11 +54,22 @@ export async function getEntry({ store, sourceId, source, key, wheres, update, l
   return { entry, fetched: true };
 }
 
+/** The tiles within `rings` tiles of any of `tiles` that are not in it, in row-major order (j, then i). */
+export function haloOf(tiles, rings) {
+  const have = new Set(tiles.map(([i, j]) => tileKey(i, j))), out = new Map();
+  for (const [i, j] of tiles) for (let dj = -rings; dj <= rings; dj++) for (let di = -rings; di <= rings; di++) {
+    const k = tileKey(i + di, j + dj);
+    if (!have.has(k)) out.set(k, [i + di, j + dj]);
+  }
+  return [...out.values()].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+}
+
 /**
  * Fetches every source for every tile. Spatial sources are fetched per tile; join sources (PLUTO) per tile with
- * the keys found in that tile's raw records of the source they join from.
+ * the keys found in that tile's raw records of the source they join from. `halo` ({ tiles, sources }) adds tiles
+ * around the region for the sources a tile's build also reads from its neighbours (the terrain's inputs).
  */
-export async function fetchTiles({ frame, registry, store, tiles, only, update = false, concurrency = 4, log = console.log, net = {} }) {
+export async function fetchTiles({ frame, registry, store, tiles, halo = { tiles: [], sources: [] }, only, update = false, concurrency = 4, log = console.log, net = {} }) {
   const ids = Object.keys(registry.sources).filter((id) => !only || only.includes(id));
   const spatial = ids.filter((id) => registry.sources[id].spatial.type !== 'join');
   const joins = ids.filter((id) => registry.sources[id].spatial.type === 'join');
@@ -69,10 +80,15 @@ export async function fetchTiles({ frame, registry, store, tiles, only, update =
   // dataset versions, for the lock and for provenance in the built tiles
   for (const id of ids) store.setDataset(id, { dataset: registry.sources[id].dataset, ...(await datasetInfo(registry.sources[id], netOpts)) });
 
-  await pool(tiles.flatMap(([i, j]) => spatial.map((id) => async () => {
+  const spatialJob = (i, j, id) => async () => {
     const source = registry.sources[id], ring = frame.rectToLonLatRing(frame.tileBounds(i, j));
     count(await getEntry({ store, sourceId: id, source, key: tileKey(i, j), wheres: [whereFor(source, { ring })], update, log, net: netOpts }));
-  })), concurrency);
+  };
+  const haloSpatial = spatial.filter((id) => halo.sources.includes(id));
+  await pool([
+    ...tiles.flatMap(([i, j]) => spatial.map((id) => spatialJob(i, j, id))),
+    ...halo.tiles.flatMap(([i, j]) => haloSpatial.map((id) => spatialJob(i, j, id))),
+  ], concurrency);
 
   await pool(tiles.flatMap(([i, j]) => joins.map((id) => async () => {
     const source = registry.sources[id], [fromSource, fromField] = source.spatial.from.split('.');

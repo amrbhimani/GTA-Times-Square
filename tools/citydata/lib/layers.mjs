@@ -133,6 +133,36 @@ function planimetric(kindOf, extra = () => ({})) {
   };
 }
 
+// ---- elevation points (planimetric ELEVATION layer, Capture_Rules.md) ------------------------------------------
+/**
+ * Elevation point subtypes by sub_code, with the feature code each must carry. spot: road surface at the centre of
+ * the roadbed (and on interior sidewalk centre lines), at intersections, mid-block and every 200 ft; bridge: the
+ * subset of spots on visible bridge and overpass decks; water: standing water; roof: the highest roof of a building.
+ */
+export const ELEVATION_KIND = {
+  300000: { kind: 'spot', featCode: 3000 }, 300020: { kind: 'bridge', featCode: 3000 },
+  301000: { kind: 'water', featCode: 3010 }, 302000: { kind: 'roof', featCode: 3020 },
+};
+
+export function normalizeElevation(f, frame, ctx) {
+  // source_id repeats (0 on many records), and a few points citywide share a position, so the id hashes the
+  // position with the subtype and value: records that are the same in all three are the same point
+  const p = f.properties, id = sha256(JSON.stringify([f.geometry ?? null, p.sub_code ?? null, p.elevation ?? null])).slice(0, 16);
+  if (f.geometry?.type !== 'Point') return ctx.issue('elevation.no_point', id);
+  const sub = int(p.sub_code);
+  if (sub === null) throw new SchemaDriftError(`elevation point ${id} has no sub_code`);
+  const { kind, featCode } = lookup(ELEVATION_KIND, sub, 'elevation sub_code', id);
+  if (int(p.feat_code) !== featCode) throw new SchemaDriftError(`elevation point ${id}: sub_code ${sub} with feat_code ${p.feat_code} (the dictionary pairs it with ${featCode})`);
+  const ft = num(p.elevation);
+  if (ft === null) return ctx.issue('elevation.no_value', id);
+  const [lon, lat] = f.geometry.coordinates;
+  const navd88M = round(ft * FT_TO_M), position = frame.toGame(lon, lat).map(round);
+  return {
+    anchor: position,
+    feature: { id, sourceId: int(p.source_id) || null, kind, status: str(p.status), position, navd88M, y: round(frame.elevationToY(navd88M)) },
+  };
+}
+
 // ---- trees (2015 Street Tree Census) ----------------------------------------------------------------------------
 export function normalizeTree(r, frame, ctx) {
   const id = int(r.tree_id), lat = num(r.latitude), lon = num(r.longitude);
@@ -166,4 +196,5 @@ export const LAYERS = {
   water: { normalize: planimetric('water', (p) => ({ name: str(p.name) })), split: 'clip' },
   parks: { normalize: planimetric('park', (p) => ({ name: str(p.park_name), landUse: str(p.landuse), parkNumber: str(p.parknum), system: str(p.system) })), split: 'clip' },
   trees: { normalize: normalizeTree, split: 'whole' },
+  elevation: { normalize: normalizeElevation, split: 'whole' },
 };

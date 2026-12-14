@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeBuilding, normalizeStreet, normalizeTree, normalizeLot, LAYERS, SchemaDriftError, FT_TO_M } from '../lib/layers.mjs';
+import { normalizeBuilding, normalizeStreet, normalizeTree, normalizeLot, normalizeElevation, ELEVATION_KIND, LAYERS, SchemaDriftError, FT_TO_M } from '../lib/layers.mjs';
 import { Issues } from '../lib/build.mjs';
 import { parseBbl } from '../lib/fetch.mjs';
 
@@ -64,6 +64,42 @@ test('planimetric ids are derived from geometry: stable and shared by every tile
   assert.equal(a.feature.sourceId, null);
   const moved = { ...rec, geometry: { ...sq, coordinates: [[[[0, 0], [11, 0], [11, 10], [0, 10], [0, 0]]]] } };
   assert.notEqual(LAYERS.sidewalks.normalize(moved, frame, ctx).feature.id, a.feature.id);
+});
+
+const point = (props, geometry = { type: 'Point', coordinates: [4, 3] }) => ({ type: 'Feature', geometry, properties: { source_id: '0', feat_code: '3000', sub_code: '300000', elevation: '48.5', status: 'Unchanged', ...props } });
+
+test('elevation points: US survey feet to metres, the vertical datum, and the kind from the dictionary', () => {
+  const { ctx, issues } = ctxWith();
+  const { feature: e, anchor } = normalizeElevation(point({}), frame, ctx);
+  assert.equal(e.kind, 'spot');
+  assert.equal(e.navd88M, Math.round(48.5 * FT_TO_M * 100) / 100);
+  assert.equal(e.y, Math.round((e.navd88M - 15) * 100) / 100);
+  assert.deepEqual([e.position, anchor], [[4, 3], [4, 3]]);
+  assert.equal(e.sourceId, null);                                   // 0 is not an id
+  for (const [sub, { kind, featCode }] of Object.entries(ELEVATION_KIND)) {
+    assert.equal(normalizeElevation(point({ sub_code: sub, feat_code: String(featCode) }), frame, ctx).feature.kind, kind);
+  }
+  assert.equal(issues.byCode.size, 0);
+  assert.equal(LAYERS.elevation.split, 'whole');
+});
+
+test('elevation points: codes outside the dictionary stop the build, missing values are reported', () => {
+  const { ctx, issues } = ctxWith();
+  assert.throws(() => normalizeElevation(point({ sub_code: '303000' }), frame, ctx), SchemaDriftError);
+  assert.throws(() => normalizeElevation(point({ sub_code: '302000', feat_code: '3000' }), frame, ctx), /feat_code 3000/);
+  assert.throws(() => normalizeElevation(point({ sub_code: null }), frame, ctx), /no sub_code/);
+  assert.equal(normalizeElevation(point({ elevation: null }), frame, ctx), null);
+  assert.equal(normalizeElevation(point({}, { type: 'MultiPoint', coordinates: [[4, 3]] }), frame, ctx), null);
+  assert.deepEqual([...issues.byCode.keys()].sort(), ['elevation.no_point', 'elevation.no_value']);
+});
+
+test('elevation points: the id is the point itself, since source ids repeat', () => {
+  const { ctx } = ctxWith();
+  const id = (props, g) => normalizeElevation(point(props, g), frame, ctx).feature.id;
+  assert.equal(id({ source_id: '7' }), id({ source_id: '8' }));      // same point, different source id
+  assert.notEqual(id({}), id({ elevation: '48.6' }));                // same place, different value
+  assert.notEqual(id({}), id({ sub_code: '302000', feat_code: '3020' }));
+  assert.notEqual(id({}), id({}, { type: 'Point', coordinates: [4, 3.0000001] }));
 });
 
 test('trees: inches to centimetres', () => {
