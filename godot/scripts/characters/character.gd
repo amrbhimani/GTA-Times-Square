@@ -110,6 +110,7 @@ var _frame: int = 0
 var _yaw_init: bool = false
 var _model_key: String = ""
 var _hero: bool = false
+var wear_outerwear := false
 var _head_wear: Node3D
 var _hood: Node3D
 var _hero_lods: Array = [{}, {}, {}]
@@ -351,7 +352,8 @@ func _attach_wardrobe() -> void:
 				material.vertex_color_is_srgb = false
 
 func _dress_hero() -> void:
-	_attach_wardrobe()
+	if wear_outerwear:
+		_attach_wardrobe()
 	var re := RegEx.new()
 	re.compile("^kofi_([a-z0-9]+)(?:_(\\d))?")
 	_eye_mat = ShaderMaterial.new()
@@ -547,7 +549,7 @@ func play(anim_name: String, from: Variant = null) -> void:
 		"punch":
 			a.punch_t = 0.0
 			a.punch_side = 1 if from == "L" else (0 if from == "R" else 1 - a.punch_side)
-			a.guard_hold = maxf(a.guard_hold, 1.6)
+			a.guard_hold = maxf(a.guard_hold, 0.56)
 		"slash":
 			a.punch_t = 0.0
 			a.punch_side = 0

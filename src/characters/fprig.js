@@ -111,7 +111,7 @@ export function makeFirstPersonRig(G, mats, spec, opts = {}) {
   const elbowTurn = new THREE.Quaternion(), restTurn = new THREE.Quaternion();
   const forearmTail = right.getObjectByName('fp_arm_ext');
   let launcherLoaded = true;
-  let lhAxis = 0.03, aim = false, raised = false, upW = 0, aimW = 0, kick = 9, t = 0, reloadT = 9, reloadDur = 1, punchT = 9, punchSide = 0, throwT = 9, drawT = 9;
+  let lhAxis = 0.03, aim = false, raised = false, upW = 0, aimW = 0, kick = 9, t = 0, reloadT = 9, reloadDur = 1, punchT = 9, punchSide = 1, throwT = 9, drawT = 9;
   const api = {
     group, tris: right.userData.tris + left.userData.tris,
     setAim(v) { aim = !!v; },
@@ -209,7 +209,7 @@ export function makeFirstPersonRig(G, mats, spec, opts = {}) {
       if (rw && hold.mag) { const m1 = sstep(0.04, 0.16, ru) * (1 - sstep(0.82, 0.97, ru)), e = left.matrix.elements; e[12] += (hold.mag[0] - e[12]) * m1 + md[0] * mo; e[13] += (hold.mag[1] - e[13]) * m1 + md[1] * mo; e[14] += (hold.mag[2] - e[14]) * m1 + md[2] * mo; }
       if (id === 'fists') {
         fistR.matrix.copy(RIGHT_M); fistL.matrix.copy(LEFT_FIST);
-        const pe = punchT < 0.09 ? sstep(0, 0.09, punchT) : 1 - sstep(0.1, 0.36, punchT), m = punchSide ? fistL.matrix : fistR.matrix;
+        const pe = sstep(.13, .28, punchT) * (1 - sstep(.29, .59, punchT)), m = punchSide ? fistL.matrix : fistR.matrix;
         m.elements[12] += (punchSide ? -0.1 : 0.1) * pe; m.elements[13] += 0.1 * pe; m.elements[14] += 0.34 * pe;
       }
     },

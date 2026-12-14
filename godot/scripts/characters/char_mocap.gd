@@ -31,13 +31,12 @@ const UPPER_BONES: Array[int] = [1, 2, 3, 4, 5, 6, 14, 7, 15, 8, 16, 9, 17]   # 
 # idle clip alone left him bolt upright on straight legs with his feet together (review strips, 8 Dec 2026).
 const STANCE_DROP := 0.05        # DESIGN: m the hips sink standing (with the stagger the planted knees bend 37 degrees: POSTURE "knee", pistol_fire)
 const STANCE_DROP_MOVING := 0.03 # DESIGN: m they sink while he walks with the gun up
-const STANCE_DROP_GUARD := 0.03  # DESIGN: m they sink standing with the fists up: a boxer's stance is springier than a shooter's (GUARD report)
+const STANCE_DROP_GUARD := 0.043  # DESIGN: m they sink standing with the fists up: a boxer's stance is springier than a shooter's (GUARD report)
 const STANCE_STAGGER := 0.12     # DESIGN: m the left foot stands ahead of where the clip has it, the right as far behind
 const STANCE_WIDE := 0.04        # DESIGN: m each foot stands further out
 const STANCE_PITCH := 0.04       # DESIGN: rad the pelvis tips forward
 const STANCE_BACK := 0.02        # DESIGN: m the hips sit back, the weight over the middle of the stance
 const OVER_RATE := 40.0          # 1/s the playing rate follows foot contact above the run clip's speed (25 ms: no jump in the legs' speed)
-const SPRINT_LEAN := 0.045       # DESIGN: rad per m/s above the run clip's speed the trunk leans further forward (3 degrees at the 6.0 m/s sprint)
 const SPRINT_ARMS := 0.15        # DESIGN: per m/s above it the upper arms swing wider about their middle (a sixth wider at the sprint)
 # A start is entered where its clip first moves at START_FLOOR, less START_LEAD of its lean into the step: the clips begin
 # with up to 0.4 s of a man shifting his weight before he goes (Locomotion follows the clip's speed from the same frame).
@@ -103,7 +102,8 @@ class MoState extends RefCounted:
 	var prev_face: float = NAN
 	var standing: bool = true
 	var ik_w: float = 0.0
-	var ch_p: float = NAN
+	var tilt := 0.04
+	var brace := 0.0
 	var gz_p: float = NAN
 	var gz_t: float = 3.0
 	var gz_y: float = 0.0
@@ -339,7 +339,7 @@ static func lead_pose(ch: GameCharacter, s: CharAnim.State, ctx: Dictionary) -> 
 			# a start ends when he lets go, or is up to the pace he asked for (or to the clip's own, at its end)
 			if T.kind == "start" and (intent < 0.05 or (v > CharData.curve_at(c.speed_curve, c.n - 1) * 0.92 and T.x > c.n * 0.6) or (v >= intent * 0.97 and T.x > c.n * 0.3)):
 				T.want = 0
-			if T.kind == "stop" and intent > 0.3:
+			if T.kind == "stop" and (intent > 0.3 or (not moving and s.guard_w > 0.05)):
 				T.want = 0
 			# the loops follow the clip's stride (its phase), so the hand-over is in step
 			var cp := c.phase[mini(c.n - 1, roundi(T.x))] if T.want != 0 else -1.0
@@ -419,25 +419,19 @@ static func lead_pose(ch: GameCharacter, s: CharAnim.State, ctx: Dictionary) -> 
 	for k in CharData.NB:
 		b.q[k] = Quaternion(pL.q[k * 4], pL.q[k * 4 + 1], pL.q[k * 4 + 2], pL.q[k * 4 + 3])
 	b.pos[HIPS] = Vector3(pL.p[0], pL.p[1], pL.p[2])
-	# posture: the captured walker carries his chest a little back of his hips; walking, the trunk is brought forward
-	var pw := (1.0 - M.jump_w) * (1.0 - w_idle) * (1.0 - minf(1.0, maxf(0.0, (v - 2.0) / 1.2))) * (1.0 - hold_w)
-	if pw > 0.01:
-		b.q[SPINE1] = b.q[SPINE1] * CharMath.axis_angle(Vector3(1, 0, 0), 0.05 * pw)
-		b.q[SPINE2] = b.q[SPINE2] * CharMath.axis_angle(Vector3(1, 0, 0), 0.04 * pw)
-	# sprinting: further into it than the captured run (the head stays up)
-	var sl := maxf(0.0, v - (L[L.size() - 1] as CharData.Clip).speed) * SPRINT_LEAN * (1.0 - hold_w) * (1.0 - M.jump_w)
-	if sl > 0.001:
-		b.q[SPINE1] = b.q[SPINE1] * CharMath.axis_angle(Vector3(1, 0, 0), 0.5 * sl)
-		b.q[SPINE2] = b.q[SPINE2] * CharMath.axis_angle(Vector3(1, 0, 0), 0.5 * sl)
-		b.q[HEAD] = b.q[HEAD] * CharMath.axis_angle(Vector3(1, 0, 0), -0.6 * sl)
+	_align_torso(M, b, dt, v, hold_w, float(ctx["guard_w"]))
+	var sprint := maxf(0.0, v - (L[L.size() - 1] as CharData.Clip).speed) * (1.0 - hold_w) * (1.0 - M.jump_w)
+	if sprint > 0.001:
 		if _arm_mid.is_empty():
 			_arm_mid = [_mean_quat(L[L.size() - 1], CharData.UPPERARM_L, M.pT), _mean_quat(L[L.size() - 1], CharData.UPPERARM_R, M.pT)]
-		var wide := 1.0 + sl / SPRINT_LEAN * SPRINT_ARMS
+		var wide := 1.0 + sprint * SPRINT_ARMS
 		b.q[CharData.UPPERARM_L] = _wider(_arm_mid[0], b.q[CharData.UPPERARM_L], wide)
 		b.q[CharData.UPPERARM_R] = _wider(_arm_mid[1], b.q[CharData.UPPERARM_R], wide)
 	_gaze(M, b, dt, w_idle, v, hold_w)
-	if hold_w > 0.01:
-		_combat_stance(b, hold_w, w_idle * ((1.0 - M.tr.w) if M.tr != null else 1.0), float(ctx["guard_w"]) > aim_w)
+	var standing := w_idle * ((1.0 - M.tr.w) if M.tr != null else 1.0)
+	M.brace = maxf(standing * s.guard_w, M.brace - dt * 1.75) * (1.0 - M.jump_w)
+	if hold_w > 0.01 or M.brace > 0.0:
+		_combat_stance(s, b, hold_w, standing, s.guard_w > aim_w or M.brace > hold_w)
 	var yb := M.yaw_off + M.leg_yaw
 	if absf(yb) > 1e-4:
 		var qy := CharMath.axis_angle(Vector3(0, 1, 0), yb)
@@ -456,7 +450,7 @@ static func lead_pose(ch: GameCharacter, s: CharAnim.State, ctx: Dictionary) -> 
 
 # The ready stance (constants above). w: how far the gun or the guard is up; standing: how much he is standing still.
 # The feet go to their new places as the clip's feet do: the foot pass below steps them there one at a time.
-static func _combat_stance(b: CharRig, w: float, standing: float, guard: bool) -> void:
+static func _combat_stance(s: CharAnim.State, b: CharRig, w: float, standing: float, guard: bool) -> void:
 	var A: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var Qf: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 	for side in 2:
@@ -464,8 +458,19 @@ static func _combat_stance(b: CharRig, w: float, standing: float, guard: bool) -
 		A[side] = b.fp
 		Qf[side] = b.fq
 	var hp := b.pos[HIPS]
-	hp.y -= lerpf(STANCE_DROP_MOVING, STANCE_DROP_GUARD if guard else STANCE_DROP, standing) * w
+	hp.y -= STANCE_DROP_MOVING * (1.0 - standing) * w
+	hp.y -= STANCE_DROP_GUARD * s.mo.brace if guard else STANCE_DROP * standing * w
 	hp.z -= STANCE_BACK * w * standing
+	var sign_side := -1.0 if s.punch_side else 1.0
+	var transfer := w * (s.drive + 0.55 * s.sweep)
+	hp.x += sign_side * (0.065 * transfer - 0.038 * s.coil * w)
+	hp.y -= 0.042 * s.coil * w + 0.023 * transfer
+	hp.z += 0.077 * transfer
+	s.pivot = sign_side * (0.31 * transfer - 0.235 * s.coil * w)
+	var pivot_q := CharMath.axis_angle(Vector3.UP, s.pivot)
+	b.q[HIPS] = b.q[HIPS] * pivot_q
+	b.q[THIGH_L] = CharMath.qinv(pivot_q) * b.q[THIGH_L]
+	b.q[THIGH_R] = CharMath.qinv(pivot_q) * b.q[THIGH_R]
 	b.pos[HIPS] = hp
 	var X := Vector3(1, 0, 0)
 	b.q[HIPS] = b.q[HIPS] * CharMath.axis_angle(X, STANCE_PITCH * w)
@@ -475,7 +480,10 @@ static func _combat_stance(b: CharRig, w: float, standing: float, guard: bool) -
 		var sg := -1.0 if side else 1.0
 		var shin := SHIN_R if side else SHIN_L
 		var foot := FOOT_R if side else FOOT_L
-		var to := A[side] + Vector3(sg * STANCE_WIDE, 0, sg * STANCE_STAGGER) * (w * standing)
+		var spread := (0.077 if guard else STANCE_WIDE) * standing
+		spread += 0.128 * (1.0 - standing) * maxf(s.coil, maxf(s.drive, s.sweep))
+		var stagger := (0.155 if guard else STANCE_STAGGER) * standing
+		var to := A[side] + Vector3(sg * spread, 0, sg * stagger) * w
 		_leg_swing(b, THIGH_R if side else THIGH_L, shin, foot, to, sg)
 		b.fk(shin)
 		b.q[foot] = CharMath.qinv(b.fq) * Qf[side]   # the feet stay as flat as the clip has them
@@ -504,26 +512,47 @@ static func _turn_in_body(b: CharRig, bone: int, parent: int, axis: Vector3, ang
 	b.fk(parent)
 	b.q[bone] = CharMath.axis_angle(CharMath.qinv(b.fq) * axis, angle) * b.q[bone]
 
-# The gaze. Where a captured head points says little: the lead looks ahead: the slow part of the clip's head pitch is taken
-# out and replaced by a level gaze (a few degrees down walking), half the quick part is kept; standing he looks about now and
-# then. Shared between the neck (40%) and the head.
+# Keep each segment's pitch near the same pace-dependent inclination in
+# character space. This preserves the capture's roll and shoulder twist.
+const TORSO := [SPINE1, SPINE2, SPINE3, NECK]
+
+static func _align_torso(M: MoState, b: CharRig, dt: float, v: float, hold: float, guard: float) -> void:
+	var pace := 0.04 + 0.025 * CharMath.sstep(0.0, 1.5, v) + 0.19 * CharMath.sstep(1.5, 6.0, v)
+	var target := lerpf(pace, 0.04, hold) + 0.045 * guard
+	M.tilt += (target - M.tilt) * (1.0 - exp(-dt * 10.0))
+	var transition := M.tr.w if M.tr != null else 0.0
+	var weight := (1.0 - M.jump_w) * maxf(CharMath.sstep(0.0, 0.28, v), maxf(transition, hold))
+	if weight < 0.001:
+		return
+	# Tilt around the line between the hip sockets without changing either leg.
+	var pelvis := b.q[HIPS]
+	var vertical := pelvis * Vector3.UP
+	var excess := atan2(vertical.z, vertical.y) - M.tilt
+	var angle := clampf(-0.72 * excess, -0.22, 0.22) * weight * CharMath.sstep(0.0, 0.65, v)
+	var pivot := b.pos[THIGH_L]
+	var twist := CharMath.axis_angle(Vector3.RIGHT, angle)
+	b.q[HIPS] = pelvis * twist
+	b.pos[HIPS] += pelvis * pivot - b.q[HIPS] * pivot
+	var undo := CharMath.qinv(twist)
+	b.q[THIGH_L] = undo * b.q[THIGH_L]
+	b.q[THIGH_R] = undo * b.q[THIGH_R]
+	b.q[SPINE1] = undo * b.q[SPINE1]
+
+	var parent := b.q[HIPS]
+	for bone: int in TORSO:
+		var up := (parent * b.q[bone]) * Vector3.UP
+		var pitch := atan2(up.z, up.y)
+		var goal := 0.045 + 0.32 * M.tilt if bone == NECK else M.tilt
+		var delta := pitch - goal
+		var correction := (0.035 * tanh(delta * 4.0) - delta) * weight
+		var axis := CharMath.qinv(parent) * Vector3.RIGHT
+		b.q[bone] = CharMath.axis_angle(axis, correction) * b.q[bone]
+		parent = parent * b.q[bone]
+
+# Level gaze with slight nods and occasional glances while idle.
 static func _gaze(M: MoState, b: CharRig, dt: float, w_idle: float, v: float, hold_w: float) -> void:
-	# the chest first: the captured men stand and walk with the upper back rounded 9 to 10 degrees forward of their hips
-	var up := (1.0 - M.jump_w) * (1.0 - 0.5 * hold_w) * (1.0 - minf(1.0, maxf(0.0, (v - 2.0) / 1.2)))
-	var X := Vector3(1, 0, 0)
-	var Y := Vector3(0, 1, 0)
-	if up > 0.01:
-		var qc := b.q[HIPS] * b.q[SPINE1] * b.q[SPINE2] * b.q[SPINE3]
-		var fw := qc * Y
-		var lean := atan2(fw.z, fw.y)
-		M.ch_p = lean if is_nan(M.ch_p) else M.ch_p + (lean - M.ch_p) * (1.0 - exp(-dt / 1.1))
-		var c := clampf(0.04 + 0.03 * (1.0 - w_idle) - M.ch_p, -0.25, 0.1) * up
-		qc = b.q[HIPS] * b.q[SPINE1]
-		var ax := CharMath.qinv(qc) * X
-		b.q[SPINE2] = CharMath.axis_angle(ax, 0.5 * c) * b.q[SPINE2]
-		qc = qc * b.q[SPINE2]
-		ax = CharMath.qinv(qc) * X
-		b.q[SPINE3] = CharMath.axis_angle(ax, 0.5 * c) * b.q[SPINE3]
+	var X := Vector3.RIGHT
+	var Y := Vector3.UP
 	var qc2 := b.q[HIPS] * b.q[SPINE1] * b.q[SPINE2] * b.q[SPINE3]   # the neck's parent, in the body's frame
 	var qn := qc2 * b.q[NECK] * b.q[HEAD]
 	var fw2 := qn * Vector3(0, 0, 1)
@@ -663,7 +692,7 @@ static func lead_feet(ch: GameCharacter, s: CharAnim.State, dt: float, leg_ik: f
 			tx = dx * cy - dz * sy - (P.x - a.x)
 			tz = dx * sy + dz * cy - (P.z - a.z)
 			if F.step >= 0.0:   # standing: a step, the ankle carried from where it stood to where the clip has it now
-				F.step += dt / 0.26
+				F.step += dt / (0.18 if s.guard_w > 0.1 else 0.26)
 				var q := minf(1.0, F.step)
 				var e := q * q * (3.0 - 2.0 * q)
 				var awx0 := gx + (a.x * cy + a.z * sy) * sc

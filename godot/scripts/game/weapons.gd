@@ -56,7 +56,7 @@ const GR_RADIUS := 0.04
 ##   climb: how far each shot lifts the view for good; kick: the part of the recoil that settles back.
 ##   scope: the sight's field of view in degrees.  sound: [one-shot, playback rate, gain].
 const DEFS: Array[Dictionary] = [
-	{"id": "fists", "name": "Fists", "kind": "melee", "damage": 20.0, "reach": 1.2, "arc": 0.95, "interval": 0.42, "hit_at": 0.09, "knock": 6.0},
+	{"id": "fists", "name": "Fists", "kind": "melee", "damage": 20.0, "reach": 1.2, "arc": 0.95, "interval": 0.64, "hit_at": 0.28, "knock": 6.0},
 	{"id": "knife", "name": "Knife", "kind": "melee", "damage": 45.0, "reach": 1.35, "arc": 0.95, "interval": 0.3, "hit_at": 0.13, "knock": 1.5},
 	{"id": "pistol", "name": "Pistol", "kind": "gun", "auto": false, "interval": 0.17, "damage": 50.0, "head": 2.0, "pellets": 1, "spread": 0.012, "spread_aim": 0.0, "range": 160.0, "falloff": [], "mag": 12, "reload": 1.3, "climb": 0.014, "kick": 0.0, "sound": ["pistol_shot", 1.0, 1.0]},
 	{"id": "launcher", "name": "Rocket launcher", "kind": "gun", "interval": 1.2, "mag": 1, "reload": 1.55, "speed": 39.0, "range": 165.0, "radius": 8.0, "damage": 240.0},

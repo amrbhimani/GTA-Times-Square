@@ -126,8 +126,8 @@ NECK_BASE_Y = 0.04    # m front to back of the neck joint: the part of the shoul
 # and the jacket's hem (with its shoulder joints placed against kofi_body, shoulder_joint, it was 0.474 across the
 # deltoids: pear-shaped). An average man (ANSUR II, 2012) is 0.51 across the deltoids and 0.36 across the hips; the
 # lead is built like an athlete.
-SHOULDERS = 0.55      # DESIGN: m across the deltoids, jacket on (an athletic 0.53 and the leather)
-HIPS = 0.35           # DESIGN: m across the hips, jeans and the jacket's hem on
+SHOULDERS = 0.585     # m across the dropped sleeves
+HIPS = 0.382          # m across the untucked hem
 SHOULDER_BAND = (1.10, 1.28, 1.44, 1.56)  # heights: the widening fades in from the first, is full between the middle two
                                           # (the deltoids, the armpits to the top of the shoulder) and fades out by the last
 SHOULDER_FROM = 0.10  # m from the middle: only what lies further out is spread (lats, deltoids, the outside of the upper
@@ -562,6 +562,13 @@ def reshape(o):
     h = solve(lambda h: -width(spread(0.0, h), in_hip), 0.0, 0.5, -HIPS)
     k = solve(lambda k: width(spread(k, h), in_sh), -0.5, 1.0, SHOULDERS)
     P[:, 0] = spread(k, h)
+    # Draped cotton sits away from the belt. Taper the lower sleeves below
+    # the short sleeve opening while preserving the fitted wrist openings.
+    waist = band(z, (0.79, 0.86, 1.04, 1.27)) * (1.0 - arm)
+    P[:, 1] *= 1 + 0.065 * waist
+    sleeve = band(z, (0.89, 0.96, 1.10, 1.15)) * arm
+    P[:, 0] -= (P[:, 0] - np.sign(x) * 0.234) * 0.16 * sleeve
+    P[:, 1] *= 1 - 0.1 * sleeve
     o.data.vertices.foreach_set("co", P.ravel())
     o.data.update()
     return {"shoulders_m": [round(before[0], 3), round(width(P[:, 0], in_sh), 3)],
@@ -667,6 +674,12 @@ def arm_weights(o, rj):
         nbrs[a].append((b, ln))
         nbrs[b].append((a, ln))
     col = {n: i for i, n in enumerate(names)}
+    # The model has a continuous surface from sleeve to ribs. Anchor the
+    # broad panels to the torso, tapering at the waist and leaving the
+    # inside of the cuff free. Blender coordinates are Z up, in metres.
+    x, depth, z = np.abs(P[:, 0]), np.abs(P[:, 1]), P[:, 2]
+    half_width = 0.133 + 0.019 * smoothstep(z, 1.10, 1.35)
+    panel = (x < half_width) & (depth > 0.066) & (z > 1.07) & (z < 1.48)
     report = {}
     for side, sgn in (("L", 1.0), ("R", -1.0)):
         for b in ("upperarm" + side, "clav" + side):
@@ -675,7 +688,7 @@ def arm_weights(o, rj):
         arm = np.array([n in ("upperarm" + side, "forearm" + side, "hand" + side) for n in names])
         s, u, length = arm_line(P, rj, side, sgn)
         d_arm = geodesic(nbrs, (u >= -ARM_CORE_U) & (s >= 0.0) & (s <= length))
-        d_body = geodesic(nbrs, u <= -BODY_CORE_U)
+        d_body = geodesic(nbrs, (u <= -BODY_CORE_U) | panel)
         # loose pieces of the shape (drop_islands removes the small ones after the cuts) that reach neither part keep
         # their automatic weights; one that reaches only one part goes with it
         apart = np.isinf(d_arm) & np.isinf(d_body)
@@ -693,6 +706,16 @@ def arm_weights(o, rj):
         W[old_rest <= 0.0, col["clav" + side]] += ((1.0 - new) * tot)[old_rest <= 0.0]
         report[side] = {"vertices_changed": int((np.abs(new - old_arm / tot) > 0.01).sum()),
                         "loose_vertices_kept": int(apart.sum())}
+    # Let the shirt bridge both legs at the hem. Leave part of each thigh's
+    # motion in the fabric for high steps. Anchor the back over the ribs so
+    # sleeve rotation cannot drag the shirt through the chest.
+    free = 1.0 - np.clip(W[:, [n in ARM_BONES for n in names]].sum(axis=1), 0, 1)
+    drape = 0.73 * band(z, (0.70, 0.84, 0.95, 1.11)) * free
+    W *= 1 - drape[:, None]
+    W[:, col["hips"]] += drape
+    ribs = 0.64 * band(z, (1.02, 1.18, 1.29, 1.45)) * free
+    W *= 1 - ribs[:, None]
+    W[:, col["spine2"]] += ribs
     W /= W.sum(1, keepdims=True)
     order = np.argsort(-W, axis=1, kind="stable")
     W[np.arange(len(W))[:, None], order[:, MAX_INFLUENCES:]] = 0.0
@@ -1337,6 +1360,15 @@ def main(base_path, base_info_path, shape_path, skin_path, out_dir):
     report["checks"] = {o.name: fit_checks(o, rj) for o in lods}
     report["body_faces_dropped"] = {}
     for i, o in enumerate(lods):
+        # Cut the overlaid short sleeves on the arm/torso boundary. The
+        # sleeves brush the waist, so position alone cannot separate them.
+        names, weights = read_weights(o)
+        sleeve = weights[:, [name in ARM_BONES for name in names]].sum(axis=1)
+        mask = o.data.color_attributes.new(name="Sleeve", type="FLOAT_COLOR", domain="POINT")
+        rgba = np.ones((len(sleeve), 4), dtype=np.float32)
+        rgba[:, 0] = smoothstep(sleeve, 0.25, 0.75)
+        mask.data.foreach_set("color", rgba.ravel())
+        o.data.color_attributes.active_color = mask
         bind(o, rig, cloth_mat)
         sfx = "" if i == 0 else f"_{i}"
         body = base["kofi_body" + sfx]

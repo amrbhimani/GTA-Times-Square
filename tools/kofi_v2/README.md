@@ -32,9 +32,10 @@ from the top of the shoulder to the wrist: a share along the arm (`SHOULDER_RAMP
 shoulder, which follows the clavicle like a yoke, rising to full a little past the middle of the upper arm) times a
 share across from the body to the sleeve by distance over the surface (`ARM_CORE_U`, `BODY_CORE_U`: the body more than
 12 cm inside the bones' line carries nothing on the arm). The arm's own bones and the trunk's keep their automatic
-split of their shares; at most 4 bones per vertex, normalised. The join between sleeve and body has to stretch when the
-arm rises; the band is set so that it stretches no more than with the automatic weights (arms overhead, 95th
-percentile edge stretch 2.9 against 3.3).
+split of their shares. Each vertex carries up to four normalized weights. The jacket’s broad front and back panels
+also act as anchors for the distance calculation. This keeps the ribcage with the torso as the sleeves lift.
+`tools/test/balance.test.mjs` measures how far the back panels move relative to the ribs during guard and
+both punches at every detail level.
 
 `fit_checks` measures every level of detail in the rest pose and the stage fails unless: the upper sleeves' outer reach
 agrees left to right within 6 mm and the forearm sleeves' widths within 15 mm (the shape's own left forearm is 5-8 mm
@@ -47,7 +48,9 @@ above the joint) averages at most 15 % on the arm and the body beside the arm at
 settings and licence are in `src/hunyuan21_shape.json`; the licence does not cover the EU, the UK or South Korea; see
 CREDITS.md). `src/kofi_base.glb` (md5 `8321f371cfef09519a6200ada37ba58d`) and `src/kofi_base.json`
 (md5 `c75d2f6e4903c513b836b7a3fe3379ed`) are the original hero export and its record, kept as the fitting input so
-the fit never reads its own output. `src/kofi_base_maps/` keeps the original export's cloth and jacket textures, which
+the fit never reads its own output. The cloth exports its sleeve mask in COLOR_0.r at all three detail levels.
+The web and Godot materials use this with the unposed coordinates for the short sleeves and the shirt hem.
+The hem shares hip and thigh weights, and the upper back follows spine2. `src/kofi_base_maps/` keeps the original export's cloth and jacket textures, which
 the shipped outfit replaced.
 
 ```bash

@@ -32,7 +32,7 @@ export async function loadHeroes(keys = ['kofi'], opts = {}) {
         if (!r.ok) throw new Error('lead3 surface HTTP ' + r.status);
         return r.arrayBuffer();
       }) : null;
-      const wear = ['head', 'spine3'].map(async bone => {
+      const wear = (info.wardrobe || []).map(async bone => {
         try {
           const { scene } = await loader.loadAsync(info.dir + bone + '_wear.glb');
           return { bone, scene };

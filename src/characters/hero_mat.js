@@ -14,38 +14,30 @@ import * as THREE from 'three';
 import { CH_FILL } from './mats.js';
 
 const DIFF_KNEE = 0.42, DIFF_MAX = 1.0, SPEC_KNEE = 0.55, SPEC_MAX = 1.4;   // a softer ceiling than the retro one: the shading of a white top survives
-// The cloth maps' B marks leather inside one outfit texture (tools/kofi_v2/cloth_maps.py; the old outfit's maps have
-// B = 0): it gets LEATHER_COAT and no cloth sheen there, as in ch_hero_cloth.gdshader. (B is not metalness: the
-// outfit has no metal.)
-const LEATHER_COAT = 0.024;   // DESIGN: a faint finish on worn leather (the old jacket's 0.15 read as satin)
-// Cut the panels in bind space so the seams follow the skinned sleeves.
-const TAILOR = `
-  vec3 sew = vTailor;
-  float coat = smoothstep(.22,.78,texture2D(roughnessMap,vRoughnessMapUv).b);
-  float yoke = sew.y - 1.33 + .30*abs(sew.x);
-  float seam = max(fwidth(yoke), .0007);
-  float tape = 1. - smoothstep(.003,.003+seam,abs(yoke));
-  float band = smoothstep(.987,1.,sew.y);
-  vec3 leatherDye = mix(vec3(.20,.24,.31),vec3(3.8,.39,.29),
-                       band*(1.-smoothstep(-seam,seam,yoke)));
-  vec3 dyed = mix(diffuseColor.rgb * leatherDye, vec3(.44,.32,.18), tape*.83);
-  // Ribbing on the knitted sleeve cuffs, filtered at distance.
-  float rib = sin(sew.x * 940.) * (1. - smoothstep(.001,.004,fwidth(sew.x)));
-  dyed *= 1. + .16 * rib * (1. - band);
-  vec3 denim = mix(vec3(.40,.45,.41),vec3(.29,.32,.33),smoothstep(.8,.98,sew.y));
-  vec3 sole = mix(vec3(.10,.09,.09),vec3(.64,.44,.27),smoothstep(.026,.031,sew.y));
-  diffuseColor.rgb = mix(diffuseColor.rgb * mix(sole,denim,smoothstep(.11,.16,sew.y)),dyed,coat);
-`;
-const CLOTH_LEATHER = `#ifdef USE_ROUGHNESSMAP
-  { float hLeather = texture2D( roughnessMap, vRoughnessMapUv ).b;
-  #ifdef USE_CLEARCOAT
-    material.clearcoat *= hLeather;
-  #endif
-  #ifdef USE_SHEEN
-    material.sheenColor *= 1.0 - hLeather;
-  #endif
-  }
-#endif`;
+// Bind-space hems and the rig's sleeve mask stay on the cloth through skinning.
+const TAILOR = `{
+  vec2 cut = vTailor.xy;
+  float sleeve = vTailor.z;
+  vec3 baseDye = diffuseColor.rgb;
+  float hem = cut.y - 0.842 + 0.009*sin(22.0*cut.x+0.4);
+  float cuff = cut.y - 1.138 + 0.18*(abs(cut.x)-0.235);
+  float edge = mix(hem, cuff, sleeve);
+  float aa = clamp(fwidth(edge),0.001,0.018);
+  float grain = clamp(dot(baseDye,vec3(0.3,0.56,0.14))*1.3,0.0,0.36);
+  float stitch = 1.0-smoothstep(0.001,0.001+aa,abs(edge-0.014));
+  float shadow = exp(-abs(edge+0.004)*72.0);
+  vec3 cotton = vec3(0.66,0.633,0.59)*(0.82+grain-0.19*stitch);
+  // Low folds at the waist and a rolled edge over the undershirt.
+  float pleat = sin(cut.x*94.0 + 2.4*sin(cut.y*12.0+cut.x*9.0));
+  cotton *= 1.0 + 0.042*pleat*(1.0-smoothstep(0.87,1.22,cut.y));
+  cotton *= 1.0 - 0.13*exp(-abs(edge-0.008)*100.0);
+  vec3 jersey = vec3(0.114,0.133,0.15)*(0.69+grain*1.8);
+  vec3 jeans = baseDye*vec3(0.58,0.52,0.45);
+  vec3 shoe = mix(vec3(0.49,0.46,0.41),baseDye*vec3(0.105,0.16,0.22),smoothstep(0.029,0.036,cut.y));
+  vec3 under = mix(mix(shoe,jeans,smoothstep(0.11,0.14,cut.y)),jersey,sleeve);
+  vec3 outfit = mix(under,cotton,smoothstep(-aa,aa,edge))*(1.0-0.34*shadow);
+  diffuseColor.rgb = outfit;
+}`;
 const f3 = (v) => v.toFixed(3);
 // The lead3 skin (an earlier lead model, not shipped here), set by measurement against its source model with its own glTF material standing in
 // the same place in the same light (tools/lead_motion.mjs face --ref: per skin pixel, lit colour over albedo colour;
@@ -179,11 +171,11 @@ export function heroMaterials(T, key, info = {}) {
         }` });
   const cloth = (a, n, orm, name, leather) => hook(N(Object.assign(new THREE.MeshPhysicalMaterial({
     map: tex(a, true), normalMap: tex(n), normalScale: new THREE.Vector2(1, -1), roughnessMap: tex(orm), aoMap: orm, aoMapIntensity: 1, roughness: 1, metalness: 0,
-    side: THREE.DoubleSide, sheen: leather ? 0 : 0.12, sheenRoughness: 0.85, sheenColor: new THREE.Color(0.3, 0.3, 0.31), clearcoat: leather ? 0.15 : LEATHER_COAT, clearcoatRoughness: 0.5,
+    side: THREE.DoubleSide, sheen: leather ? 0 : 0.12, sheenRoughness: 0.85, sheenColor: new THREE.Color(0.3, 0.3, 0.31), clearcoat: leather ? 0.15 : 0, clearcoatRoughness: 0.5,
   }), { name })), leather ? 'leather' : 'cloth', { breath, env: 0.2, sat: 0.95,
-    vertPars: 'varying vec3 vTailor;', vert: 'vTailor = position;',
+    vertPars: 'attribute vec4 color; varying vec3 vTailor;', vert: 'vTailor = vec3(position.xy,color.r);',
     fragPars: 'varying vec3 vTailor;',
-    fragMap: leather ? '' : TAILOR, fragPhysical: leather ? '' : CLOTH_LEATHER });
+    fragMap: leather ? '' : TAILOR });
   const mats = {
     head: skin(T.head_albedo, T.head_normal, T.head_rough, 'head'),
     body: skin(T.body_albedo, T.body_normal, T.body_rough, 'body'),

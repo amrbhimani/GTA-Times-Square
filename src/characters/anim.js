@@ -60,17 +60,11 @@ const addE = (bone, x, y, z) => bone.quaternion.multiply(_q1.setFromEuler(_eu.se
 const blendE = (bone, x, y, z, w, order = 'XYZ') => bone.quaternion.slerp(_q1.setFromEuler(_eu.set(x, y, z, order)), w);
 
 // s from the punch to the fist's arrival: the fists' hitAt (src/game/weapons.js, godot weapons.gd), when the blow lands
-export const PUNCH_HIT = 0.09;
-// The fists' guard and blows (DESIGN; the same numbers and reasons as godot/scripts/characters/char_anim.gd, where the
-// character test's GUARD report measures them): the wrists in the chest's (spine3) frame put the lead (left) fist at
-// cheek height and the rear one at the chin; the elbows hang down and in by the ribs (GUARD_POLE, x towards the midline);
-// the shoulders stand turned GUARD_BLADE, the collarbones drawn down GUARD_SHRUG. A jab or a cross drives the fist straight
-// out from the shoulder at chin height while the shoulders turn through (a cross further), and both come back.
-const GUARD_LEAD = new THREE.Vector3(0.09, 0.195, 0.35), GUARD_REAR = new THREE.Vector3(-0.08, 0.205, 0.26);
-const GUARD_POLE = new THREE.Vector3(-0.15, -1, 0.1);
-const GUARD_BLADE = -0.14, GUARD_SHRUG = 0.08;   // rad
-const JAB_REACH = new THREE.Vector3(-0.07, 0.11, 0.38), CROSS_REACH = new THREE.Vector3(0.1, 0.1, 0.46);   // added at full extension (x: towards the midline)
-const JAB_TURN = 0.3, CROSS_TURN = 0.7;   // rad
+export const PUNCH_HIT = 0.28;
+// Holding aim retains a raised guard. A free swing starts and ends low.
+const GUARD_LEAD = new THREE.Vector3(0.115, 0.195, 0.33), GUARD_REAR = new THREE.Vector3(-0.105, 0.19, 0.27);
+const GUARD_POLE = new THREE.Vector3(0.08, -1, 0.1);
+const GUARD_BLADE = -0.14, GUARD_SHRUG = 0.01;   // rad
 const HAND_IN_GUN = gunMatrixForHand().clone().invert(), MAG_DOWN = [0, -1, 0];
 const _gunM = new THREE.Matrix4(), _hm = new THREE.Matrix4(), _hp = V(), _hq = Q(), _hs = V(), _gq = Q(), _gp = V();
 const _lm = new THREE.Matrix4(), _cp = V(), _cq = Q(), _cq2 = Q(), _cx = V(), _cy = V(), _cz = V(), ONE = new THREE.Vector3(1, 1, 1);
@@ -80,9 +74,9 @@ export function makeAnimState(seed) {
     act: null, actT: 0, shootT: 9, hitT: 9, handsW: 0, handsUp: false, seatW: 0, dieT: -1, turn: 0, lastHeading: null, settled: false,
     // feet: where each is planted in the world (lock), a step in progress (step 0..1), and the offset it left the ground with
     feet: [0, 1].map(() => ({ lock: false, wx: 0, wz: 0, wyaw: 0, step: -1, sx: 0, sz: 0, syaw: 0, ox: 0, oz: 0, oyaw: 0, lx: 0, lz: 0, lyaw: 0 })),
-    ws: 0, lean: 0, surge: 0, follow: 0, lookTarget: 0, glance: 0, glanceChest: 0, gripW: 0, hitX: 0, hitZ: 1, lastX: null, lastZ: 0, stepCool: 0, prone: false,
+    ws: 0, lean: 0, lookTarget: 0, glance: 0, glanceChest: 0, gripW: 0, hitX: 0, hitZ: 1, lastX: null, lastZ: 0, stepCool: 0, prone: false,
     // weapons: two-handed carry, the last firearm held (the arms blend down from it), reload, melee guard and blows, a throw
-    carryW: 0, gunHold: null, reloadT: 9, reloadDur: 1, guardW: 0, guardHold: 0, punchT: 9, punchSide: 0, throwT: 9 };
+    carryW: 0, gunHold: null, reloadT: 9, reloadDur: 1, guardW: 0, guardReady: 0, guardHold: 0, punchT: 9, punchSide: 1, throwT: 9 };
 }
 
 export function animate(ch, dt) {
@@ -123,6 +117,15 @@ export function animate(ch, dt) {
   s.guardHold = Math.max(0, s.guardHold - dt);
   s.guardW += ((H.melee && (s.aiming || s.guardHold > 0) && !dead && ch.state === 'normal' && !seatTarget ? 1 : 0) - s.guardW) * (1 - Math.exp(-dt * 11));
   s.shootT += dt; s.hitT += dt; s.stepCool -= dt; s.reloadT += dt; s.punchT += dt; s.throwT += dt;
+  // The pelvis and shoulders use the same swing clock. Weight moves
+  // off the trailing leg just ahead of the hand reaching full extension.
+  s.guardReady += ((s.aiming ? 1 : 0) - s.guardReady) * (1-Math.exp(-dt*16));
+  const punch = H.melee && !H.blade && s.guardW > .001;
+  const tPunch = s.punchT;
+  s.coil = punch ? sstep(0,.15,tPunch) * (1-sstep(.15,PUNCH_HIT,tPunch)) : 0;
+  s.drive = punch ? sstep(.13,PUNCH_HIT,tPunch) * (1-sstep(.31,.55,tPunch)) : 0;
+  s.sweep = punch ? sstep(PUNCH_HIT,.41,tPunch) * (1-sstep(.41,.63,tPunch)) : 0;
+  s.pivot = 0;
   // flinch: how hard (0..1.5), and from where in the body's own frame (hx to his left, hz in front)
   const hq = s.hitT / 0.55, hitH = hq < 1 && !dead ? Math.sin(Math.PI * Math.pow(hq, 0.6)) * (1 - hq) * 1.5 : 0, hx = s.hitX, hz = s.hitZ;
   // is he really moving over the ground, or walking on the spot (a showcase)? Only real movement can plant a foot in the world
@@ -320,20 +323,14 @@ export function animate(ch, dt) {
     for (let side = 0; side < 2; side++) legStates(b, s, side, dk2, seat);
     s.moMs = (s.moMs || 0) + performance.now() - t0; s.moN = (s.moN || 0) + 1;   // (its cost, read by the CPU measurement)
   }
-  // Secondary motion above the pelvis, after clip blending and before hand targets.
-  // The chest follows a change of pace. The head stabilises first as the body settles.
+  // Bank and look into turns after the spine pitch has been set.
   if (mo) {
     const free = dead || ch.jump || ch.bend || ch.reach ? 0 : (1 - seat) * (1 - aimW) * (1 - s.guardW);
-    const push = clamp((tvz - s.vz) * 0.105, -0.135, 0.18);
-    s.surge += (push - s.surge) * (1 - Math.exp(-dt * 14));
-    s.follow += (s.surge - s.follow) * (1 - Math.exp(-dt * 6));
-    const tilt = free * (1.55 * s.surge - 0.55 * s.follow);
     const bank = 0.78 * s.lean * free, anticipate = lead * free;
-    addE(b.spine1, tilt * 0.48, 0, bank * 0.6);
-    addE(b.spine2, tilt * 0.34, anticipate * 0.35, bank * 0.4);
-    addE(b.spine3, tilt * 0.18, 0, 0);
-    addE(b.neck, -0.42 * tilt, anticipate * 0.35, -0.43 * bank);
-    addE(b.head, -0.38 * tilt, anticipate * 0.65, -0.37 * bank);
+    addE(b.spine1, 0, 0, bank * 0.6);
+    addE(b.spine2, 0, anticipate * 0.35, bank * 0.4);
+    addE(b.neck, 0, anticipate * 0.35, -0.43 * bank);
+    addE(b.head, 0, anticipate * 0.65, -0.37 * bank);
   } else if (!dead && (s.lookTarget || Math.abs(s.glance) + Math.abs(s.glanceChest) > 0.001)) {
     s.glance += (s.lookTarget - s.glance) * (1 - Math.exp(-dt * (s.lookTarget ? 11 : 5)));
     s.glanceChest += (s.glance - s.glanceChest) * (1 - Math.exp(-dt * 4));
@@ -450,24 +447,40 @@ export function animate(ch, dt) {
     if (rk) { addE(b.spine3, -0.03 * rkA, 0, 0); addE(b.head, 0.02 * rkA, 0, 0); addE(b.clavR, 0, 0, -0.05 * rkA); }   // the kick runs up the arms into the shoulders
     if (ch.slide && gun && sl) ch.slide.position.z = -sl[2] * sv;
   }
-  // ---- fists and knife: a guard, a straight punch from either hand, a slash; and the overarm throw of a grenade ----
+  // ---- fists and knife: a guard, a sweeping punch from either hand, a slash; and the overarm throw of a grenade ----
   const gw = s.guardW, thw = H.thrown && !dead ? throwWeight(s.throwT) : 0;
   if ((gw > 0.001 || thw > 0.001) && seat < 0.5) {
-    const pt = s.punchT, knife = !!H.blade, pe = knife ? 0 : pt < PUNCH_HIT ? sstep(0, PUNCH_HIT, pt) : 1 - sstep(0.1, 0.36, pt), psg = s.punchSide ? -1 : 1;
+    const pt = s.punchT, knife = !!H.blade, psg = s.punchSide ? -1 : 1;
+    const { coil, drive: pe, sweep } = s;
     const sq = knife ? sstep(0, 0.22, pt) : 0, sa = knife ? (pt < 0.24 ? sstep(0, 0.05, pt) : 1 - sstep(0.24, 0.46, pt)) : 0;
     const tt = s.throwT, wind = throwWind(tt), cast = throwCast(tt), follow = throwFollow(tt);
     // the shoulders go with the blow: the punching side comes forward (a cross further than a jab); a throw winds back, then through
-    const turn = (s.punchSide ? JAB_TURN : CROSS_TURN) * pe * psg;
-    const tw = gw * (GUARD_BLADE + turn + 0.3 * sa * (sq - 0.35)) + thw * lerp(-0.66 * wind, 0.64, cast);
-    addE(b.spine1, thw * (-.14 * wind + .35 * follow), tw * 0.25, thw * (.09 * wind - .14 * follow)); addE(b.spine2, 0, tw * 0.35, 0); addE(b.spine3, 0, tw * 0.4, 0); addE(b.neck, 0, -tw * 0.5, 0); addE(b.head, 0, -tw * 0.5, 0);
+    const turn = psg * (-.63*coil + .76*pe + .45*sweep);
+    const tw = gw * (GUARD_BLADE * (1-Math.max(coil,pe,sweep)) + turn + 0.3 * sa * (sq - 0.35)) + thw * lerp(-0.66 * wind, 0.64, cast);
+    addE(b.spine1, gw*(.064*coil+.085*pe+.05*sweep), 0, -psg*gw*(.095*pe+.07*sweep-.035*coil));
+    const spineTurn = tw - s.pivot;
+    addE(b.spine1, thw * (-.14 * wind + .35 * follow), spineTurn * 0.25, thw * (.09 * wind - .14 * follow)); addE(b.spine2, 0, spineTurn * 0.35, 0); addE(b.spine3, 0, spineTurn * 0.4, 0); addE(b.neck, 0, -tw * 0.5, 0); addE(b.head, 0, -tw * 0.5, 0);
     addE(b.clavL, 0, 0, -GUARD_SHRUG * gw); addE(b.clavR, 0, 0, GUARD_SHRUG * gw);
     fk(b.spine3, _cp, _cq);
     for (let side = 0; side < 2; side++) {       // 0 right, 1 left
       const sg = side ? 1 : -1, up = side ? b.upperarmL : b.upperarmR, fo = side ? b.forearmL : b.forearmR, ha = side ? b.handL : b.handR;
       let w = gw;
       if (knife) { if (side) _hp.set(0.1, 0.0, 0.23); else _hp.set(-0.12, -0.07, 0.3); } else _hp.copy(side ? GUARD_LEAD : GUARD_REAR);
-      const mine = !knife && pe > 0 && s.punchSide === side ? pe : 0;
-      if (mine) { const r = side ? JAB_REACH : CROSS_REACH; _hp.x -= sg * Math.abs(r.x) * mine; _hp.y += r.y * mine; _hp.z += r.z * mine; }
+      const active = s.punchSide === side;
+      const mine = active ? pe : 0;
+      if (!knife && !H.thrown) {
+        _hp.lerp(_t.set(sg*.265,-.345,.13), 1-s.guardReady);
+        if (active) {
+          _hp.lerp(_t.set(sg*.59,.075,.24),coil);
+          // Follow a curved path in character space as the chest turns under it.
+          _t.set(sg*(.065+.38*(1-pe)), .265, .705).applyAxisAngle(YA,-tw);
+          _hp.lerp(_t,pe);
+          _hp.lerp(_t.set(-sg*.22,.008,.47).applyAxisAngle(YA,-tw),sweep);
+        } else {
+          _hp.lerp(_t.set(sg*.34,.095,.39),coil);
+          _hp.lerp(_t.set(sg*.485,-.225,.055),Math.max(pe,sweep));
+        }
+      }
       if (knife && !side && sa > 0) { _t.set(lerp(-0.36, 0.2, sq), lerp(0.13, -0.15, sq), 0.3 + 0.2 * Math.sin(Math.PI * sq)); _hp.lerp(_t, sa); }
       if (!side && thw > 0.001) { // the throwing arm: back and up behind the shoulder, then over the top
         _t.set(lerp(-.22, -.38, wind), lerp(.08, .38, wind), lerp(.21, -.27, wind));
@@ -482,7 +495,10 @@ export function animate(ch, dt) {
       if (w < 0.001) continue;
       _hp.applyQuaternion(_cq).add(_cp);
       _q2.copy(up.quaternion); _q3.copy(fo.quaternion); _qs.copy(ha.quaternion);
-      ik2(up, fo, ha, _hp, (knife ? _f.set(sg * 0.62, -1, -0.25) : _f.set(sg * GUARD_POLE.x, GUARD_POLE.y, GUARD_POLE.z)).normalize(), 1);   // (elbows down and in to guard the ribs)
+      const flare = active ? Math.max(coil,mine,sweep) : .36*coil;
+      if (knife) _f.set(sg*.62,-1,-.25);
+      else _f.set(sg*(GUARD_POLE.x+flare),GUARD_POLE.y+.82*flare,GUARD_POLE.z-.49*flare);
+      ik2(up, fo, ha, _hp, _f.normalize(), 1);
       setE(ha, 0, sg * (knife && !side ? 0.5 : 0.2 - (knife ? 0 : 1.3 * mine)), 0);   // the fist in line with the forearm, palm in; punching, it turns palm down
       if (w < 0.999) { _qa.copy(up.quaternion); up.quaternion.copy(_q2).slerp(_qa, w); _qa.copy(fo.quaternion); fo.quaternion.copy(_q3).slerp(_qa, w); _qa.copy(ha.quaternion); ha.quaternion.copy(_qs).slerp(_qa, w); }
     }

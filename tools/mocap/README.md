@@ -26,6 +26,8 @@ After a bake, run `pnpm godot:export -- --only=mocap` so the Godot port gets the
 - `lock.json` holds the SHA-256 and size of each fetched file.
 - `recipe.json` lists each clip in output order. Motion capture entries name the trial and range at 120 Hz.
 - `lib/balance.mjs` builds the authored idle, standing jump and both running leaps directly on the playable skeleton.
+  Its stride pass follows measured heel contacts through loops, starts and stops. It layers clavicle rotation,
+  shoulder swing, elbow lag and wrist motion over the capture after the carriage pass. Foot tracks stay unchanged.
   The leg solver uses the rest lengths and projects the knee toward the toes. It rejects unreachable ankle targets.
   The idle samples eight seconds of breathing and weight transfer at 30 Hz. Jump keys use 60 Hz.
 - `legacy/clips.json` supplies the four turns on the spot.

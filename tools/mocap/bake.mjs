@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { P, readJSON } from './lib/paths.mjs';
-import { idle, verticalJump, runningJump } from './lib/balance.mjs';
+import { idle, stride, verticalJump, runningJump } from './lib/balance.mjs';
 import { BONES, NB } from './lib/rig.mjs';
 import { bakeLoop } from './lib/loop.mjs';
 import { bakeMove, bakeJump, footCal, FPS } from './lib/travel.mjs';
@@ -81,11 +81,12 @@ for (const e of recipe.clips) {
     }
   }
   const src = `CMU ${e.trial} frames ${e.from}-${e.to} at 120 Hz${e.mirror ? ', mirrored' : ''}`;
-  if (e.kind === 'move') { const c = bakeMove(e); shapeUpper(e, c); clips[e.name] = encodeMove(c, src); moves.push({ src, ...c }); continue; }
+  if (e.kind === 'move') { const c = bakeMove(e); shapeUpper(e, c); stride(c); clips[e.name] = encodeMove(c, src); moves.push({ src, ...c }); continue; }
   if (e.kind === 'jump') { const c = bakeJump(e); shapeUpper(e, c); clips[e.name] = encodeJump(c, src); jumps.push({ src, ...c }); continue; }
   if (e.kind !== 'loop') throw new Error(`${e.name}: kind ${e.kind} is not baked (loop, move, jump); take it from legacy/clips.json`);
   const c = bakeLoop(e, e.feet ? footCal(e.feet) : null);
   shapeUpper(e, c);
+  stride(c);
   clips[e.name] = encodeLoop(c, src);
   const K = kinematics(c.frames.concat(c.frames));
   const hs = [0, 1].map((s) => heelStrikes(K, s, c.n / 2).find((i) => i < c.n));

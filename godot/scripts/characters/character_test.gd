@@ -484,7 +484,7 @@ func _posture_legs(b: CharRig, st: Dictionary) -> void:
 const PELVIS_SETTLE := 1.5   # s
 
 # The fists' guard and punches, against a trained fighter's (character frame, cm unless noted). Held (guard up, no blow
-# for 0.4 s): each fist's height above the chin and distance ahead of it, each elbow's height below its shoulder and
+# for 0.64 s): each fist's height above the chin and distance ahead of it, each elbow's height below its shoulder and
 # distance out from the chest's midline, the shoulders' height above the base of the neck (both shoulder joints, mean),
 # the chest's lean forward (deg). Each blow: at the moment it lands (CharAnim.PUNCH_HIT, the weapon's hit_at) the fist's
 # height above the chin, its distance ahead of the chin, the shoulders' turn (deg) and the elbow's straightness (deg).
@@ -502,7 +502,7 @@ func _guard(b: CharRig) -> void:
 		return (b.fp + b.fq * off) * lead.sc
 	var chin: Vector3 = P.call(CharData.HEAD, CHIN)
 	var g: Dictionary = _guard_st.get(_seg, {})
-	if s.punch_t > 0.4:
+	if s.punch_t > 0.64:
 		b.fk(CharData.SPINE3)
 		var q3 := b.fq
 		var up := q3 * Vector3(0, 1, 0)
@@ -531,7 +531,7 @@ func _guard(b: CharRig) -> void:
 		var sl: Vector3 = P.call(CharData.UPPERARM_L)
 		var sr: Vector3 = P.call(CharData.UPPERARM_R)
 		var blows: Array = g.get("blows", [])
-		blows.append(["jab" if side == 0 else "cross", 100.0 * (fist.y - chin.y), 100.0 * (fist.z - chin.z), rad_to_deg(atan2((sl - sr).z, (sl - sr).x)), rad_to_deg(PI - (sh - el).angle_to(wr - el))])
+		blows.append(["left" if side == 0 else "right", 100.0 * (fist.y - chin.y), 100.0 * (fist.z - chin.z), rad_to_deg(atan2((sl - sr).z, (sl - sr).x)), rad_to_deg(PI - (sh - el).angle_to(wr - el))])
 		g["blows"] = blows
 	_punch_seen = s.punch_t
 	_guard_st[_seg] = g
@@ -731,7 +731,7 @@ func _seq_script() -> Array:
 		["sniper_aim", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "sniper", "aim": false}, {"d": 0.8, "aim": true, "yaw": H0, "cap": [0.0, 3, 12], "zoom": 2.1}]],
 		["launcher_fire", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "launcher", "aim": true, "yaw": H0}, {"d": 0.9, "fire_at": 0.02, "cap": [0.0, 4, 12], "zoom": 2.1}]],
 		["switch_pistol_rifle", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "pistol", "aim": false}, {"d": 0.8, "weapon": "rifle", "cap": [0.0, 3, 12], "zoom": 2.1}]],
-		["punch", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "fists", "aim": true, "yaw": H0}, {"d": 1.0, "punch_at": 0.02, "punch2_at": 0.47, "cap": [0.0, 3, 20], "zoom": 2.1}]],
+		["punch", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "fists", "aim": true, "yaw": H0}, {"d": 1.5, "punch_at": 0.02, "punch2_at": 0.72, "cap": [0.0, 3, 30], "zoom": 2.1}]],
 		["throw", [{"d": 1.5, "top": 0.0, "head": H0, "weapon": "grenade", "aim": false}, {"d": 1.0, "throw_at": 0.02, "cap": [0.0, 4, 12], "zoom": 2.1}, {"d": 0.3, "weapon": "fists"}]],
 		["driving", [{"d": 1.0, "top": 0.0, "head": H0, "weapon": "fists", "aim": false}, {"d": 1.5, "state": "driving", "cap": [0.0, 7, 12], "zoom": 2.1}, {"d": 1.5, "state": "normal", "exitcar": true, "cap": [0.0, 7, 12], "zoom": 2.1}]],
 	]

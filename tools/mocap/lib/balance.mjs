@@ -67,11 +67,52 @@ function pose({shift=0,breath=0,drop=0,lean=.04,arm=.094,elbow=.19,open=.05,pitc
   return {q,hips};
 }
 
+// Drive the shoulder from heel contact. The wrist trails the elbow on the
+// backswing and curls in towards the ribs on the return. Leave the captured
+// hips, leg rotations, vertical bob and foot contacts intact.
+export function stride(c) {
+  const loop = c.kind === 'loop';
+  const ease = x => { const t = Math.min(1,Math.max(0,x)); return t*t*(3-2*t); };
+  c.frames.forEach(({q}, i) => {
+    const phase = loop ? i/c.n : c.phase[i];
+    if (phase < 0) return;
+    const speed = loop ? c.speed : c.speed[i];
+    const run = ease((speed-1.55)/2.35);
+    // Fade in over measured steps only. Starts and stops retain the
+    // captured anticipation and braking outside the phase track.
+    let w = .87;
+    if (!loop) {
+      let span = 1;
+      while (span < 8 && c.phase[i-span] >= 0 && c.phase[i+span] >= 0) span++;
+      w *= ease((span-1)/7)*ease((speed-.45)/1.3);
+    }
+    const cycle = phase*2*Math.PI;
+    const turn = (.012+.048*run)*Math.cos(cycle-.12)*w;
+    q[IDX.spine2].multiply(rot(0,turn*.5));
+    q[IDX.spine3].multiply(rot(0,turn*.5));
+    q[IDX.neck].multiply(rot(0,-turn*.65));
+    q[IDX.head].multiply(rot(0,-turn*.35));
+    for(const [side,s] of [['L',1],['R',-1]]) {
+      const clav = IDX['clav'+side];
+      const swing = s*Math.cos(cycle+.05+.21*run);
+      const lag = s*Math.cos(cycle-.38);
+      const back = (1+swing)*.5;
+      const reach = .05+.10*run + (.29+.45*run)*swing;
+      const fold = .28+run*.92 - (.115+.19*run)*lag;
+      const flare = .115+.084*back+run*.18*back;
+      q[clav].slerp(rot(0,s*(.064*swing-.028),s*(.012-.045*swing)),w);
+      q[clav+1].slerp(rot(reach,-s*(.09+.16*run)*(1-back),s*flare),w);
+      q[clav+2].slerp(rot(-fold,-s*.05,-s*(.047+.14*run)),w);
+      q[clav+3].slerp(rot(.048*lag,-s*.15,-s*.046),w);
+    }
+  });
+}
+
 export function idle(fps) {
   const dur=8, n=dur*fps/2;
   const frames=Array.from({length:n},(_,i)=>{
     const t=i*2*Math.PI/n, shift=Math.sin(t+.32*Math.sin(2*t));
-    return pose({shift,breath:Math.sin(2*t+.3),drop:.002*Math.cos(t)**2,lean:.042+.012*Math.cos(t)});
+    return pose({shift,open:.082,elbow:.22,breath:Math.sin(2*t+.3),drop:.002*Math.cos(t)**2,lean:.042+.012*Math.cos(t)});
   });
   return {kind:'idle',frames,n,dur,contacts:Array(n).fill(3)};
 }

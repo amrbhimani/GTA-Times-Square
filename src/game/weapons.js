@@ -12,7 +12,7 @@ import { clamp } from '../core/util.js';
 //   climb: how far each shot lifts the view for good; kick: the part of the recoil that settles back.
 //   sound: [one-shot, playback rate, gain] on the existing synthesised sounds.
 export const WEAPONS = [
-  { id: 'fists', name: 'Fists', kind: 'melee', damage: 20, reach: 1.2, arc: 0.95, interval: 0.42, hitAt: 0.09, knock: 6 },
+  { id: 'fists', name: 'Fists', kind: 'melee', damage: 20, reach: 1.2, arc: 0.95, interval: 0.64, hitAt: 0.28, knock: 6 },
   { id: 'knife', name: 'Knife', kind: 'melee', damage: 45, reach: 1.35, arc: 0.95, interval: 0.3, hitAt: 0.13, knock: 1.5 },
   { id: 'pistol', name: 'Pistol', kind: 'gun', auto: false, interval: 0.17, damage: 50, head: 2, pellets: 1, spread: 0.012, spreadAim: 0, range: 160, falloff: null, mag: 12, reload: 1.3, climb: 0.014, kick: 0, sound: ['pistol_shot', 1, 1] },
   { id: 'launcher', name: 'Rocket launcher', kind: 'gun', interval: 1.2, mag: 1, reload: 1.55, speed: 39, range: 165, radius: 8, damage: 240 },

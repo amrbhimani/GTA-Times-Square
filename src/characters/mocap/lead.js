@@ -32,7 +32,7 @@ const JUMP_LAND_PHASE = 0.5; // left push, right touchdown
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 function newState(s, g) {
-  return { idleT: s.seed * 2.3, still: 0, tr: null, legYaw: 0, back: 0, standYaw: g ? g.rotation.y : 0, yawOff: 0, jumpW: 0, jumpPh: null, jumpClip: null, jumpX: 0, jumpMirror: false, cw: [1, 1], feet: [0, 1].map(() => ({ pin: 0, lock: false, wx: 0, wz: 0, ox: 0, oz: 0, step: -1, sx: 0, sz: 0, tx: 0, tz: 0 })), lead: 0 };
+  return { idleT: s.seed * 2.3, still: 0, tr: null, legYaw: 0, back: 0, standYaw: g ? g.rotation.y : 0, yawOff: 0, tilt: .04, jumpW: 0, jumpPh: null, jumpClip: null, jumpX: 0, jumpMirror: false, cw: [1, 1], feet: [0, 1].map(() => ({ pin: 0, lock: false, wx: 0, wz: 0, ox: 0, oz: 0, step: -1, sx: 0, sz: 0, tx: 0, tz: 0 })), lead: 0 };
 }
 // clip frame where a transition should begin: the speed and the gait phase closest to now
 function entryFrame(c, v, ph, upTo) {
@@ -124,7 +124,7 @@ export function leadPose(ch, s, b, ctx) {
       if (T.x >= c.n - 1) T.want = 0;
       // a start ends when he lets go, or is up to the pace he asked for (or to the clip's own, at its end)
       if (T.kind === 'start' && (intent < 0.05 || (v > curveAt(c.speedCurve, c.n - 1) * 0.92 && T.x > c.n * 0.6) || (v >= intent * 0.97 && T.x > c.n * 0.3))) T.want = 0;
-      if (T.kind === 'stop' && intent > 0.3) T.want = 0;
+      if (T.kind === 'stop' && (intent > 0.3 || (!moving && ctx.guardW > .05))) T.want = 0;
       // the loops follow the clip's stride (its phase), so the hand-over is in step
       const cp = T.want ? c.phase[Math.min(c.n - 1, Math.round(T.x))] : -1;
       if (cp >= 0 && T.kind === 'start') {
@@ -176,15 +176,9 @@ export function leadPose(ch, s, b, ctx) {
   // ---- write the bones ----
   for (let k = 0; k < NB; k++) b[BONES[k]].quaternion.fromArray(pL.q, k * 4);
   b.hips.position.fromArray(pL.p);
-  // posture: the captured walker carries his chest a little back of his hips; walking, the trunk is brought forward a
-  // few degrees (nothing at a run, which leans of itself)
-  const pw = (1 - M.jumpW) * (1 - wIdle) * (1 - Math.min(1, Math.max(0, (v - 2) / 1.2))) * (1 - holdW);
-  if (pw > 0.01) { b.spine1.quaternion.multiply(_q.setFromAxisAngle(_x, 0.05 * pw)); b.spine2.quaternion.multiply(_q.setFromAxisAngle(_x, 0.04 * pw)); }
+  alignTorso(M, b, dt, v, holdW, ctx.guardW || 0);
   const sprint = Math.max(0, v - fastest.speed) * (1 - holdW) * (1 - M.jumpW);
   if (sprint > 0) {
-    b.spine1.rotateX(sprint * .023);
-    b.spine2.rotateX(sprint * .023);
-    b.head.rotateX(-sprint * .028);
     for (const arm of [b.upperarmL, b.upperarmR]) {
       const swing = clamp(arm.quaternion.x * .42, -.19, .19);
       arm.rotateX(swing * sprint * .5);
@@ -196,33 +190,76 @@ export function leadPose(ch, s, b, ctx) {
     b.hips.quaternion.premultiply(_q.setFromAxisAngle(_y, yb)); b.hips.position.applyAxisAngle(_y, yb);
     if (Math.abs(M.legYaw) > 1e-4) { const l = M.legYaw; b.spine1.quaternion.premultiply(_q.setFromAxisAngle(_y, -0.45 * l)); b.spine2.quaternion.premultiply(_q.setFromAxisAngle(_y, -0.3 * l)); b.spine3.quaternion.premultiply(_q.setFromAxisAngle(_y, -0.25 * l)); }
   }
+  // Settle into a staggered guard through the legs, keeping the spine long.
+  M.guard = (ctx.guardW || 0) * wIdle * (1 - M.jumpW) * (1 - (M.tr?.w || 0));
+  const weight = (ctx.guardW || 0) * (1 - M.jumpW);
+  const side = s.punchSide ? -1 : 1;
+  const transfer = weight * (s.drive + .55*s.sweep);
+  M.shift = side * (.065*transfer - .038*s.coil*weight);
+  // Stay low until the trailing leg has stepped back under the body.
+  M.brace = Math.max(M.guard, (M.brace || 0) - dt*1.75) * (1-M.jumpW);
+  M.drop = .043*M.brace + .042*s.coil*weight + .023*transfer;
+  M.wide = .077*M.guard + .128*(weight-M.guard)*Math.max(s.coil,s.drive,s.sweep);
+  M.advance = -.02*M.guard + .077*transfer;
+  b.hips.position.add(_v.set(M.shift, -M.drop, M.advance));
+  // Turn the pelvis below the spine, keeping the stride in travel space.
+  s.pivot = side * (.31*transfer - .235*s.coil*weight);
+  if (s.pivot) {
+    _q.setFromAxisAngle(_y, s.pivot);
+    b.hips.quaternion.multiply(_q);
+    _q.invert();
+    b.thighL.quaternion.premultiply(_q);
+    b.thighR.quaternion.premultiply(_q);
+  }
   M.cw[0] = pL.c[0]; M.cw[1] = pL.c[1];
   M.standing = !ch.jump && !moving && (!T || T.kind !== 'start');
   return M;
 }
 const _turnR = [0, 0, 0];
 
-// The gaze. Where a captured head points says little: CMU's head frame is set by a head band, and the actors look
-// where they happened to look (walkers 17 to 21 degrees down, measured by
-// tools/mocap/posture.mjs). The lead looks ahead: the slow part of the clip's head pitch is taken out and replaced by
-// a level gaze (a few degrees down walking, as people look at the ground ahead), half the quick part (nods, the head
-// settling with each step) is kept; standing he looks about now and then. Shared between the neck (40%) and the head.
+// Retarget forward pitch in character space. A local offset at each vertebra
+// would stack on the pitch already in the pelvis and arch the lower back.
+// Keep the clip's shoulder rotation, side bend and a small amount of stride motion.
 const _qc = new THREE.Quaternion(), _qn = new THREE.Quaternion(), _ax = new THREE.Vector3(), _fw = new THREE.Vector3();
 const CHAIN = ['hips', 'spine1', 'spine2', 'spine3'];
-function gaze(M, b, dt, wIdle, v, holdW) {
-  // the chest first: the captured men stand and walk with the upper back rounded 9 to 10 degrees forward of their
-  // hips; he carries his chest more upright (the slow part of the lean, measured on spine3, is brought to a few degrees,
-  // the sway with each step is kept; nothing changes at a run, which leans of itself)
-  const up = (1 - M.jumpW) * (1 - 0.5 * holdW) * (1 - Math.min(1, Math.max(0, (v - 2) / 1.2)));   // (aiming or guarding too: the aim layers lean him from an upright chest)
-  if (up > 0.01) {
-    _qc.identity(); for (const n of CHAIN) _qc.multiply(b[n].quaternion);
-    _fw.set(0, 1, 0).applyQuaternion(_qc); const lean = Math.atan2(_fw.z, _fw.y);
-    M.chP = M.chP == null ? lean : M.chP + (lean - M.chP) * (1 - Math.exp(-dt / 1.1));
-    const c = clamp(0.04 + 0.03 * (1 - wIdle) - M.chP, -0.25, 0.1) * up;
-    _qc.identity(); _qc.multiply(b.hips.quaternion).multiply(b.spine1.quaternion);
-    _ax.set(1, 0, 0).applyQuaternion(_q2.copy(_qc).invert()); b.spine2.quaternion.premultiply(_q.setFromAxisAngle(_ax, 0.5 * c));
-    _qc.multiply(b.spine2.quaternion); _ax.set(1, 0, 0).applyQuaternion(_q2.copy(_qc).invert()); b.spine3.quaternion.premultiply(_q.setFromAxisAngle(_ax, 0.5 * c));
+const TORSO = ['spine1', 'spine2', 'spine3', 'neck'];
+function alignTorso(M, b, dt, v, hold, guard) {
+  const pace = .04 + .025 * sstep(0, 1.5, v) + .19 * sstep(1.5, 6, v);
+  const target = pace * (1 - hold) + .04 * hold + .045 * guard;
+  M.tilt += (target - M.tilt) * (1 - Math.exp(-dt * 10));
+  const weight = (1 - M.jumpW) * Math.max(sstep(0, .28, v), M.tr?.w || 0, hold);
+  if (weight < .001) return;
+  // Rotate around the line through the two hip sockets. Undo that rotation
+  // on each thigh so the world-space legs keep the original stride.
+  const pelvis = b.hips.quaternion;
+  _fw.set(0, 1, 0).applyQuaternion(pelvis);
+  const excess = Math.atan2(_fw.z, _fw.y) - M.tilt;
+  const angle = clamp(-.72 * excess, -.22, .22) * weight * sstep(0, .65, v);
+  const pivot = b.thighL.position;
+  b.hips.position.add(_fw.copy(pivot).applyQuaternion(pelvis));
+  pelvis.multiply(_q.setFromAxisAngle(_x, angle));
+  b.hips.position.sub(_fw.copy(pivot).applyQuaternion(pelvis));
+  _q.invert();
+  b.thighL.quaternion.premultiply(_q);
+  b.thighR.quaternion.premultiply(_q);
+  b.spine1.quaternion.premultiply(_q);
+
+  _qc.copy(pelvis);
+  for (const name of TORSO) {
+    const joint = b[name].quaternion;
+    _fw.set(0, 1, 0).applyQuaternion(_qn.copy(_qc).multiply(joint));
+    const pitch = Math.atan2(_fw.z, _fw.y);
+    const goal = name === 'neck' ? .045 + .32 * M.tilt : M.tilt;
+    const delta = pitch - goal;
+    const correction = (.035 * Math.tanh(delta * 4) - delta) * weight;
+    _ax.copy(_x).applyQuaternion(_q2.copy(_qc).invert());
+    joint.premultiply(_q.setFromAxisAngle(_ax, correction));
+    _qc.multiply(joint);
   }
+}
+
+// Level gaze with slight nods and occasional glances while idle.
+function gaze(M, b, dt, wIdle, v, holdW) {
   _qc.identity(); for (const n of CHAIN) _qc.multiply(b[n].quaternion);       // the neck's parent, in the body's frame
   _qn.copy(_qc).multiply(b.neck.quaternion).multiply(b.head.quaternion);
   _fw.set(0, 0, 1).applyQuaternion(_qn); const pitch = Math.atan2(-_fw.y, Math.hypot(_fw.x, _fw.z));   // (+ = chin down)
@@ -262,6 +299,15 @@ export function leadFeet(ch, s, b, g, dt, legIK, H) {
     if (!on && W < 0.02) { F.lock = false; F.step = -1; F.ox = F.oz = 0; F.dy = 0; continue; }
     if (!g) continue;
     H.fk(foot, _a, _qf);
+    if ((M.guard > .001 || M.drop > .001) && on) {
+      // The existing step solver moves one planted shoe at a time.
+      // Undo the pelvis displacement at the ankle, including the hip socket's arc.
+      _k.copy(thigh.position).applyAxisAngle(_y,-s.pivot).sub(thigh.position).applyQuaternion(b.hips.quaternion);
+      const target = _v.set(_a.x + sgn*M.wide - M.shift, _a.y + M.drop,
+        _a.z + sgn*.155*M.guard - M.advance).add(_k);
+      legSwing(thigh, shin, foot, target, sgn, b, H);
+      H.fk(foot, _a, _qf);
+    }
     H.fk(side ? b.toeR : b.toeL, _t, _qt);   // the clip's ankle, foot and toes, in character space
     // the sole: heel, ball and toe tip; whichever is lowest is the point the foot stands on (it pivots heel, then ball, then tip)
     _s[0].set(0, -0.085, -0.07).applyQuaternion(_qf).add(_a); _s[1].set(0, -0.03, 0).applyQuaternion(_qt).add(_t); _s[2].set(0, -0.03, 0.075).applyQuaternion(_qt).add(_t);
@@ -285,7 +331,7 @@ export function leadFeet(ch, s, b, g, dt, legIK, H) {
       }
       let dx = (F.wx - g.position.x) / sc, dz = (F.wz - g.position.z) / sc; tx = dx * cy - dz * sy - (P.x - _a.x); tz = dx * sy + dz * cy - (P.z - _a.z);
       if (F.step >= 0) {   // standing: a step, the ankle carried from where it stood to where the clip has it now
-        F.step += dt / 0.26; const q = Math.min(1, F.step), e = q * q * (3 - 2 * q), awx0 = g.position.x + (_a.x * cy + _a.z * sy) * sc, awz0 = g.position.z + (-_a.x * sy + _a.z * cy) * sc;
+        F.step += dt / (M.guard > .1 ? .18 : .26); const q = Math.min(1, F.step), e = q * q * (3 - 2 * q), awx0 = g.position.x + (_a.x * cy + _a.z * sy) * sc, awz0 = g.position.z + (-_a.x * sy + _a.z * cy) * sc;
         dx = (F.sx + (awx0 - F.sx) * e - g.position.x) / sc; dz = (F.sz + (awz0 - F.sz) * e - g.position.z) / sc; tx = dx * cy - dz * sy; tz = dx * sy + dz * cy;
         lift = 0.05 * Math.sin(Math.PI * q) / sc;
         if (q >= 1) { F.step = -1; F.wx = pwx; F.wz = pwz; F.k = k; }

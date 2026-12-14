@@ -105,8 +105,6 @@ class State extends RefCounted:
 	var feet: Array[Foot] = [Foot.new(), Foot.new()]
 	var ws: float = 0.0
 	var lean: float = 0.0
-	var surge := 0.0
-	var follow := 0.0
 	var look_target := 0.0
 	var glance := 0.0
 	var glance_chest := 0.0
@@ -125,9 +123,14 @@ class State extends RefCounted:
 	var reload_t: float = 9.0
 	var reload_dur: float = 1.0
 	var guard_w: float = 0.0
+	var guard_ready := 0.0
 	var guard_hold: float = 0.0
 	var punch_t: float = 9.0
-	var punch_side: int = 0
+	var coil := 0.0
+	var drive := 0.0
+	var sweep := 0.0
+	var pivot := 0.0
+	var punch_side: int = 1
 	var throw_t: float = 9.0
 	# set later by animate
 	var spd_s: float = 0.0
@@ -239,6 +242,13 @@ static func animate(ch: GameCharacter, dt: float) -> void:
 	s.step_cool -= dt
 	s.reload_t += dt
 	s.punch_t += dt
+	s.guard_ready += ((1.0 if s.aiming else 0.0) - s.guard_ready) * (1.0 - exp(-dt * 16.0))
+	var punch := H.has("melee") and not H.has("blade") and s.guard_w > 0.001
+	var pt := s.punch_t
+	s.coil = CharMath.sstep(0.0, 0.15, pt) * (1.0 - CharMath.sstep(0.15, PUNCH_HIT, pt)) if punch else 0.0
+	s.drive = CharMath.sstep(0.13, PUNCH_HIT, pt) * (1.0 - CharMath.sstep(0.31, 0.55, pt)) if punch else 0.0
+	s.sweep = CharMath.sstep(PUNCH_HIT, 0.41, pt) * (1.0 - CharMath.sstep(0.41, 0.63, pt)) if punch else 0.0
+	s.pivot = 0.0
 	s.throw_t += dt
 	# flinch: how hard (0..1.5), and from where in the body's own frame
 	var hq := s.hit_t / 0.55
@@ -607,17 +617,6 @@ static func animate(ch: GameCharacter, dt: float) -> void:
 	if mo:
 		var t0 := Time.get_ticks_usec()
 		CharMocap.lead_pose(ch, s, {"dt": dt, "sc": sc, "spd": spd, "aim_w": aim_w, "guard_w": s.guard_w, "dir_a": s.dir_a, "intent": ch.move_intent if ch.move_intent >= 0.0 else (spd if tm > 0.05 else 0.0)})
-		# Upper-body inertia over the capture, leaving the foot solver and turn bank intact.
-		var weight := 0.0 if dead or ch.jump != null or ch.bend != 0.0 or ch.reach != null else (1.0 - seat) * (1.0 - aim_w) * (1.0 - s.guard_w)
-		var push := clampf((tvz - s.vz) * 0.105, -0.135, 0.18)
-		s.surge += (push - s.surge) * (1.0 - exp(-dt * 14.0))
-		s.follow += (s.surge - s.follow) * (1.0 - exp(-dt * 6.0))
-		var tilt := weight * (1.55 * s.surge - 0.55 * s.follow)
-		b.add_e(SPINE1, tilt * 0.48, 0, 0)
-		b.add_e(SPINE2, tilt * 0.34, 0, 0)
-		b.add_e(SPINE3, tilt * 0.18, 0, 0)
-		b.add_e(NECK, -0.42 * tilt, 0, 0)
-		b.add_e(HEAD, -0.38 * tilt, 0, 0)
 		_lead_arms(ch, b, CharMath.sstep(1.8, 3.2, spd) if (holding and not H.get("two", false) and not dead) else 0.0)
 		root_states(b, s, sd, dk1, dk2, seat, ch.bend, dead, ch.bend_side)
 		if ch.mocap_feet:
@@ -955,27 +954,20 @@ static func _firearm(ch: GameCharacter, s: State, b: CharRig, H: Dictionary, gun
 		ch.slide.position.z = -float(slide[2]) * sv
 
 # s from the punch to the fist's arrival: the fists' hit_at (weapons.gd, weapons.js), when the blow lands
-const PUNCH_HIT := 0.09
-# The fists' guard and blows (DESIGN, against a trained fighter's orthodox guard; measured by the character test's GUARD
-# report): the wrists, in the chest's (spine3) frame, put the lead (left) fist at cheek height and the rear one at the
-# chin, a forearm's width apart, the lead further out; the elbows hang down and in by the ribs (GUARD_POLE, x towards
-# the midline); the trunk stands up over the stance (CharMocap._combat_stance) with the shoulders down. A jab or a cross
-# drives the fist straight out from the shoulder at chin height (the arm then straight) while the shoulders turn through
-# (JAB_TURN, CROSS_TURN; the rear hand's blow turns them further, as a cross does), and both come back to the guard.
-const GUARD_LEAD := Vector3(0.09, 0.195, 0.35)
-const GUARD_REAR := Vector3(-0.08, 0.205, 0.26)
-const GUARD_POLE := Vector3(-0.15, -1.0, 0.1)
+const PUNCH_HIT := 0.28
+# Holding aim retains a raised guard. A free swing starts and ends low.
+const GUARD_LEAD := Vector3(0.115, 0.195, 0.33)
+const GUARD_REAR := Vector3(-0.105, 0.19, 0.27)
+const GUARD_POLE := Vector3(0.08, -1.0, 0.1)
 const GUARD_BLADE := -0.14       # rad the shoulders stand turned, the left ahead
-const GUARD_SHRUG := 0.08        # rad the collarbones are drawn down
-const JAB_REACH := Vector3(-0.07, 0.11, 0.38)    # added to the lead wrist at full extension (x: towards the midline)
-const CROSS_REACH := Vector3(0.1, 0.1, 0.46)
-const JAB_TURN := 0.3
-const CROSS_TURN := 0.7
+const GUARD_SHRUG := 0.01        # rad the collarbones are drawn down
 
 static func _melee_throw(s: State, b: CharRig, H: Dictionary, gw: float, thw: float) -> void:
 	var knife: bool = H.has("blade")
 	var pt := s.punch_t
-	var pe := 0.0 if knife else (CharMath.sstep(0.0, PUNCH_HIT, pt) if pt < PUNCH_HIT else 1.0 - CharMath.sstep(0.1, 0.36, pt))
+	var coil := s.coil
+	var pe := s.drive
+	var sweep := s.sweep
 	var psg := -1 if s.punch_side != 0 else 1
 	var sq := CharMath.sstep(0.0, 0.22, pt) if knife else 0.0
 	var sa := ((CharMath.sstep(0.0, 0.05, pt) if pt < 0.24 else 1.0 - CharMath.sstep(0.24, 0.46, pt)) if knife else 0.0)
@@ -984,11 +976,13 @@ static func _melee_throw(s: State, b: CharRig, H: Dictionary, gw: float, thw: fl
 	var cast := throw_cast(tt)
 	var follow := throw_follow(tt)
 	# the shoulders go with the blow: the punching side comes forward; a throw winds back, then through
-	var turn := (JAB_TURN if s.punch_side != 0 else CROSS_TURN) * pe * psg
-	var tw := gw * (GUARD_BLADE + turn + 0.3 * sa * (sq - 0.35)) + thw * _lerp(-0.66 * wind, 0.64, cast)
-	b.add_e(SPINE1, thw * (-0.14 * wind + 0.35 * follow), tw * 0.25, thw * (0.09 * wind - 0.14 * follow))
-	b.add_e(SPINE2, 0, tw * 0.35, 0)
-	b.add_e(SPINE3, 0, tw * 0.4, 0)
+	var turn := psg * (-0.63 * coil + 0.76 * pe + 0.45 * sweep)
+	var tw := gw * (GUARD_BLADE * (1.0 - maxf(coil, maxf(pe, sweep))) + turn + 0.3 * sa * (sq - 0.35)) + thw * _lerp(-0.66 * wind, 0.64, cast)
+	b.add_e(SPINE1, gw * (0.064 * coil + 0.085 * pe + 0.05 * sweep), 0, -psg * gw * (0.095 * pe + 0.07 * sweep - 0.035 * coil))
+	var spine_turn := tw - s.pivot
+	b.add_e(SPINE1, thw * (-0.14 * wind + 0.35 * follow), spine_turn * 0.25, thw * (0.09 * wind - 0.14 * follow))
+	b.add_e(SPINE2, 0, spine_turn * 0.35, 0)
+	b.add_e(SPINE3, 0, spine_turn * 0.4, 0)
 	b.add_e(NECK, 0, -tw * 0.5, 0)
 	b.add_e(HEAD, 0, -tw * 0.5, 0)
 	b.add_e(CLAV_L, 0, 0, -GUARD_SHRUG * gw)
@@ -1007,10 +1001,18 @@ static func _melee_throw(s: State, b: CharRig, H: Dictionary, gw: float, thw: fl
 			hp = Vector3(0.1, 0.0, 0.23) if side else Vector3(-0.12, -0.07, 0.3)
 		else:
 			hp = GUARD_LEAD if side else GUARD_REAR
-		var mine := pe if (not knife and pe > 0.0 and s.punch_side == side) else 0.0
-		if mine != 0.0:
-			var r := JAB_REACH if side else CROSS_REACH
-			hp += Vector3(-sg * absf(r.x), r.y, r.z) * mine
+		var active := s.punch_side == side
+		var mine := pe if active else 0.0
+		if not knife and not H.has("thrown"):
+			hp = hp.lerp(Vector3(sg * 0.265, -0.345, 0.13), 1.0 - s.guard_ready)
+			if active:
+				hp = hp.lerp(Vector3(sg * 0.59, 0.075, 0.24), coil)
+				var reach := Vector3(sg * (0.065 + 0.38 * (1.0 - pe)), 0.265, 0.705)
+				hp = hp.lerp(reach.rotated(Vector3.UP, -tw), pe)
+				hp = hp.lerp(Vector3(-sg * 0.22, 0.008, 0.47).rotated(Vector3.UP, -tw), sweep)
+			else:
+				hp = hp.lerp(Vector3(sg * 0.34, 0.095, 0.39), coil)
+				hp = hp.lerp(Vector3(sg * 0.485, -0.225, 0.055), maxf(pe, sweep))
 		if knife and side == 0 and sa > 0.0:
 			var kt := Vector3(_lerp(-0.36, 0.2, sq), _lerp(0.13, -0.15, sq), 0.3 + 0.2 * sin(PI * sq))
 			hp = hp.lerp(kt, sa)
@@ -1033,8 +1035,9 @@ static func _melee_throw(s: State, b: CharRig, H: Dictionary, gw: float, thw: fl
 		var q2 := b.q[up]
 		var q3 := b.q[fo]
 		var qs := b.q[ha]
-		var pole := Vector3(sg * 0.62, -1, -0.25) if knife else Vector3(sg * GUARD_POLE.x, GUARD_POLE.y, GUARD_POLE.z)
-		b.ik2(up, fo, ha, hp, pole.normalized(), 1.0)   # (elbows down and in to guard the ribs)
+		var flare := maxf(coil, maxf(mine, sweep)) if active else 0.36 * coil
+		var pole := Vector3(sg * 0.62, -1, -0.25) if knife else Vector3(sg * (GUARD_POLE.x + flare), GUARD_POLE.y + 0.82 * flare, GUARD_POLE.z - 0.49 * flare)
+		b.ik2(up, fo, ha, hp, pole.normalized(), 1.0)
 		var hy := 0.5 if (knife and side == 0) else 0.2 - (0.0 if knife else 1.3 * mine)
 		b.set_e(ha, 0, sg * hy, 0)   # the fist in line with the forearm, palm in; punching, it turns palm down
 		if w < 0.999:

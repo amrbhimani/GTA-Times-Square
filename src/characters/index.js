@@ -127,7 +127,7 @@ export async function create(G) {
         else if (name === 'enter_car') { a.act = 'enter_car'; a.handsUp = false; }
         else if (name === 'exit_car') { a.act = null; a.seatW = 1; if (c.state === 'driving') c.state = 'normal'; }
         else if (name === 'reload') { a.reloadT = 0; a.reloadDur = typeof from === 'number' ? from : 1.3; if (!c.hold.two) a.aimHold = Math.max(a.aimHold, a.reloadDur); }
-        else if (name === 'punch') { a.punchT = 0; a.punchSide = from === 'L' ? 1 : from === 'R' ? 0 : 1 - a.punchSide; a.guardHold = Math.max(a.guardHold, 1.6); }
+        else if (name === 'punch') { a.punchT = 0; a.punchSide = from === 'L' ? 1 : from === 'R' ? 0 : 1 - a.punchSide; a.guardHold = Math.max(a.guardHold, .56); }
         else if (name === 'slash') { a.punchT = 0; a.punchSide = 0; a.guardHold = Math.max(a.guardHold, 1.2); }
         else if (name === 'throw') { a.throwT = 0; }
         else if (name === 'idle' || name === 'hands_down') a.handsUp = false;
