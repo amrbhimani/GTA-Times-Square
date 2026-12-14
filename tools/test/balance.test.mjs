@@ -1,10 +1,8 @@
 // Exercise the decoded tracks on the real player skeleton, including foot planting.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { Group, Skeleton, Vector3 } from 'three';
-import { makeRig, REST } from '../../src/characters/rig.js';
+import { Group, Vector3 } from 'three';
+import { makeRig } from '../../src/characters/rig.js';
 import { animate, makeAnimState, PUNCH_HIT } from '../../src/characters/anim.js';
 import { CLIPS } from '../../src/characters/mocap/index.js';
 import { PACE, steer, stopRemaining, GRAVITY, JUMP, jumpSpeed, jumpTakeoff, jumpTuck } from '../../src/game/locomotion.js';
@@ -139,42 +137,3 @@ for (const fps of [30, 60, 120]) {
     }
   });
 }
-
-test('the shirt back follows the ribs through guard and both punches at every detail level', async () => {
-  const data = await readFile(new URL('../../public/assets/characters/hero/kofi.glb', import.meta.url));
-  const { scene } = await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), '');
-  const ch = actor(), panels = [];
-  scene.traverse(mesh => {
-    if (!mesh.isSkinnedMesh || !mesh.name.startsWith('kofi_cloth')) return;
-    const { position } = mesh.geometry.attributes, samples = [];
-    // Use the same bind pose as the game. Sample the panels behind both arms.
-    mesh.skeleton = new Skeleton(mesh.skeleton.bones.map(b => ch.bones[b.name]));
-    for (let i = 0; i < position.count; i++) {
-      const v = new Vector3().fromBufferAttribute(position, i);
-      if (v.y > 1.17 && v.y < 1.35 && v.z < -.085 && Math.abs(v.x) > .09 && Math.abs(v.x) < .132) samples.push(i);
-    }
-    assert.ok(samples.length > 5);
-    panels.push({ mesh, samples });
-  });
-  assert.equal(panels.length, 3);
-  ch.anim.aiming = true;
-  for (let frame = 0; frame < 155; frame++) {
-    if (frame === 54 || frame === 99) {
-      ch.anim.punchT = 0;
-      ch.anim.punchSide = frame === 54 ? 1 : 0;
-    }
-    animate(ch, 1 / 60);
-    ch.group.updateMatrixWorld(true);
-    const ribs = ch.bones.spine2.matrixWorld.clone().invert();
-    for (const { mesh, samples } of panels) {
-      let total = 0;
-      for (const i of samples) {
-        const v = new Vector3().fromBufferAttribute(mesh.geometry.attributes.position, i);
-        const restZ = v.z - REST.spine2.z;
-        mesh.applyBoneTransform(i, v).applyMatrix4(ribs);
-        total += Math.abs(v.z - restZ);
-      }
-      assert.ok(total / samples.length < .018, mesh.name + ' back pulled forward at frame ' + frame);
-    }
-  }
-});

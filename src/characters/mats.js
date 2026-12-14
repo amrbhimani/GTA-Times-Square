@@ -25,7 +25,7 @@ function normalFromHeight(N, hf, strength) {
   return t;
 }
 // damp sheen: surfaces that face the sky are darker and glossier, because it has just rained
-function wetPatch(m, amount, rough, dark) {
+export function wetPatch(m, amount, rough, dark) {
   m.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       { vec3 chWn = inverseTransformDirection( normalize( vNormal ), viewMatrix );

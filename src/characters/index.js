@@ -1,6 +1,6 @@
 // characters: people (the lead, the robber, officers, pedestrians, a cameo), what they hold and carry, and their
 // animation. Interface: docs/CONTRACT.md section 5.
-// The lead uses the hero rig and materials. Nearby pedestrians use skinned painted
+// The lead is the MakeHuman character driven by his rig (lead_model.js). Nearby pedestrians use skinned painted
 // meshes with cloth highlights. The far crowd shares baked geometry (crowd.js).
 import * as THREE from 'three';
 import { makeRig, BONE_INDEX } from './rig.js';
@@ -12,7 +12,6 @@ import { RETRO, COPS, RPEDS } from './retro/specs.js';
 import { makeFarCrowd, WALK_FRAMES, FRAME_STAND, FRAME_SIT } from './crowd.js';
 import { animate, makeAnimState } from './anim.js';
 import { makeFirstPersonRig } from './fprig.js';
-import { relaxFittedFingers } from './lead_finger_bind.js';
 import { fingerQuats, fingerBoneName } from './fingers.js';
 import { buildPerson, mitten, QUALITY } from './retro/body.js';
 import { buildJacket, buildSack, buildGpuBoxes } from './retro/props.js';
@@ -21,7 +20,7 @@ import { retroArm } from './retro/fparms.js';
 import { RB } from './retro/build.js';
 import { Atlas } from './retro/atlas.js';
 import { loadPs2, bakeFingers, ps2Arm } from './ps2.js';
-import { loadHeroes, makeHero, heroTris, HERO_KEYS } from './hero.js';
+import { loadLead, makeLead, leadArm, leadTris } from './lead_model.js';
 
 // Pedestrians have two levels of detail (?pedlod=0: everybody on the full mesh, the way before run 2):
 //   within FAR_IN m   the painted skinned mesh (700 to 1,200 triangles), casting a shadow to MID_SHADOW m and
@@ -46,9 +45,10 @@ export async function create(G) {
   // the characters built in Blender (tools/blender/), unless ?chars=retro asks for the code-built ones of wave 2
   const ps2 = G.params && G.params.chars === 'retro' ? new Map() : await loadPs2();
   const PS2KEY = { player: 'kofi' };
-  // the lead at modern detail (hero.js), unless ?leads=ps2 (or ?chars=retro) asks for the retro one
-  const heroes = G.params && (G.params.leads === 'ps2' || G.params.chars === 'retro') ? new Map() : await loadHeroes();
-  const heroOf = (kind) => heroes.get(HERO_KEYS[kind]) || null;
+  // the lead (lead_model.js), unless ?leads=ps2 (or ?chars=retro) asks for the retro one. Without his model the game still
+  // runs, with the retro lead, and says why.
+  const lead = G.params && (G.params.leads === 'ps2' || G.params.chars === 'retro') ? null : await loadLead().catch((e) => { console.error('[characters] ' + e.message); return null; });
+  const heroOf = (kind) => (kind === 'player' ? lead : null);
 
   // one geometry, one painted atlas and one material per person (per pedestrian variant), made on first use
   function model(key, spec, quality, tex) {
@@ -108,6 +108,8 @@ export async function create(G) {
     group.position.set(x, o.y ?? (G.groundY ? G.groundY(x, z) : 0), z);
     group.rotation.y = o.heading ?? 0;
     const held = {}, props = {};
+    // what a bone carries hangs from the lead's model when he has one (lead_model.js mount), else from the rig
+    const mount = (name) => (c.hero ? c.hero.mount(name) : rig.bones[name]);
     const c = {
       kind, variant, group, pos: group.position, heading: o.heading ?? 0, height: 1.8 * sY, lodPed, scaleY: sY, scaleXZ: sXZ, pose: null, _far: false, radius: 0.35,
       state: 'normal', oneHanded: !!(spec.carry && spec.carry.side === 'L'), bones: rig.bones, boneList: rig.list, anim: makeAnimState(list.length * 1.618 + (isPed ? variant : 0)), slide: null, held: null, hold: HOLDS.fists, weaponId: 'fists', heldShown: true,
@@ -139,7 +141,7 @@ export async function create(G) {
         if (name === 'normal') { a.act = null; }
       },
       muzzle(out) {
-        const mz = c.held && c.hold.muzzle, src = mz ? c.held : rig.bones.handR;
+        const mz = c.held && c.hold.muzzle, src = mz ? c.held : mount('handR');
         src.updateWorldMatrix(true, false);
         return mz ? out.set(mz[0], mz[1], mz[2]).applyMatrix4(src.matrixWorld) : out.set(0, -0.1, 0).applyMatrix4(src.matrixWorld);
       },
@@ -148,7 +150,7 @@ export async function create(G) {
         for (const k in held) held[k].visible = false;
         c.weaponId = id; c.hold = HOLDS[id]; c.heldShown = true;
         let m = held[id];
-        if (!m && id !== 'fists') { m = makeWeaponModel(id, mats); if (m) { m.matrix.copy(HAND_M); m.matrixAutoUpdate = false; rig.bones.handR.add(m); held[id] = m; } }
+        if (!m && id !== 'fists') { m = makeWeaponModel(id, mats); if (m) { m.matrix.copy(HAND_M); m.matrixAutoUpdate = false; mount('handR').add(m); held[id] = m; } }
         if (m) m.visible = c.anim.lastWeapon === undefined;
         c.held = m || null; c.slide = m ? m.userData.slide || null : null;
       },
@@ -177,20 +179,20 @@ export async function create(G) {
         if (!m && name === 'gpu_boxes') {   // the boxes are carried in front of the belly in both arms
           const inner = propMesh(name, 1); inner.position.set(-0.15, 0.225, 0);
           m = props[name] = new THREE.Group(); m.name = 'prop_gpu_boxes_carry'; m.add(inner); m.position.set(0.055, -0.23, 0.235); m.rotation.y = Math.PI / 2; m.userData.side = 0; m.userData.tris = inner.userData.tris; m.geometry = inner.geometry;
-          rig.bones.spine3.add(m);
+          mount('spine3').add(m);
           for (const k in props) if (k !== name) props[k].visible = false;
         }
-        if (!m) { m = props[name] = propMesh(name, s); m.userData.side = s; rig.bones['hand' + (s > 0 ? 'L' : 'R')].add(m); }
+        if (!m) { m = props[name] = propMesh(name, s); m.userData.side = s; mount('hand' + (s > 0 ? 'L' : 'R')).add(m); }
         m.visible = true; c.prop2 = name;
       },
       props,
-      head(out) { rig.bones.head.updateWorldMatrix(true, false); return out.set(0, 0.09, 0.03).applyMatrix4(rig.bones.head.matrixWorld); },
+      head(out) { const h = mount('head'); h.updateWorldMatrix(true, false); return out.set(0, 0.09, 0.03).applyMatrix4(h.matrixWorld); },
       get hasGun() { return !!c.hold.firearm; },
       set hasGun(v) { if (!!v !== !!c.hold.firearm) c.setWeapon(v ? 'pistol' : 'fists'); },
     };
     c._acc = 0;
-    if (HR) { c.hero = makeHero(HR, c, mdlG, rig.skeleton, IDENT); c.mesh = c.near = c.far = c.hero.meshes.head || c.hero.meshes.body; c.tris = { near: c.hero.trisAt(0), mid: c.hero.trisAt(1), far: c.hero.trisAt(2) }; c.retro = false;
-      // build every shader the hero will need now (every level of detail, the jacket), not mid-game on first sight
+    if (HR) { c.hero = makeLead(HR, rig, group, sY); c.mesh = c.near = c.far = c.hero.meshes.lead_body; c.tris = { near: c.hero.tris(), mid: c.hero.tris(), far: c.hero.tris() }; c.retro = false;
+      // build every shader he will need now, not mid-game on first sight
       if (G.renderer?.compile) { const vis = []; mdlG.traverse((o) => { vis.push([o, o.visible]); o.visible = true; }); try { G.renderer.compile(group, G.camera, G.scene); } catch (e) { /* not fatal */ } for (const [o, v] of vis) o.visible = v; } }
     if (spec.gun) c.setWeapon('pistol');
     if (spec.prop) c.setProp(spec.prop, true, spec.carry?.side || 'L');
@@ -198,8 +200,6 @@ export async function create(G) {
       const F = c.fingers = { L: [], R: [], q: {} };
       for (const n of ['L', 'R']) for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) F[n].push(rig.bones[fingerBoneName(n, i, k)]);
       for (const name of ['relaxed', 'grip', 'support', 'wheel', 'open', 'fist']) F.q[name] = { L: fingerQuats(name, 1), R: fingerQuats(name, -1) };
-      const landmarks=HR?.lods[0].body?.userData.fingerRest;
-      for(const [side,sign] of [['L',1],['R',-1]])relaxFittedFingers(F.q.relaxed[side],sign,landmarks);
     }
     G.scene.add(group);
     list.push(c);
@@ -311,18 +311,9 @@ export async function create(G) {
     for (let i = 0; i < idx.count; i++) { const k = idx.getX(i); out.push(-a.getY(k), a.getZ(k)); }
     return out;
   }
-  // first-person arms: cut from the lead's Blender mesh (and his jacket's sleeves) when it is there
+  // first-person arms: cut from the lead's model (lead_model.js leadArm), else from the Blender-built retro lead
   function fpArm(side, dir, pose, jacket) {
-    const HK = heroOf('player');
-    if (HK) {   // the hero's own arm, its watch, and the jacket's sleeve when he wears it
-      const L = HK.lods[0], g = new THREE.Group(); g.name = jacket ? 'fp_arm_jacket' : 'fp_arm'; let t = 0;
-      for (const [part, mat] of [['body', HK.mats.body], ['cloth', HK.mats.cloth], ...(jacket && L.jacket ? [['jacket', HK.mats.jacket]] : [])]) {
-        if (!L[part]) continue; const m = ps2Arm(L[part], side, dir, pose, mat, 'fp_' + part); if (!m.geometry.index.count) continue;
-        if (m.geometry.morphAttributes) m.geometry.morphAttributes = {};
-        g.add(m); t += m.userData.tris;
-      }
-      g.userData.tris = t; return g;
-    }
+    if (lead) return leadArm(lead, makeRig, fingerQuats, side, dir, pose, jacket);
     const k = ps2.get('kofi');
     if (!k) return retroArm(RETRO.player, side, dir, pose, jacket);
     const body = model('player', RETRO.player, 'lead', 256), arm = ps2Arm(k.geometry, side, dir, pose, body.mat, 'fp_arm');
@@ -337,10 +328,10 @@ export async function create(G) {
     createFirstPersonRig: () => makeFirstPersonRig(G, mats, RETRO.player, { arm: (side, dir, pose, jacket) => fpArm(side, dir, pose || (side < 0 ? 'grip' : 'support'), jacket), jacket: () => !!api.leadJacket }),
     legacyJacket: () => jacketGeo(RETRO.player),
     kinds: ['player', 'robber', 'cop', 'ped'], pedVariants: PED_BASE, pedUmbrellas: PED_UMBRELLAS, pedDry: PED_DRY, pedSpecs: RPEDS, mats,
-    lod: LOD, crowd: null, retro: true, leadJacket: false, ps2: [...ps2.keys()], heroes: [...heroes.keys()],
+    lod: LOD, crowd: null, retro: true, leadJacket: false, ps2: [...ps2.keys()], heroes: lead ? ['lead'] : [],
     // triangles of one character of each kind (for the tools)
-    heroJacketTris: (kind) => { const H = heroOf(kind); return H && H.lods[0].jacket && !H.info.always_jacket ? H.lods[0].jacket.index.count / 3 : 0; },
-    trisOf: (kind, variant = 0) => { if (heroOf(kind)) return heroTris(heroOf(kind), 0); const so = specOf(RETRO[kind] || kind === 'cop' ? kind : 'ped', variant); return model(so.key, so.spec, so.q, so.tex).tris; },
+    heroJacketTris: () => 0,   // (the lead's jacket is part of his model)
+    trisOf: (kind, variant = 0) => { if (heroOf(kind)) return leadTris(heroOf(kind)); const so = specOf(RETRO[kind] || kind === 'cop' ? kind : 'ped', variant); return model(so.key, so.spec, so.q, so.tex).tris; },
   };
   return api;
 }

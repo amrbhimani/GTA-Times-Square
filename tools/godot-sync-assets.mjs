@@ -18,10 +18,9 @@ const force = process.argv.includes('--force');
 
 // What Godot needs: these folders of public/assets, less SKIP.
 const INCLUDE = ['materials', 'core', 'props', 'world', 'fx', 'characters', 'ui/fonts'];
-// Only the browser build uses these (paths relative to public/assets): its lead, kofi (the retro model, the detailed
-// model with its textures and wardrobe); Godot's lead is characters/hero/lead.glb. A copy an earlier sync left in
-// godot/assets is removed, with its .import.
-const SKIP = [/^characters\/kofi\.glb$/, /^characters\/hero\/(kofi[^/]*|head_wear\.glb|spine3_wear\.glb|hero\.json)$/];
+// Only the browser build uses these (paths relative to public/assets): kofi.glb, its retro lead (?leads=ps2). Both
+// builds' lead is characters/hero/lead.glb. A copy an earlier sync left in godot/assets is removed, with its .import.
+const SKIP = [/^characters\/kofi\.glb$/];
 const skip = (rel) => SKIP.some((re) => re.test(rel));
 
 let copied = 0, skipped = 0, bytes = 0, removed = 0;
