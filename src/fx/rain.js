@@ -15,6 +15,8 @@ const OVERCAST = '/assets/world/kloofendal_overcast_puresky/kloofendal_overcast_
 
 const VERT = /* glsl */`
   attribute vec4 aSeed; attribute vec4 aKind;
+  uniform vec3 uGround;   // the street under the camera as a plane: its height there, and its slope along x and z
+  float groundAt(vec2 xz) { return uGround.x + dot(uGround.yz, xz - cameraPosition.xz); }
   uniform float uTime; uniform vec3 uWind; uniform float uRain; uniform float uWet; uniform vec3 uFall; uniform float uStreaksOnly;
   varying vec2 vUv; varying vec4 vColor; varying vec4 vMisc; varying vec4 vExtra; varying vec4 vPlane; varying vec3 vWorld; varying vec3 vLit; varying float vFog;
   ${GLSL_LIGHTS} ${GLSL_FOG_V} ${GLSL_QUAD} ${GLSL_PLIT}
@@ -33,7 +35,7 @@ const VERT = /* glsl */`
       R = kind < 0.5 ? 5.0 : kind < 1.5 ? 15.0 : 42.0;
       float Hh = kind < 0.5 ? 7.0 : kind < 1.5 ? 14.0 : 30.0;
       vec2 xz = wrapXZ(aSeed.xy * 2.0 * R + uFall.xz * uTime, R);
-      float y0 = max(0.0, cameraPosition.y - Hh * 0.3);
+      float y0 = max(groundAt(xz), cameraPosition.y - Hh * 0.3);
       // height above the bottom of the column, falling: uFall.y is negative, so the phase must DECREASE with time
       // (it used to add the fall speed, and every drop rose from the ground into the sky)
       float y = y0 + Hh * fract(aSeed.z + uTime * uFall.y / Hh);
@@ -49,14 +51,14 @@ const VERT = /* glsl */`
       float period = 0.45 + 0.3 * aSeed.z, TT = uTime / period + aSeed.z * 7.0, cyc = floor(TT); k = TT - cyc;
       R = 16.0;
       vec2 xz = wrapXZ((aSeed.xy + vec2(rh(cyc + aSeed.x * 91.0), rh(cyc * 1.7 + aSeed.y * 53.0))) * 2.0 * R, R);
-      c = vec3(xz.x, 0.014, xz.y);
+      c = vec3(xz.x, groundAt(xz) + 0.014, xz.y);
       orient = 2.0; shape = 3.0; addMix = 0.85; size = mix(0.012, 0.075, sqrt(k)); alpha = (1.0 - k) * 0.55 * step(k, 0.6) * (1.0 - smoothstep(0.7 * R, R, length(xz - cameraPosition.xz)));
       k = clamp(k / 0.6, 0.0, 1.0);
     } else if (kind < 4.5) {
       // the mist band heavy rain throws up off the ground, lit like steam by the lamps and screens
       R = 45.0;
       vec2 xz = wrapXZ(aSeed.xy * 2.0 * R + uWind.xz * uTime * 1.5, R);
-      c = vec3(xz.x, 0.35 + 0.9 * aSeed.z, xz.y);
+      c = vec3(xz.x, groundAt(xz) + 0.35 + 0.9 * aSeed.z, xz.y);
       shape = 0.0; orient = 0.0; addMix = 0.0; emis = -2.0; soft = 1.0; erode = -0.25; size = 3.5 + 3.0 * aSeed.z;
       axis = vec3(1.6, 0.55, 0.0); rot = aSeed.x * 0.3;
       float dd = length(xz - cameraPosition.xz);
@@ -120,8 +122,8 @@ export function makeRain(G, shared, hooks = {}) {
   geo.index = qg.index; geo.setAttribute('position', qg.attributes.position);
   geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4)); geo.setAttribute('aKind', new THREE.InstancedBufferAttribute(kind, 4));
   geo.instanceCount = total;
-  const uStreaksOnly = { value: 0 }, uRain = { value: 0 }, uWet = { value: 0 }, uFall = { value: new THREE.Vector3(0.6, -8.5, 0.3) };
-  const mat = fxMaterial({ ...shared.uniforms, uRain, uWet, uFall, uStreaksOnly }, VERT);
+  const uStreaksOnly = { value: 0 }, uRain = { value: 0 }, uWet = { value: 0 }, uFall = { value: new THREE.Vector3(0.6, -8.5, 0.3) }, uGround = { value: new THREE.Vector3() };
+  const mat = fxMaterial({ ...shared.uniforms, uRain, uWet, uFall, uGround, uStreaksOnly }, VERT);
   const ripples = installRainRipples(G);   // rings in the puddles' own mirror (the road material, patched)
   const mesh = new THREE.Mesh(geo, mat); mesh.name = 'fx_rain'; mesh.frustumCulled = false; mesh.renderOrder = 20; mesh.visible = false;
   mesh.layers.set(0);
@@ -165,6 +167,7 @@ export function makeRain(G, shared, hooks = {}) {
     if (ripples) ripples.value = rain;
     uRain.value = rain; uWet.value = Math.max(wet, G.tod?.cur?.wetness ?? 0);
     mesh.visible = rain > 0.003;
+    { const c = G.camera.position, e = 8; uGround.value.set(G.gradeY(c.x, c.z), (G.gradeY(c.x + e, c.z) - G.gradeY(c.x - e, c.z)) / (2 * e), (G.gradeY(c.x, c.z + e) - G.gradeY(c.x, c.z - e)) / (2 * e)); }
     uFall.value.set(0.22, -8.5, 0.12);   // straight down: a lean of under two degrees, the same for every layer
     // the ground: as wet as the hour or the weather makes it (?wet= still overrides)
     if (G.mats?.uniforms?.uWetness && G.params.wet === undefined) G.mats.uniforms.uWetness.value = Math.max(G.tod?.cur?.wetness ?? 0, wet);

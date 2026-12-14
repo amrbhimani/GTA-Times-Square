@@ -78,6 +78,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	tod.screen_lights.ground = collision
+	MaterialLibrary.set_grade(collision)
 	sys = VehicleSys.new(collision)
 	var pl: Dictionary = level.get("playable", {})
 	if not pl.is_empty():

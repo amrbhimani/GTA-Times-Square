@@ -105,6 +105,24 @@ static func set_wetness(v: float) -> void:
 	_wetness = clampf(v, 0.0, 1.0)
 	RenderingServer.global_shader_parameter_set("rf_wetness", _wetness)
 
+## The street grade as a texture for the shader's height-above-ground effects (kerb gutters, splash zones, ledge streaks):
+## one texel per terrain node, CollisionWorld.grade_y there, as src/materials/index.js makeGradeTexture. Call once the
+## level's ground is configured; with no terrain the lookup stays off (rf_grade_rect = 0).
+static var _grade_tex: ImageTexture
+static func set_grade(world: CollisionWorld) -> void:
+	var t := world.terrain
+	if t == null:
+		RenderingServer.global_shader_parameter_set("rf_grade_rect", Vector4.ZERO)
+		return
+	var data := PackedFloat32Array()
+	data.resize(t.cols * t.rows)
+	for r in t.rows:
+		for c in t.cols:
+			data[r * t.cols + c] = world.grade_y(t.x0 + c * t.cell, t.z0 + r * t.cell)
+	_grade_tex = ImageTexture.create_from_image(Image.create_from_data(t.cols, t.rows, false, Image.FORMAT_RF, data.to_byte_array()))
+	RenderingServer.global_shader_parameter_set("rf_grade", _grade_tex)
+	RenderingServer.global_shader_parameter_set("rf_grade_rect", Vector4(t.x0 - t.cell / 2.0, t.z0 - t.cell / 2.0, 1.0 / (t.cols * t.cell), 1.0 / (t.rows * t.cell)))
+
 static func get_wetness() -> float:
 	return _wetness
 

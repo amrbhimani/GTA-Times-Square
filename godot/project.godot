@@ -41,6 +41,14 @@ rf_sign_gain={
 "value": 0.0
 }
 
+rf_grade={
+"type": "sampler2D",
+"value": ""
+}
+rf_grade_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 rf_wetness={
 "type": "float",
 "value": 0.85

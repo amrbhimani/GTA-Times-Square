@@ -211,10 +211,11 @@ export function makeAmbient(G, shared, capacity = 8192, opts = {}) {
   // Water still draining along a kerb: glints sliding from (x0, z0) toward (x1, z1), the drain.
   function gutter(x0, z0, x1, z1, o = {}) {
     const len = Math.hypot(x1 - x0, z1 - z0); if (!(len > 0.5)) return;
-    const n = Math.min(40, Math.max(2, Math.round(len * (o.density ?? 1.2)))), ux = (x1 - x0) / len, uz = (z1 - z0) / len, floorY = o.floorY ?? 0;
+    const n = Math.min(40, Math.max(2, Math.round(len * (o.density ?? 1.2)))), ux = (x1 - x0) / len, uz = (z1 - z0) / len;
     for (let i = 0; i < n; i++) {
       const f = rng(), speed = 0.25 + 0.35 * rng(), period = 2.5 + 3 * rng(), side = (rng() - 0.5) * (o.width ?? 0.16);
-      put(T.GUTTER, x0 + ux * len * f - uz * side, floorY, z0 + uz * len * f + ux * side, 0.004 + 0.004 * rng(), ux * speed, 0, uz * speed, 0,
+      const gx = x0 + ux * len * f - uz * side, gz = z0 + uz * len * f + ux * side, floorY = o.floorY ?? (G.gradeY ? G.gradeY(gx, gz) : 0);   // (in the gutter: road level)
+      put(T.GUTTER, gx, floorY, gz, 0.004 + 0.004 * rng(), ux * speed, 0, uz * speed, 0,
         rng() * period, period, rng(), 0.8, 0.86, 0.96, (o.alpha ?? 0.5) * (0.5 + rng()), 0.05 + 0.09 * rng(), 0, 0, floorY, null);
     }
   }

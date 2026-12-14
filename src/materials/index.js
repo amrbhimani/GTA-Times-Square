@@ -26,13 +26,26 @@ function averageColor(img) {
   } catch { return new THREE.Color(0.2, 0.2, 0.2); }
 }
 
+// The street grade as a texture, for the surface shader's height-above-ground effects (kerb gutters, splash zones, ledge
+// streaks): one texel per terrain node, G.gradeY there (which carries the edge heights on past the survey), bilinear
+// like the terrain itself. Half floats resolve 8 mm at these heights. No terrain: a zero rectangle turns the lookup off.
+function makeGradeTexture(G) {
+  const t = G.terrain;
+  if (!t) return { tRfGrade: { value: null }, uRfGradeRect: { value: new THREE.Vector4(0, 0, 0, 0) } };
+  const data = new Uint16Array(t.cols * t.rows);
+  for (let r = 0; r < t.rows; r++) for (let c = 0; c < t.cols; c++) data[r * t.cols + c] = THREE.DataUtils.toHalfFloat(G.gradeY(t.x0 + c * t.cellM, t.z0 + r * t.cellM));
+  const tex = new THREE.DataTexture(data, t.cols, t.rows, THREE.RedFormat, THREE.HalfFloatType);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+  return { tRfGrade: { value: tex }, uRfGradeRect: { value: new THREE.Vector4(t.x0 - t.cellM / 2, t.z0 - t.cellM / 2, 1 / (t.cols * t.cellM), 1 / (t.rows * t.cellM)) } };
+}
+
 export async function create(G) {
   const uniforms = { uWetness: { value: G.params.wet !== undefined ? Number(G.params.wet) : 0.85 }, uTime: { value: 0 } };
   const specAA = G.params.specaa === '0' ? null : (() => { const a = (G.params.specaa || '').split(',').map(Number), d = [0.34, 0.12, 0.003, 0.03]; return d.map((v, i) => (a[i] > 0 ? a[i] : v)); })();
   const street = makeStreetLookup(G.level);
   const pars = fragPars(street.glsl);
   const planar = G.render && G.render.planar && G.render.planar.uniforms ? G.render.planar.uniforms : null;
-  const shared = { tRfNoise: { value: makeNoiseTexture() }, tRfFeat: { value: makeFeatureTexture() }, uWetness: uniforms.uWetness, uTime: uniforms.uTime, uRfLow: { value: 0 }, uRfMip: (G.render && G.render.mipScale) || { value: 1 }, uRfCeil: { value: 1.3 } };
+  const shared = { tRfNoise: { value: makeNoiseTexture() }, tRfFeat: { value: makeFeatureTexture() }, uWetness: uniforms.uWetness, uTime: uniforms.uTime, uRfLow: { value: 0 }, uRfMip: (G.render && G.render.mipScale) || { value: 1 }, uRfCeil: { value: 1.3 }, ...makeGradeTexture(G) };
   // The wet ground's soft ceiling on mirrored light (shader.js rfPlanarRadiance) sits about at paper white for the
   // hour: low at night, where a screen is the brightest thing in the street, high by day, where the sky is.
   G.tod?.on?.((p) => { shared.uRfCeil.value = 1.2 + 6.0 * (p.sky?.gain ?? 0.3); }, 'mirror ceiling');

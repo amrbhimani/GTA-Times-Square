@@ -40,6 +40,9 @@ global uniform float rf_time;
 global uniform float rf_rain;
 global uniform sampler2D rf_sign_map : source_color, filter_linear, repeat_disable;
 global uniform float rf_sign_gain;
+// street grade under a point (MaterialLibrary.set_grade): heights above the ground, not above y = 0
+global uniform sampler2D rf_grade : filter_linear, repeat_disable;
+global uniform vec4 rf_grade_rect;   // x, z of the texture's corner; 1 / its size in metres (0 = no terrain)
 
 uniform sampler2D tAlb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tNor : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -175,6 +178,7 @@ void fragment() {
 	float wy = ss(0.45, 0.8, abs(ng.y));
 	vec2 ht = normalize(vec2(-ng.z, ng.x) + vec2(1e-5, 0.0));
 	// side-face coordinate: continuous on any orientation (no seams on columns), exact on axis-aligned walls
+	float hy = wp.y - (rf_grade_rect.z > 0.0 ? texture(rf_grade, (wp.xz - rf_grade_rect.xy) * rf_grade_rect.zw).r : 0.0);   // height above the street grade here
 	vec2 uvS = vec2(wp.x * 0.9 + wp.z * 0.7, wp.y);
 	vec2 uvT = wp.xz;
 	vec3 tanT = vec3(ht.x, 0.0, ht.y);
@@ -207,7 +211,7 @@ void fragment() {
 	vec2 wv = (rfN(uvS / 1.9).rg - 0.5) * 0.034 + (rfN(uvS / 0.41 + 0.3).gb - 0.5) * 0.007;
 	vec3 tanB = cross(ng, tanT);
 	nrm = normalize(ng + tanT * wv.x + tanB * wv.y);
-	float film = rfP1.z * (0.3 + 0.7 * nzS.b) * (0.6 + 0.6 * ss(2.4, 0.2, wp.y));
+	float film = rfP1.z * (0.3 + 0.7 * nzS.b) * (0.6 + 0.6 * ss(2.4, 0.2, hy));
 	float beads = ss(0.70, 0.82, rfN(vec2(uvS.x * 5.1, uvS.y * 0.09)).b) * ss(0.4, 0.7, nzM.g) * wet;
 	vec4 dz = rfN(uvS * 5.7 + 0.13);
 	float drops = ss(0.13, 0.06, dz.a) * ss(0.55, 0.8, nzM.r) * wet;
@@ -234,7 +238,7 @@ void fragment() {
 
 	// ---- optional paint layer over the base (painted brick, painted metal, painted wood)
 	if (rfP1.w > 0.0) {
-		float lowWear = ss(1.6, 0.1, wp.y - 0.15) * 0.16;      // paint fails first near the ground
+		float lowWear = ss(1.6, 0.1, hy - 0.15) * 0.16;      // paint fails first near the ground
 		float q = clamp(0.55 + (nzM.b - 0.5) * 0.62 + (nzS.r - 0.5) * 0.42 + (nzS.b - 0.5) * 0.22 + (nzL.r - 0.5) * 0.3 - lowWear - (1.0 - arm.r) * 0.25, 0.0, 1.0);
 		float t = 1.0 - rfP1.w;
 		float cover = ss(t - 0.035, t + 0.035, q);
@@ -269,8 +273,8 @@ void fragment() {
 
 	// ---- grime: splash zone at the foot of walls, streaks under ledges, dirt in crevices
 	float side = 1.0 - wy;
-	float splash = ss(1.4, 0.05, wp.y - 0.15) * side;
-	float ledge = wp.y > 4.6 ? fract((wp.y - 4.6) / 3.5) : wp.y / 4.6;
+	float splash = ss(1.4, 0.05, hy - 0.15) * side;
+	float ledge = hy > 4.6 ? fract((hy - 4.6) / 3.5) : hy / 4.6;
 	float drip = ss(0.2, 1.0, ledge);
 	float shelter = ss(0.93, 0.985, ledge);                 // just under an overhang stays dry
 	// narrow runs a few centimetres wide and a metre or two long, gathered into wetter zones
@@ -284,9 +288,9 @@ void fragment() {
 		#if RF_KIND == 3
 	// ---- kerb: dark and wet at the gutter, scuffed arris, a joint every 2.4 m
 	float sE; float sD; float sAx; rfStreet(wp.xz, sE, sD, sAx);
-	float gut = ss(0.14, 0.0, wp.y) * side;
+	float gut = ss(0.14, 0.0, hy) * side;
 	base *= mix(1.0, 0.42, gut);
-	float arris = ss(0.085, 0.15, wp.y) * side + wy * ss(0.06, 0.0, abs(sE));
+	float arris = ss(0.085, 0.15, hy) * side + wy * ss(0.06, 0.0, abs(sE));
 	float scuff = ss(0.55, 0.8, rfN(vec2(uvS.x * 0.31, 0.37)).g + (nzS.b - 0.5) * 0.4) * arris;
 	base = mix(base, vec3(0.03), scuff * 0.55);
 	base *= 1.0 + 0.18 * arris * (1.0 - scuff) * nzS.g;

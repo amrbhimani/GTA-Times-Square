@@ -53,6 +53,9 @@ uniform vec4 uRfP0;   // roughMul, roughAdd, metal, normal strength
 uniform vec4 uRfP1;   // porosity, macro variation, grime, paint cover (0 = no paint layer)
 uniform vec4 uRfP2;   // wet roughness (high points), wet roughness (pits), micro relief at puddle rims, paint roughness
 uniform vec4 uRfP3;   // arm mode (1 = roughness-only map), opacity, metal-from-texture, wetness scale
+// street grade under a point (src/materials/index.js makeGradeTexture): heights above the ground, not above y = 0
+uniform sampler2D tRfGrade;
+uniform vec4 uRfGradeRect;   // x, z of the texture's corner; 1 / its size in metres (0 = no terrain)
 varying vec3 vRfWp;
 varying vec3 vRfWn;
 #ifdef RF_OBJECT
@@ -96,6 +99,7 @@ float rfPuddleRaw(vec2 xz, float e, float d) {
   return rfPuddleNoise(xz) * 0.62 + 0.14 + gut * 0.30 + rut * 0.11;
 }
 vec4 rfN(vec2 uv) { return texture2D(tRfNoise, uv); }
+float rfGrade(vec2 xz) { return uRfGradeRect.z > 0.0 ? texture2D(tRfGrade, (xz - uRfGradeRect.xy) * uRfGradeRect.zw).r : 0.0; }
 
 // Triplanar lookup of the texture set with explicit gradients, so a face that looks along one
 // axis only pays for one projection.
@@ -140,6 +144,7 @@ void rfSurface() {
   rfNG = ng;
   float wet = uWetness * uRfP3.w;
   float camD = distance(cameraPosition, wp);
+  float hy = wp.y - rfGrade(wp.xz);   // height above the street grade here
   float wy = smoothstep(0.45, 0.8, abs(ng.y));
   vec2 ht = normalize(vec2(-ng.z, ng.x) + vec2(1e-5, 0.0));
   // side-face coordinate: continuous on any orientation (no seams on columns), exact on axis-aligned walls
@@ -177,7 +182,7 @@ void rfSurface() {
     vec2 wv = (rfN(uvS / 1.9).rg - 0.5) * 0.034 + (rfN(uvS / 0.41 + 0.3).gb - 0.5) * 0.007;
     vec3 tanB = cross(ng, tanT);
     nrm = normalize(ng + tanT * wv.x + tanB * wv.y);
-    float film = uRfP1.z * (0.3 + 0.7 * nzS.b) * (0.6 + 0.6 * smoothstep(2.4, 0.2, wp.y));
+    float film = uRfP1.z * (0.3 + 0.7 * nzS.b) * (0.6 + 0.6 * smoothstep(2.4, 0.2, hy));
     float beads = smoothstep(0.70, 0.82, rfN(vec2(uvS.x * 5.1, uvS.y * 0.09)).b) * smoothstep(0.4, 0.7, nzM.g) * wet;
     vec4 dz = rfN(uvS * 5.7 + 0.13);
     float drops = smoothstep(0.13, 0.06, dz.a) * smoothstep(0.55, 0.8, nzM.r) * wet;
@@ -196,7 +201,7 @@ void rfSurface() {
 
   // ---- optional paint layer over the base (painted brick, painted metal, painted wood)
   if (uRfP1.w > 0.0) {
-    float lowWear = smoothstep(1.6, 0.1, wp.y - 0.15) * 0.16;      // paint fails first near the ground
+    float lowWear = smoothstep(1.6, 0.1, hy - 0.15) * 0.16;      // paint fails first near the ground
     float q = clamp(0.55 + (nzM.b - 0.5) * 0.62 + (nzS.r - 0.5) * 0.42 + (nzS.b - 0.5) * 0.22 + (nzL.r - 0.5) * 0.3 - lowWear - (1.0 - arm.r) * 0.25, 0.0, 1.0);
     float t = 1.0 - uRfP1.w;
     float cover = smoothstep(t - 0.035, t + 0.035, q);
@@ -234,8 +239,8 @@ void rfSurface() {
 
   // ---- grime: splash zone at the foot of walls, streaks under ledges, dirt in crevices
   float side = 1.0 - wy;
-  float splash = smoothstep(1.4, 0.05, wp.y - 0.15) * side;
-  float ledge = wp.y > 4.6 ? fract((wp.y - 4.6) / 3.5) : wp.y / 4.6;
+  float splash = smoothstep(1.4, 0.05, hy - 0.15) * side;
+  float ledge = hy > 4.6 ? fract((hy - 4.6) / 3.5) : hy / 4.6;
   float drip = smoothstep(0.2, 1.0, ledge);
   float shelter = smoothstep(0.93, 0.985, ledge);                 // just under an overhang stays dry
   // narrow runs a few centimetres wide and a metre or two long, gathered into wetter zones
@@ -250,9 +255,9 @@ void rfSurface() {
   #if RF_KIND == 3
     // ---- kerb: dark and wet at the gutter, scuffed arris, a joint every 2.4 m
     float sE; float sD; float sAx; rfStreet(wp.xz, sE, sD, sAx);
-    float gut = smoothstep(0.14, 0.0, wp.y) * side;
+    float gut = smoothstep(0.14, 0.0, hy) * side;
     base *= mix(1.0, 0.42, gut);
-    float arris = smoothstep(0.085, 0.15, wp.y) * side + wy * smoothstep(0.06, 0.0, abs(sE));
+    float arris = smoothstep(0.085, 0.15, hy) * side + wy * smoothstep(0.06, 0.0, abs(sE));
     float scuff = smoothstep(0.55, 0.8, rfN(vec2(uvS.x * 0.31, 0.37)).g + (nzS.b - 0.5) * 0.4) * arris;
     base = mix(base, vec3(0.03), scuff * 0.55);
     base *= 1.0 + 0.18 * arris * (1.0 - scuff) * nzS.g;
