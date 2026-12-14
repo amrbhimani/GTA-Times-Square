@@ -516,13 +516,13 @@ export async function create(G, opts = {}) {
   SA.mesh.name = 'fx_stacks'; group.add(SA.mesh);
   if (wantAmbient && G.props?.stacks) {
     for (const st of G.props.stacks.list) {
-      const plume = { strength: 1.5, radius: 0.1, up: 1.5, puffs: 56, size0: 0.55, size1: 2.6, life: 7, rise: 0.5, spread: 0.4, wobble: 0.5, floorY: 0, alpha: 0.95 };
-      const top = SA.steamVent(st.x, 3.0, st.z, plume);
-      const hole = SA.steamVent(st.x, 0.06, st.z, { ...plume, radius: 0.24, up: 1.9, alpha: 0.55, on: false });   // (thinner: cars drive through it)
+      const plume = { strength: 1.5, radius: 0.1, up: 1.5, puffs: 56, size0: 0.55, size1: 2.6, life: 7, rise: 0.5, spread: 0.4, wobble: 0.5, floorY: st.y, alpha: 0.95 };
+      const top = SA.steamVent(st.x, st.y + 3.0, st.z, plume);
+      const hole = SA.steamVent(st.x, st.y + 0.06, st.z, { ...plume, radius: 0.24, up: 1.9, alpha: 0.55, on: false });   // (thinner: cars drive through it)
       st.plume = (down) => { SA.fade(top, down ? 0 : 1); SA.fade(hole, down ? 1 : 0); };
       if (st.down) st.plume(true);
     }
-    for (const m of G.props.stacks.manholes) SA.steamVent(m.x, 0.01, m.z, { strength: 0.5, radius: 0.26, puffs: 18, up: 0.45, floorY: 0, alpha: 0.75 });
+    for (const m of G.props.stacks.manholes) SA.steamVent(m.x, m.y + 0.01, m.z, { strength: 0.5, radius: 0.26, puffs: 18, up: 0.45, floorY: m.y, alpha: 0.75 });
   }
 
   // ---- rain (rain.js): streaks, road splashes, puddle rings, mist; the rainy look; splashes on roofs and pavements

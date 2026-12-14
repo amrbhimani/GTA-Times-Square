@@ -342,7 +342,7 @@ static func report_hit(v: Vehicle, sys: VehicleSys, impact: float, nx: float, nz
 		return
 	p.hit_cool = 0.22
 	p.last_impact = impact
-	var at := Vector3(x, 0.5, z)
+	var at := Vector3(x, v.pos.y + 0.5, z)
 	v.damage(impact * 1.5, at)
 	var n := Vector3(nx, 0.0, nz)
 	if v.on_hit.is_valid():

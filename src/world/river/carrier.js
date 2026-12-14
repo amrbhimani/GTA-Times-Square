@@ -403,11 +403,11 @@ export function buildCarrier(G, K, parent) {
   parent.add(group); group.updateMatrixWorld(true);
   // one collider for the hull and one for the island (the hull lies beside the pier's railing; nobody gets aboard)
   // (the hull at its widest, not the flight deck, which overhangs the pier 16 m up)
-  G.collision.addBox({ minX: K.x - L / 2, maxX: K.x + L / 2, minZ: K.z - B * 0.6, maxZ: K.z + B * 0.6, y0: -3, y1: DY + 22, tag: 'building' });
+  G.collision.addBox({ minX: K.x - L / 2, maxX: K.x + L / 2, minZ: K.z - B * 0.6, maxZ: K.z + B * 0.6, y0: WY - 1.4, y1: DY + 22, tag: 'building' });
   // ---- on the pier: the museum's gateway at the pier's root and two covered gangways up to the hangar deck ------------
   const pier = G.level.river.piers.find((p) => p.id === K.pier);
   if (pier) {
-    const H0 = G.level.curbH, gx = pier.maxX - 6, z0 = pier.minZ + 4, z1 = pier.maxZ - 4, sign = new THREE.Group(); sign.name = 'carrier:gateway';
+    const H0 = G.gradeY(pier.maxX, (pier.minZ + pier.maxZ) / 2) + G.level.curbH, gx = pier.maxX - 6, z0 = pier.minZ + 4, z1 = pier.maxZ - 4, sign = new THREE.Group(); sign.name = 'carrier:gateway';
     const steel = mats.dark, grey = mats.island;
     const post = (z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.2, 0.6), grey); m.position.set(gx, H0 + 3.1, z); m.castShadow = true; sign.add(m); };
     post(z0); post(z1);

@@ -143,9 +143,13 @@ export class Batch {
     if (i < 0) return this.G.mats.get(key);
     return this.G.mats.get(key.slice(0, i), { color: parseInt(key.slice(i + 2), 16) });
   }
-  place(parts, m) {
+  place(parts, m, grade = null) {
     for (const p of parts.list) {
       const g = p.geo.clone().applyMatrix4(m);
+      if (grade) {
+        const v = g.attributes.position;
+        for (let i = 0; i < v.count; i++) v.setY(i, v.getY(i) + grade(v.getX(i), v.getZ(i)));
+      }
       let b = this.buckets.get(p.mat); if (!b) { b = []; this.buckets.set(p.mat, b); }
       b.push(g);
     }

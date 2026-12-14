@@ -101,7 +101,7 @@ export function buildSignals(ctx) {
     const dists = (hasArm ? lanes : []).map((o) => (ew ? Math.abs(pz - (it.z + o)) : Math.abs(px - (it.x + o)))).sort((a, b) => a - b);
     const armLen = hasArm ? dists[dists.length - 1] + 0.55 : 1;
     const tall = ew;                                    // these two corners also carry a luminaire
-    const poleH = tall ? 8.9 : 6.75, y0 = H;
+    const poleH = tall ? 8.9 : 6.75, y0 = G.groundY(px, pz), base = y0 - H;
     const axis = ew ? 'ew' : 'ns';
 
     // pole
@@ -110,7 +110,7 @@ export function buildSignals(ctx) {
     steel.addGeo(taper(0.165, tall ? 0.095 : 0.115, poleH - 0.6, 12), mat(px, y0 + 0.6, pz));
     steel.addGeo(T.cyl8c, mat(px, y0 + poleH, pz, 0, 0.12, 0.05, 0.12));
     for (let b = 0; b < 4; b++) { const a = b * Math.PI / 2 + 0.4 + Math.PI / 4; steel.addGeo(T.cyl8c, mat(px + Math.cos(a) * 0.29, y0 + 0.04, pz + Math.sin(a) * 0.29, 0, 0.022, 0.05, 0.022)); }
-    G.collision.addCircle({ x: px, z: pz, r: 0.26, y0: 0, y1: poleH, tag: 'pole' });
+    G.collision.addCircle({ x: px, z: pz, r: 0.26, y0, y1: y0 + poleH, tag: 'pole' });
     poles.push({ x: px, z: pz });
     S.poles.push({ x: px, z: pz, axis });
 
@@ -141,16 +141,16 @@ export function buildSignals(ctx) {
 
     // The paired near-side heads and regulatory plate above 42nd, suspended from the northeast mast.
     if (S.terminal && px>S.x && pz<S.z) {
-      const hx=S.x+8.1, hz=S.z-4.8, hy=6.25;
-      steel.addGeo(tubeAlong([V3(px,y0+6.1,pz),V3((px+hx)/2,6.65,(pz+hz)/2),V3(hx,6.94,hz)], [.09,.06], 6, 10),null);
-      steel.addGeo(T.box,mat(hx,6.66,hz,0,.09,.57,.09));
+      const hx=S.x+8.1, hz=S.z-4.8, hy=base+6.25;
+      steel.addGeo(tubeAlong([V3(px,y0+6.1,pz),V3((px+hx)/2,base+6.65,(pz+hz)/2),V3(hx,base+6.94,hz)], [.09,.06], 6, 10),null);
+      steel.addGeo(T.box,mat(hx,base+6.66,hz,0,.09,.57,.09));
       head(S,'ew',hx+.12,hy,hz,1,0);
       head(S,'ns',hx,hy,hz+.16,0,1);
-      S.turnPlates.push({x:hx+.36,y:7.08,z:hz-.57,fx:1,fz:0});
+      S.turnPlates.push({x:hx+.36,y:base+7.08,z:hz-.57,fx:1,fz:0});
     }
     if (S.terminal && px<S.x && pz>S.z) {
-      const hx=S.x-4.7, hz=S.z+4.6, hy=5.05;
-      steel.addGeo(tubeAlong([V3(px,y0+3.2,pz),V3((px+hx)/2,5.1,(pz+hz)/2),V3(hx,5.65,hz)], [.085,.05],6,10),null);
+      const hx=S.x-4.7, hz=S.z+4.6, hy=base+5.05;
+      steel.addGeo(tubeAlong([V3(px,y0+3.2,pz),V3((px+hx)/2,base+5.1,(pz+hz)/2),V3(hx,base+5.65,hz)], [.085,.05],6,10),null);
       head(S,'ew',hx,hy,hz,1,0);
       S.turnPlates.push({x:hx+.10,y:hy+.20,z:hz+1.0,fx:1,fz:0});
     }

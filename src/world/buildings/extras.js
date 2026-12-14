@@ -182,7 +182,7 @@ export function makeExtras(ctx) {
         const lx = bx + 1.07, ly = yR + 2.35, lz = bz + 4.2, sod = rr.chance(0.6);
         W.box('metal_dark', lx - 0.07, lx + 0.07, ly, ly + 0.1, lz, lz + 0.13, 'k');
         W.box(sod ? 'emissive_sodium' : 'emissive_cool', lx - 0.06, lx + 0.06, ly - 0.15, ly, lz + 0.02, lz + 0.14, 'k');
-        const h = ctx.G.render.addLight({ type: 'point', pos: [lx, ly - 0.1, lz + 0.4], color: sod ? 0xffa850 : 0xd4e6ff, intensity: 26, distance: 11, halo: true, haloSize: 0.4 });
+        const h = ctx.G.render.addLight({ type: 'point', pos: [lx, B.grade + ly - 0.1, lz + 0.4], color: sod ? 0xffa850 : 0xd4e6ff, intensity: 26, distance: 11, halo: true, haloSize: 0.4 });
         if (h) state.lights.push(h);
       }
       // keep roof objects clear of each other (and of the path from the bulkhead door)
@@ -232,7 +232,7 @@ export function makeExtras(ctx) {
       for (let i = 0; i < nv; i++) {
         const p = place(0.6, 0.6); if (!p) continue;
         B.addGeom('metal_galvanized', G.vent, _m.makeTranslation(p[0], yR + 0.375, p[1])); B.addGeom('metal_galvanized', G.cap, _m.makeTranslation(p[0], yR + 0.82, p[1]));
-        if (!lot.outer && rr.chance(0.35)) state.steamVents.push({ x: p[0], y: yR + 0.9, z: p[1], lot: lot.id });
+        if (!lot.outer && rr.chance(0.35)) state.steamVents.push({ x: p[0], y: B.grade + yR + 0.9, z: p[1], lot: lot.id });
       }
       if (rr.chance(0.5)) { const p = place(0.3, 0.3); if (p) { const h = rr.range(2.5, 5); W.box('metal_dark', p[0], p[0] + 0.05, yR, yR + h, p[1], p[1] + 0.05, 'b'); for (const q of [0.7, 0.85]) W.box('metal_dark', p[0] - 0.5, p[0] + 0.55, yR + h * q, yR + h * q + 0.025, p[1] + 0.01, p[1] + 0.035, ''); } }
       // skylights: some are lit from the room below

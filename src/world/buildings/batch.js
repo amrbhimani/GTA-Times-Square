@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 export class Batch {
-  constructor() { this.map = new Map(); }
+  constructor(map = new Map(), grade = 0) { this.map = map; this.grade = grade; }
   buf(key) {
     let b = this.map.get(key);
     if (!b) { b = { pos: [], nor: [], uv: [], idx: [], c1: [], c2: [], c3: [], col: [], n: 0 }; this.map.set(key, b); }
@@ -17,7 +17,7 @@ export class Batch {
     const b = this.buf(key), p = g.attributes.position, n = g.attributes.normal, base = b.n;
     const nm = new THREE.Matrix3().getNormalMatrix(m), v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).applyMatrix4(m); b.pos.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(p, i).applyMatrix4(m); b.pos.push(v.x, v.y + this.grade, v.z);
       v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); b.nor.push(v.x, v.y, v.z);
       b.uv.push(0, 0);
     }
@@ -37,13 +37,13 @@ export class Frame {
   }
   wx(u, d) { return this.ox + u * this.rx + d * this.nx; }
   wz(u, d) { return this.oz + u * this.rz + d * this.nz; }
-  world(u, y, d) { return [this.wx(u, d), y, this.wz(u, d)]; }
+  world(u, y, d) { return [this.wx(u, d), y + this.B.grade, this.wz(u, d)]; }
   // p0..p3 counter-clockwise seen from the side the local normal nl = [nu, ny, nd] points to.
   // uv = [s0, t0, s1, t1] is mapped p0=(s0,t0) p1=(s1,t0) p2=(s1,t1) p3=(s0,t1). Returns the buffer.
   quad(key, p0, p1, p2, p3, nl, uv = UV0) {
     const b = this.B.buf(key), i = b.n;
     const nx = nl[0] * this.rx + nl[2] * this.nx, ny = nl[1], nz = nl[0] * this.rz + nl[2] * this.nz;
-    for (const p of [p0, p1, p2, p3]) { b.pos.push(this.wx(p[0], p[2]), p[1], this.wz(p[0], p[2])); b.nor.push(nx, ny, nz); }
+    for (const p of [p0, p1, p2, p3]) { b.pos.push(this.wx(p[0], p[2]), p[1] + this.B.grade, this.wz(p[0], p[2])); b.nor.push(nx, ny, nz); }
     b.uv.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
     b.idx.push(i, i + 1, i + 2, i, i + 2, i + 3); b.n += 4;
     return b;

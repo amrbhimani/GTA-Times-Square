@@ -16,8 +16,8 @@ import { followSun, offMirror } from '../sunshadow.js';
 
 export async function create(G) {
   const group = new THREE.Group(); group.name = 'street';
-  const L = buildLayout(G.level);
-  const B = new Bufs();
+  const L = G.layout ?? buildLayout(G.level);
+  const B = new Bufs(G);
   const custom = new Map();          // '@name' -> material made by this module
   const ctx = { G, L, B, custom, rng: G.rng.fork('street'), updaters: [], lamps: [], signals: [], treePits: [], group, meshes: {} };
 
@@ -61,7 +61,7 @@ export async function create(G) {
   part('tree pits', () => buildTreePits(ctx));
   const ironInfo = part('ironwork', () => buildIronwork(ctx));
   ctx.drains = ironInfo ? ironInfo.drains : [];
-  ctx.manholes = ironInfo ? ironInfo.manholes.map((m) => ({ x: m.x, y: 0.01, z: m.z })) : [];
+  ctx.manholes = ironInfo ? ironInfo.manholes.map((m) => ({ x: m.x, y: G.gradeY(m.x, m.z) + 0.01, z: m.z })) : [];
   part('wear', () => buildWear(ctx));
 
   // Paint lies 6 mm above the asphalt; a depth bias keeps it from fighting the road far away.
@@ -105,7 +105,7 @@ export async function create(G) {
     stopLines: ctx.marks ? ctx.marks.stops : [],            // [{ street, t, sign, lanes }] where traffic stops
     crossings: ctx.marks ? ctx.marks.crossings : [],        // [{ street, t0, t1 }] crosswalk bands
     manholes: ctx.manholes,                                 // [{ x, y, z }] manhole covers in the roadway (for steam)
-    drains: ctx.drains.map((d) => ({ x: d.x, y: 0, z: d.z })), // [{ x, y, z }] gutter grates
+    drains: ctx.drains.map((d) => ({ x: d.x, y: G.gradeY(d.x, d.z), z: d.z })), // [{ x, y, z }] gutter grates
     // The signalled intersection at or near a point, or null. Its .stateFor('x' | 'z') is
     // 'green' | 'amber' | 'red' for traffic travelling along that axis.
     signalAt(x, z, pad = 16) {

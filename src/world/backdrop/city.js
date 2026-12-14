@@ -518,6 +518,13 @@ export function buildCity(G) {
   if (!cfg) buildStreetLife(G, rng.fork('lights'), { point, box, steam, ringDist, lin, EXTENT, GRID_X, GRID_Z });
   else buildStreetLifeGrid(G, rng.fork('lights'), { point, xs, zs, ringDist, EXTENT, GX, GZ, OZ });
 
+  // Continue the boundary grade outside the playable city. The far bank has
+  // no surveyed land in this region and retains its authored height.
+  if (G.terrain) {
+    for (const b of boxes) if (b.x >= B.minX) b.y += G.gradeY(b.x, b.z);
+    for (const q of points) if (q.x >= B.minX) q.y += G.gradeY(q.x, q.z);
+  }
+
   // ---- the level's own towers: a lot with a tower goes on up above its modelled floors as a plain shaft ----
   for (const l of L.lots) if (l.tower) {
     const t = l.tower, r = rng.fork('tower' + l.id), dg = l.diag;
@@ -527,7 +534,7 @@ export function buildCity(G) {
     const y0 = l.height - 0.4, H = t.h - y0;
     if (x1 - x0 - 2 * t.inset < 8 || l.maxZ - l.minZ - 2 * t.inset < 8 || H < 10) continue;
     // the same builder as the towers beyond the level (setbacks, wings, crowns, tanks, plant), in the archetype's material
-    yBase = y0; shaft = true;
+    yBase = y0 + (l.grade ?? 0); shaft = true;
     const inSquare = L.grid && Math.abs(l.minX) < 340 && Math.abs(l.minZ) < 340;
     if (inSquare) towerProfile = ({bertelsmann:1, astor:2, paramount:3})[l.id] || 4;
     const footprint = [x0 + t.inset, x1 - t.inset, l.minZ + t.inset, l.maxZ - t.inset, H];
@@ -551,6 +558,7 @@ export function buildCity(G) {
       const col = lin(r.pick(f === 'glass' ? WALLS.glass : f === 'concrete' ? WALLS.concrete : f === 'stone' ? WALLS.stone : WALLS.brick));
       const b = { x: (x0 + x1) / 2, y: 0, z: (l.minZ + l.maxZ) / 2, sx: x1 - x0, sy: l.height, sz: l.maxZ - l.minZ, yaw: 0, col, style: f === 'glass' ? 2 : f === 'concrete' ? 1 : 0,
         seed: r() * 97 + 1, fH: 3.5, bW: f === 'glass' ? 2.2 : f === 'concrete' ? 3.8 : r.range(2.6, 3.4), lit: r.range(0.18, 0.32) * (l.litK || 1), gH: 4.6, taper: 1, shadowH: 30 };
+      if (l.footing != null) { b.y = l.footing; b.sy += l.grade - l.footing; }
       if (!proxies.has(k)) proxies.set(k, []);
       proxies.get(k).push(b);
     }

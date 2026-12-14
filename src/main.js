@@ -5,6 +5,7 @@ import { brandImage } from './core/brand.js';
 import { readParams, makeRng, makeEvents, pickQuality } from './core/util.js';
 import { makeAssets } from './core/assets.js';
 import { makeCollision } from './core/collision.js';
+import { makeGround } from './core/ground.js';
 import { loadTerrain } from './core/terrain.js';
 import { makeInput } from './core/input.js';
 import { makeStubMats } from './core/stub_mats.js';
@@ -60,9 +61,10 @@ async function main() {
   const params = readParams();
   const levelId = LEVELS[params.level] ? params.level : params.show ? 'downtown' : LEVEL_DEFAULT;
   if (params.level && !LEVELS[params.level]) console.warn('[boot] unknown level "' + params.level + '", using ' + levelId);
-  const { level, surfaceAt, groundY } = await LEVELS[levelId]();
+  const { level: source, surfaceAt, groundY: flatY } = await LEVELS[levelId]();
   // the real ground of the level's region (src/core/terrain.js), when the level has one: G.terrain.heightAt(x, z)
-  const terrain = level.terrain ? await loadTerrain(level.terrain.src) : null;
+  const terrain = source.terrain ? await loadTerrain(source.terrain.src) : null;
+  const { level, gradeY, groundY, layout } = makeGround(source, terrain, surfaceAt, flatY);
   const bootTitle = document.querySelector('#boot h1');
   if (level.brand) {
     document.title = level.brand.name;
@@ -75,13 +77,13 @@ async function main() {
   const canvas = document.getElementById('game');
   const testMode = !!(params.shot || params.show || params.step || params.q === 'test');
   const G = {
-    THREE, params, level, surfaceAt, groundY, terrain,
+    THREE, params, level, surfaceAt, gradeY, groundY, terrain, layout,
     rng: makeRng(Number(params.seed || level.seed)),
     events: makeEvents(),
     time: { t: 0, dt: 0, frame: 0 },
     quality: pickQuality(params.q || (testMode ? 'test' : 'high')),
     assets: makeAssets(),
-    collision: makeCollision(),
+    collision: makeCollision(terrain ? groundY : null),
     input: makeInput(canvas, { padLook: params.padlook, phoneSpread: params.phonespread }),
     scene: new THREE.Scene(),
     camera: new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 2500),

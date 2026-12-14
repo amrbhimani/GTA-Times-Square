@@ -309,7 +309,7 @@ func seen(x: float, z: float) -> bool:
 	var dir := _cam_dir()
 	if dx * dir.x + dz * dir.z < d * 0.25:
 		return false
-	return ctx.collision.line_of_sight(Vector3(cam.x, maxf(2.3, cam.y), cam.z), Vector3(x, 2.3, z))   # over the car roofs
+	return ctx.collision.line_of_sight(Vector3(cam.x, maxf(ctx.collision.grade_y(cam.x, cam.z) + 2.3, cam.y), cam.z), Vector3(x, ctx.collision.grade_y(x, z) + 2.3, z))   # over the car roofs
 
 ## (the roaming population: a car may only come or go where the camera cannot see it at any distance)
 func seen_far(x: float, z: float) -> bool:
@@ -324,7 +324,7 @@ func seen_far(x: float, z: float) -> bool:
 	var dir := _cam_dir()
 	if dx * dir.x + dz * dir.z < d * 0.25:
 		return false
-	return ctx.collision.line_of_sight(Vector3(cam.x, maxf(2.3, cam.y), cam.z), Vector3(x, 2.3, z))
+	return ctx.collision.line_of_sight(Vector3(cam.x, maxf(ctx.collision.grade_y(cam.x, cam.z) + 2.3, cam.y), cam.z), Vector3(x, ctx.collision.grade_y(x, z) + 2.3, z))
 
 # ---- the opening scene -------------------------------------------------------------------------------
 # [street, lane offset, position along, speed, forced-straight count, (type)], listed in order of importance; trimmed

@@ -9,7 +9,8 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseTerrain, loadTerrain, TERRAIN_SCHEMA } from '../../src/core/terrain.js';
-import { level } from '../../src/data/city.js';
+import { makeGround } from '../../src/core/ground.js';
+import { level, surfaceAt, groundY } from '../../src/data/city.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -100,11 +101,21 @@ test('Godot\'s reader gives the same heights as the browser\'s', { skip: !hasGod
   let s = 12345;
   const rand = () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 2 ** 32;
   for (let k = 0; k < 4000; k++) cityPts.push([Math.round((city.x0 - 8 + rand() * (city.maxX - city.x0 + 16)) * 256), Math.round((city.z0 - 8 + rand() * (city.maxZ - city.z0 + 16)) * 256)]);
+  const game = makeGround(level, city, surfaceAt, groundY);
+  const { streets, alleys, bounds, curbH, river } = game.level;
+  const probe = { streets, alleys, bounds, curbH, river, kerbs: game.level.kerbs };
+  const groundPts = cityPts.slice();
+  for (const t of probe.kerbs.filter((_, i) => i % 17 === 0)) {
+    groundPts.push([0, 1].map(axis => Math.round((t[axis] + t[axis + 3] + t[axis + 6]) * 256 / 3000)));
+  }
+  for (const a of alleys) for (const x of [a.c, a.c + a.half / 2]) for (const z of [a.from, a.from + 0.5, a.to - 5])
+    groundPts.push([Math.round(x * 256), Math.round(z * 256)]);
   const cases = [
     { terrain: path.join(dir, 'small.json'), points: smallPts, js: parseTerrain(header, bin) },
     { terrain: path.join(PUBLIC, level.terrain.src), points: cityPts, js: city },
+    { terrain: path.join(PUBLIC, level.terrain.src), points: groundPts, level: probe, js: { heightAt: game.groundY } },
   ];
-  fs.writeFileSync(path.join(dir, 'cases.json'), JSON.stringify(cases.map(({ terrain, points }) => ({ terrain, points }))));
+  fs.writeFileSync(path.join(dir, 'cases.json'), JSON.stringify(cases.map(({ terrain, points, level }) => ({ terrain, points, level }))));
   const run = spawnSync(GODOT, ['--headless', '--path', path.join(ROOT, 'godot'), '--script', 'res://tools/terrain_probe.gd', '--', path.join(dir, 'cases.json'), path.join(dir, 'out.json')], { encoding: 'utf8' });
   const out = path.join(dir, 'out.json');
   assert.ok(run.status === 0 && fs.existsSync(out), `terrain_probe.gd failed (if "Terrain" is not declared, run: godot --headless --path godot --import):\n${(run.stdout + run.stderr).slice(-1500)}`);

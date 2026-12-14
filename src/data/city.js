@@ -171,6 +171,7 @@ cells.push({ id: 'river', minX: -1700, maxX: HWY.c - HWY.half, minZ: BOUND.minZ 
 const shots = {
   ...TS.shots,
   port_authority: { cam:[curb.x,1.84,curb.z], target:[curb.x-32.4,8.44,curb.z+23.4], fov:58 },
+  west_44: { cam: [AVE.ninth + 24, 1.7, ST[44]], target: [AVE.eleventh, 4, ST[44]], fov: 55 },
   west_42: { cam: [-560, 1.7, 214], target: [-900, 12, 205], fov: 60 },           // 42nd St at Ninth, looking west to the river
   west_46: { cam: [-300, 1.7, -128], target: [-560, 10, -120], fov: 60 },         // 46th St just west of Eighth
   river: { cam: [-1330, 1.8, -60], target: [-1500, 12, -160], fov: 62 },          // on the esplanade, the carrier off 46th St
@@ -190,7 +191,7 @@ const anchors = {
   // the traffic, all right turns
   west_route: [[-4.95, -100], [-4.95, -60], [-10, -44], [-30, -40], ...Array.from({ length: 9 }, (_, k) => [-137 * (k + 1), -40]), [-1270, -40], [-1296, -52], [-1299, -80],
     [-1299, -96], [-1294, -114], [-1278, -119], ...Array.from({ length: 9 }, (_, k) => [-1233 + 137 * k, -120]), [-100, -120], [-12, -120], [-4.95, -110], [-4.95, -60], [-4.95, 40]],
-  carrier_deck: { x: RF.carrier.x, y: RF.carrier.deckY, z: RF.carrier.z },
+  carrier_deck: { relativeToWater: true, x: RF.carrier.x, y: RF.carrier.deckY, z: RF.carrier.z },
   river_walk: { x: SHORE + 3.2, y: CURB_H, z: -60, heading: N },
 };
 

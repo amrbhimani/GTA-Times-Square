@@ -97,7 +97,7 @@ export function makeSteamStacks(G, group) {
   for (const m of spec.manholes) {
     const s = street(m.s); if (!s) continue;
     const off = s.lanes[Math.min(m.lane, s.lanes.length - 1)];
-    const [x, z] = at(s, m.t, off); api.manholes.push({ x, z });
+    const [x, z] = at(s, m.t, off); api.manholes.push({ x, y: G.gradeY(x, z), z });
   }
   const N = api.list.length; if (!N) return api;
 
@@ -110,23 +110,25 @@ export function makeSteamStacks(G, group) {
   const coverGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.02, 18).translate(0, 0.006, 0);
   const covers = new THREE.InstancedMesh(coverGeo, G.mats.get('cast_iron'), Math.max(1, api.manholes.length)); covers.name = 'manhole_covers'; covers.receiveShadow = true;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), ax = new THREE.Vector3();
-  api.manholes.forEach((m, i) => covers.setMatrixAt(i, m4.makeTranslation(m.x, 0, m.z)));
+  api.manholes.forEach((m, i) => covers.setMatrixAt(i, m4.makeTranslation(m.x, m.y, m.z)));
   covers.count = api.manholes.length;
   for (const m of [...stackMeshes, ...coneMeshes, covers, hole]) { m.frustumCulled = false; group.add(m); }
   const ring = (st, k) => { const a = (k / CONES) * PI * 2 + (st.axis === 'x' ? 0.3 : 0.9); return [st.x + Math.cos(a) * CONE_R, st.z + Math.sin(a) * CONE_R]; };
   api.list.forEach((st, i) => {
-    st.col = G.collision.addCircle({ x: st.x, z: st.z, r: R + 0.06, y0: 0, y1: H, tag: 'stack', ref: st });
+    st.y = G.gradeY(st.x, st.z);
+    st.col = G.collision.addCircle({ x: st.x, z: st.z, r: R + 0.06, y0: st.y, y1: st.y + H, tag: 'stack', ref: st });
     for (let k = 0; k < CONES; k++) { const [x, z] = ring(st, k); st.cones.push({ x, z, h: k * 1.3, vx: 0, vz: 0, tilt: 0, tiltV: 0, ax: 1, az: 0, moving: false }); }
     hole.setMatrixAt(i, m4.makeScale(0, 0, 0));
   });
 
   function writeStack(i) {
     const st = api.list[i];
-    if (st.theta <= 0) m4.makeTranslation(st.x, 0, st.z);
+    if (st.theta <= 0) m4.makeTranslation(st.x, st.y, st.z);
     else {
       // tipped about a horizontal axis across the fall direction, pivoting on the rim of the foot
       ax.set(st.dir[1], 0, -st.dir[0]); q.setFromAxisAngle(ax, -st.theta);
       v.set(st.x + st.slide[0] + st.dir[0] * R * Math.sin(st.theta), R * Math.sin(st.theta) * 0.9, st.z + st.slide[1] + st.dir[1] * R * Math.sin(st.theta));
+      v.y += G.gradeY(v.x, v.z);
       m4.compose(v, q, one);
     }
     for (const m of stackMeshes) { m.setMatrixAt(i, m4); m.instanceMatrix.needsUpdate = true; }
@@ -134,7 +136,7 @@ export function makeSteamStacks(G, group) {
   function writeCone(i, k) {
     const c = api.list[i].cones[k];
     ax.set(c.az, 0, -c.ax); q.setFromAxisAngle(ax, -c.tilt); e.set(0, c.h, 0); qy.setFromEuler(e);
-    q.multiply(qy); v.set(c.x, 0.13 * Math.sin(Math.min(c.tilt, PI / 2)), c.z);
+    q.multiply(qy); v.set(c.x, G.gradeY(c.x, c.z) + 0.13 * Math.sin(Math.min(c.tilt, PI / 2)), c.z);
     m4.compose(v, q, one);
     for (const m of coneMeshes) { m.setMatrixAt(i * CONES + k, m4); m.instanceMatrix.needsUpdate = true; }
   }
@@ -147,9 +149,9 @@ export function makeSteamStacks(G, group) {
     const l = Math.hypot(dx, dz) || 1; st.down = true; st.dir = [dx / l, dz / l]; st.omega = 0.6 + speed * 0.12; st.theta = 0.001;
     st.slideV = [st.dir[0] * speed * 0.25, st.dir[1] * speed * 0.25]; st.slide = [0, 0];
     if (st.col) { G.collision.remove(st.col); st.col = null; }
-    hole.setMatrixAt(i, m4.makeTranslation(st.x, 0.012, st.z)); hole.instanceMatrix.needsUpdate = true;
+    hole.setMatrixAt(i, m4.makeTranslation(st.x, st.y + 0.012, st.z)); hole.instanceMatrix.needsUpdate = true;
     st.plume?.(true);
-    G.events?.emit('impact', { pos: new THREE.Vector3(st.x, 0.8, st.z), normal: new THREE.Vector3(-st.dir[0], 0, -st.dir[1]), surface: 'metal' });
+    G.events?.emit('impact', { pos: new THREE.Vector3(st.x, st.y + 0.8, st.z), normal: new THREE.Vector3(-st.dir[0], 0, -st.dir[1]), surface: 'metal' });
   };
   const kick = (c, vx, vz) => {
     c.vx = vx; c.vz = vz; const l = Math.hypot(vx, vz) || 1; c.ax = vx / l; c.az = vz / l; c.tiltV = 4 + l * 0.6; c.moving = true;

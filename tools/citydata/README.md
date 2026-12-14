@@ -238,5 +238,7 @@ shipped data.
 - Between streets (inside blocks, parks and plazas) the surface is interpolated from the streets around it. The
   city's 2017 LiDAR bare-earth model (hosted by NOAA as `NYC_topobathy_BE_DEM_2017_9307`, with no access constraints listed; licence to be confirmed) would measure those
   areas directly and is the next source to evaluate.
-- The game loads the terrain but does not stand on it yet: the streets, buildings and ground collision are still
-  flat at y = 0 and the kerb height. Building the world on it is the next step (`godot/PORT.md`, "Terrain").
+- Streets and collision use the same terrain in the browser and Godot. Procedural buildings use their lot centre
+  heights and foundations that reach below the lowest sampled edge. Piers extend the shoreline grade and the water
+  plane is provisionally at 0 m NAVD88. Surveyed entrances, pier elevations and tides remain separate work.
+  See [Terrain in the Godot port](../../godot/PORT.md#terrain-scriptsworldterraingd) for the export and verification commands.

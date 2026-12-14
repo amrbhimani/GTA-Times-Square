@@ -11,7 +11,7 @@ const DIRS = [
   { k: 'S', d: [-1, 0], o: [0, 1] }, { k: 'W', d: [0, -1], o: [-1, 0] },
 ];
 
-export function buildLayout(level) {
+export function buildLayout(level, grid = null) {
   const eps = 0.01, R = R_CORNER;
   const findS = (axis, pred) => level.streets.find((s) => s.axis === axis && pred(s)) || null;
   const out = { blocks: [], corners: [], aprons: [], level };
@@ -80,8 +80,18 @@ export function buildLayout(level) {
       let v = r.s0 + t; if (closed) v = ((v % total) + total) % total;
       if (v >= 0 && v <= total) breaks.push(v);
     }
-    // long straight runs get an extra break every 12 m (keeps triangles sane)
-    for (const e of elems) if (e.type === 'line') { const n = Math.ceil(e.len / 12); for (let i = 1; i < n; i++) breaks.push(e.s0 + e.len * i / n); }
+    // Split kerbs at the same survey grid lines as the road. Keep the simpler flat-level layout.
+    for (const e of elems) if (e.type === 'line') {
+      if (grid) {
+        const axis = e.d[0] ? 0 : 1, origin = axis ? grid.z0 : grid.x0;
+        const a = Math.min(e.p0[axis], e.p1[axis]), b = Math.max(e.p0[axis], e.p1[axis]);
+        for (let i = Math.floor((a - origin) / grid.cellM) + 1; origin + i * grid.cellM < b; i++)
+          breaks.push(e.s0 + Math.abs(origin + i * grid.cellM - e.p0[axis]));
+      } else {
+        const n = Math.ceil(e.len / 12);
+        for (let i = 1; i < n; i++) breaks.push(e.s0 + e.len * i / n);
+      }
+    }
     breaks.sort((a, b2) => a - b2);
     const ss = []; for (const v of breaks) if (!ss.length || v - ss[ss.length - 1] > 1e-4) ss.push(v);
 
@@ -166,4 +176,30 @@ export function alleyMouths(level, street, side) {
     if (Math.abs(a.from - line) < 0.01 || Math.abs(a.to - line) < 0.01) out.push({ t: a.c, half: a.half, kerb });
   }
   return out;
+}
+
+// Only the lowered portions and the asphalt outside a rounded corner differ from
+// the road / sidewalk step. Export these few triangles from the same stations as
+// the mesh. Each triple is x, z, local height in millimetres. Ignore the tiny
+// bevel on the lip so a wheel sees a continuous ramp up to the pavement.
+export function kerbTriangles(layout) {
+  const triangles = [], H = layout.level.curbH;
+  const point = (x, z, h) => [Math.round(x * 1000), Math.round(z * 1000), Math.round(h * 1000)];
+  for (const { chain } of layout.blocks) {
+    let prev;
+    for (const a of chain.stations) {
+      const lip = point(a.x, a.z, a.h);
+      const back = point(a.x - a.nx * BAND, a.z - a.nz * BAND, H);
+      if (prev) {
+        if (a.h < H || prev.h < H) {
+          triangles.push([...prev.lip, ...lip, ...back], [...prev.lip, ...back, ...prev.back]);
+        }
+        if (a.e.type === 'arc') {
+          triangles.push([...point(...a.e.q, 0), ...point(prev.x, prev.z, 0), ...point(a.x, a.z, 0)]);
+        }
+      }
+      prev = { lip, back, h: a.h, x: a.x, z: a.z };
+    }
+  }
+  return triangles;
 }

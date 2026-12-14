@@ -17,7 +17,7 @@ export function makePolice(G, world) {
       if (d < 70) continue;
       const taken = units.some((u) => Math.hypot(u.v.pos.x - s.x, u.v.pos.z - s.z) < 14);
       if (taken) continue;
-      const hidden = !G.collision.lineOfSight({ x: s.x, y: 1.4, z: s.z }, { x: p.x, y: 1.4, z: p.z });
+      const hidden = !G.collision.lineOfSight({ x: s.x, y: G.groundY(s.x, s.z) + 1.4, z: s.z }, { x: p.x, y: p.y + 1.4, z: p.z });
       const score = (hidden ? 60 : 0) - Math.abs(d - 130) + rng() * 20;
       if (score > bs) { bs = score; best = s; }
     }
@@ -73,7 +73,7 @@ export function makePolice(G, world) {
     const v = u.v, c = v.controls, nav = world.nav;
     let aim = goal;
     const distGoal = Math.hypot(goal.x - v.pos.x, goal.z - v.pos.z);
-    const direct = distGoal < 55 && G.collision.lineOfSight({ x: v.pos.x, y: 0.7, z: v.pos.z }, { x: goal.x, y: 0.7, z: goal.z });
+    const direct = distGoal < 55 && G.collision.lineOfSight({ x: v.pos.x, y: v.pos.y + 0.7, z: v.pos.z }, { x: goal.x, y: G.groundY(goal.x, goal.z) + 0.7, z: goal.z });
     if (!direct) {
       const from = nav.nearestNode(v.pos.x, v.pos.z), to = nav.nearestNode(goal.x, goal.z);
       const path = nav.route(from, to);
@@ -96,7 +96,7 @@ export function makePolice(G, world) {
     if (stopDist && distGoal < stopDist + 14) target = Math.min(target, Math.max(0, (distGoal - stopDist) * 1.2));
     // Feelers: brake and steer around solid things ahead.
     const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
-    o3.set(v.pos.x + fx * 1.8, 0.7, v.pos.z + fz * 1.8);
+    o3.set(v.pos.x + fx * 1.8, v.pos.y + 0.7, v.pos.z + fz * 1.8);
     const ray = (ang, len) => { d3.set(Math.sin(v.heading + ang), 0, Math.cos(v.heading + ang)); const h = G.collision.raycast(o3, d3, len, { staticOnly: true, noGround: true }); return h ? h.dist : len; };
     const reach = 5 + Math.abs(v.speed) * 0.6;
     const ahead = ray(0, reach), left = ray(0.45, reach), rightD = ray(-0.45, reach);
@@ -132,7 +132,7 @@ export function makePolice(G, world) {
       if (u.state !== 'leave') { u.state = 'leave'; shutDoors(u); v.lights({ siren: false }); u.sirenLoop?.stop(); u.sirenLoop = null; u.leaveT = 0; for (const o of [...u.officers]) removeOfficer(o); }
       u.leaveT += dt; v.controls.throttle = 0; v.controls.brake = 0.5; v.controls.steer = 0;
       const d = Math.hypot(v.pos.x - pl.pos.x, v.pos.z - pl.pos.z);
-      if (u.leaveT > 25 || (d > 70 && !G.collision.lineOfSight({ x: v.pos.x, y: 1.3, z: v.pos.z }, { x: pl.pos.x, y: 1.3, z: pl.pos.z }))) removeUnit(u);
+      if (u.leaveT > 25 || (d > 70 && !G.collision.lineOfSight({ x: v.pos.x, y: v.pos.y + 1.3, z: v.pos.z }, { x: pl.pos.x, y: pl.pos.y + 1.3, z: pl.pos.z }))) removeUnit(u);
       return;
     }
     const onFoot = pl.mode === 'foot';

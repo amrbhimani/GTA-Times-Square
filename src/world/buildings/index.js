@@ -20,7 +20,7 @@ export async function create(G) {
   const level = G.level, uniforms = { uTime: { value: 0 }, uLit: { value: new THREE.Vector2(1, 1) } };
   G.tod?.on((p) => uniforms.uLit.value.set(p.glow.windows, p.glow.windowsOn), 'building windows');
   // One batch for the whole level: the lots ring the camera, so splitting them buys no culling and doubles the draw calls.
-  const bCore = new Batch(), bOuter = bCore;
+  const bCore = new Batch();
   const atl = makeAtlases(G);
   const state = { lights: [], steamVents: [], ac: [], store: null, doors: [], stats: {}, lots: [] };
 
@@ -39,10 +39,10 @@ export async function create(G) {
   }
 
   const advertCandidates = [];
-  const W0 = worldFrame(bCore);
   for (const lot of level.lots) {
     if (lot.custom) continue;                     // built by src/world/landmarks (a one-off, not a facade from the kit)
-    const B = lot.outer ? bOuter : bCore, lod = lot.outer || (G.params.wslod && lot.district === 'west_side') ? 1 : 0;
+    const B = new Batch(bCore.map, lot.grade), W0 = worldFrame(B);
+    const lod = lot.outer || (G.params.wslod && lot.district === 'west_side') ? 1 : 0;
     const r = G.rng.fork('bld_' + lot.id + '_' + lot.seed);
     const S0 = STYLES[lot.style] || STYLES.brick_commercial, S1 = level.variety ? varyStyle(S0, G.rng.fork('vary_' + lot.id + '_' + lot.seed)) : S0;
     // (lot.litK: a lot may have fewer windows lit than its style, as the west side does toward the river)
@@ -73,6 +73,7 @@ export async function create(G) {
     const info = {};
     for (let i = 0; i < 4; i++) {
       const f = FACES[i], F = frames[f], kind = kinds[f];
+      if (lot.footing != null) F.faceD('concrete_dirty', 0, 0, F.len, lot.footing - B.grade, 0);
       // Seen from outside, the face to the left of this one is the next in S,E,N,W order reversed.
       const left = FACES[(i + 3) % 4], right = FACES[(i + 1) % 4];
       const opt = { lod, extL: exposed(left), extR: exposed(right), kind, isMain: f === main, face: f, mainFrame: frames[main], main };
@@ -105,11 +106,11 @@ export async function create(G) {
       const n = Math.max(2, Math.ceil((lot.maxZ - lot.minZ) / 5)), xd = (z) => dg.xN + (dg.xS - dg.xN) * (z - lot.minZ) / (lot.maxZ - lot.minZ);
       for (let i = 0; i < n; i++) {
         const z0 = lot.minZ + (lot.maxZ - lot.minZ) * i / n, z1 = lot.minZ + (lot.maxZ - lot.minZ) * (i + 1) / n;
-        const box = { minX: lot.minX, maxX: lot.maxX, minZ: z0, maxZ: z1, y0: 0, y1: lot.height, tag: 'building', ref: lot };
+        const box = { minX: lot.minX, maxX: lot.maxX, minZ: z0, maxZ: z1, y0: lot.footing ?? 0, y1: B.grade + lot.height, tag: 'building', ref: lot };
         if (dg.f === 'W') box.minX = Math.max(xd(z0), xd(z1)); else box.maxX = Math.min(xd(z0), xd(z1));
         G.collision.addBox(box);
       }
-    } else G.collision.addBox({ minX: lot.minX, maxX: lot.maxX, minZ: lot.minZ, maxZ: lot.maxZ, y0: 0, y1: lot.height, tag: 'building', ref: lot });
+    } else G.collision.addBox({ minX: lot.minX, maxX: lot.maxX, minZ: lot.minZ, maxZ: lot.maxZ, y0: lot.footing ?? 0, y1: B.grade + lot.height, tag: 'building', ref: lot });
   }
   makeExtras({ G, B: bCore, r: G.rng.fork('bld_advert'), atl, state }).wallAdvert(advertCandidates);
 
@@ -157,7 +158,7 @@ export async function create(G) {
   const tris = bCore.tris() + state.ac.length * 12;
   const api = {
     group, meshes, lots: state.lots, lights: state.lights, steamVents: state.steamVents, doors: state.doors, adverts: state.advert || [],
-    store: state.store || { door: new THREE.Vector3(level.store.door.x, level.curbH, level.store.door.z), inside: new THREE.Vector3(level.store.door.x, level.curbH, level.store.door.z - 4) },
+    store: state.store || { door: new THREE.Vector3(level.store.door.x, G.gradeY(level.store.door.x, level.store.door.z) + level.curbH, level.store.door.z), inside: new THREE.Vector3(level.store.door.x, G.gradeY(level.store.door.x, level.store.door.z) + level.curbH, level.store.door.z - 4) },
     stats: { triangles: tris, meshes: meshes.length + (state.ac.length ? 1 : 0), lots: level.lots.length, acUnits: state.ac.length, lights: state.lights.length },
     update(dt) { uniforms.uTime.value += dt; G.world.billboards?.update(dt); G.world.landmarks?.update?.(dt); },
   };

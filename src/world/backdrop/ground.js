@@ -165,9 +165,18 @@ export function makeGround(G, uniforms, sceneFog) {
   if (c?.west != null) { quads[0].push(wy); }
   const P = [], I = [];
   for (const [x0, x1, z0, z1, y = -0.02] of quads) {
-    const i = P.length / 3;
-    P.push(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0);
-    I.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    const water = x1 === B.minX && c?.west != null;
+    const vertical = x0 === B.maxX || x1 === B.minX;
+    const a = vertical ? z0 : x0, b = vertical ? z1 : x1;
+    const step = !water && G.terrain ? G.terrain.cellM : b - a;
+    const vertex = (x, z) => P.push(x, water ? y : y + G.gradeY(x, z), z);
+    for (let t = a; t < b; t += step) {
+      const next = Math.min(t + step, b), i = P.length / 3;
+      const left = vertical ? x0 : t, right = vertical ? x1 : next;
+      const near = vertical ? t : z0, far = vertical ? next : z1;
+      vertex(left, near); vertex(left, far); vertex(right, far); vertex(right, near);
+      I.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));

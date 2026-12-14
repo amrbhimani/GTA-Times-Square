@@ -6,7 +6,9 @@ import * as THREE from 'three';
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _nm = new THREE.Matrix3();
 
 export class Buf {
-  constructor({ uv = false, color = false } = {}) {
+  constructor({ uv = false, color = false, gradeY = null, grid = null } = {}) {
+    this.gradeY = gradeY;
+    this.grid = grid;
     this.p = []; this.n = []; this.i = [];
     this.uv = uv ? [] : null; this.c = color ? [] : null;
     this.count = 0;
@@ -14,6 +16,17 @@ export class Buf {
     this.col = [1, 1, 1, 1];
   }
   v(x, y, z, nx = 0, ny = 1, nz = 0, u = 0, w = 0) {
+    if (this.gradeY) {
+      const grade = this.gradeY;
+      y += grade(x, z);
+      // Inverse transpose of the local shear, including the rolled edge of a kerb.
+      if (ny) {
+        nx -= ny * (grade(x + 0.5, z) - grade(x - 0.5, z));
+        nz -= ny * (grade(x, z + 0.5) - grade(x, z - 0.5));
+        const inv = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+        nx *= inv; ny *= inv; nz *= inv;
+      }
+    }
     this.p.push(x, y, z); this.n.push(nx, ny, nz);
     if (this.uv) this.uv.push(u, w);
     if (this.c) this.c.push(this.col[0], this.col[1], this.col[2], this.col[3]);
@@ -40,6 +53,24 @@ export class Buf {
   // Axis-aligned horizontal rectangle at height y (normal up). uv maps to the rect [u0,v0,u1,v1].
   rectY(x0, z0, x1, z1, y, uvr = null) {
     const u = uvr || [0, 0, 1, 1];
+    if (this.grid) {
+      if (x0 >= x1 || z0 >= z1) return;
+      // Shared grid lines across adjacent strips. Half cells limit the error between
+      // the two planar triangles and the bilinear surface under millimetre-thick paint.
+      const { x0: ox, z0: oz, cellM } = this.grid, step = cellM / 2;
+      const axis = (a, b, origin) => {
+        const cuts = [a];
+        for (let i = Math.floor((a - origin) / step) + 1; origin + i * step < b; i++) cuts.push(origin + i * step);
+        cuts.push(b);
+        return cuts;
+      };
+      const xs = axis(x0, x1, ox), zs = axis(z0, z1, oz), stride = xs.length;
+      for (const z of zs) for (const x of xs) {
+        const i = this.v(x, y, z, 0, 1, 0, u[0] + (x - x0) / (x1 - x0) * (u[2] - u[0]), u[1] + (z - z0) / (z1 - z0) * (u[3] - u[1]));
+        if (x > x0 && z > z0) this.quad(i - stride - 1, i - 1, i, i - stride);
+      }
+      return;
+    }
     this.flat([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], [0, 1, 0], [[u[0], u[1]], [u[0], u[3]], [u[2], u[3]], [u[2], u[1]]]);
   }
   // Oriented horizontal rectangle: centre (cx, cz), half-extent a along direction (dx, dz), half-extent b across.
@@ -80,10 +111,20 @@ export class Buf {
   }
 }
 
+const SURFACES = new Set(['asphalt_wet', 'curb', 'sidewalk_concrete', 'alley_concrete', '@plaza',
+  'road_paint_white', 'road_paint_yellow', '@tar', '@patch', '@iron', '@wet', '@leaves', '@void', 'cast_iron', 'soil_planter']);
+
 // A set of named buffers, one per material.
 export class Bufs {
-  constructor() { this.map = new Map(); }
-  get(name, opts) { let b = this.map.get(name); if (!b) { b = new Buf(opts); this.map.set(name, b); } return b; }
+  constructor(G) { this.map = new Map(); this.G = G; }
+  get(name, opts) {
+    if (!this.map.has(name)) {
+      // Furniture is rigid and positioned at its foot. Surface layers follow every vertex.
+      const grid = this.G?.terrain && SURFACES.has(name) ? this.G.terrain : null;
+      this.map.set(name, new Buf({ ...opts, grid, gradeY: grid ? this.G.gradeY : null }));
+    }
+    return this.map.get(name);
+  }
 }
 
 // Surface from a grid of points pts[row][col] = [x,y,z]; smooth normals from neighbours.

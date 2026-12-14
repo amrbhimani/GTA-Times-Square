@@ -21,9 +21,17 @@ func _initialize() -> void:
 		if t == null:
 			out.append(null)
 			continue
+		# An optional level exercises the complete gameplay query with this same test asset.
+		var world: CollisionWorld
+		if c.has("level"):
+			world = CollisionWorld.new()
+			world.configure_ground_from_level(c.level)
+			world.terrain = t
 		var ys: Array = []
 		for p in c["points"]:
-			var y := t.height_at(float(p[0]) / 256.0, float(p[1]) / 256.0)
+			var x := float(p[0]) / 256.0
+			var z := float(p[1]) / 256.0
+			var y := world.ground_height(x, z) if world else t.height_at(x, z)
 			ys.append(null if is_nan(y) else y)
 		out.append(ys)
 	var f := FileAccess.open(a[1], FileAccess.WRITE)

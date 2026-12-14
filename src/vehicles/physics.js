@@ -167,7 +167,7 @@ function reportHit(v, sys, impact, nx, nz, x, z, other) {
   const p = v.ph;
   if (impact < 1.2 || p.hitCool > 0) return;
   p.hitCool = 0.22; p.lastImpact = impact;
-  v.damage(impact * 1.5, _p.set(x, 0.5, z));
+  v.damage(impact * 1.5, _p.set(x, v.pos.y + 0.5, z));
   _n.set(nx, 0, nz);
   if (v.onHit) { try { v.onHit({ speed: impact, normal: _n.clone(), other }); } catch (e) { console.error('[vehicles] onHit threw: ' + (e && e.stack || e)); } }
   sys.G.events.emit('vehicle_hit', { vehicle: v, speed: impact, other, pos: _p.clone(), normal: _n.clone() });
