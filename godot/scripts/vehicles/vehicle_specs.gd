@@ -36,6 +36,9 @@ static func _build() -> void:
 	var taxi := sedan.duplicate()
 	taxi["style"] = "taxi"
 	taxi["fixedColor"] = 12
+	# the taxi's model is built in Blender (tools/cars/blender/designs/taxi.py: published dimensions of the full-size
+	# body-on-frame sedan it copies); these match its export (godot/data/vehicles/taxi.json "spec")
+	taxi.merge({"L": 5.385, "W": 1.986, "H": 1.443, "wb": 2.913, "fo": 1.0792, "wr": 0.3382, "tw": 0.225, "bPillarZ": -0.16}, true)
 	_specs["taxi"] = taxi
 	var cruiser := sedan.duplicate()
 	cruiser["style"] = "cruiser"

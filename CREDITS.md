@@ -21,6 +21,16 @@ The real-world map data (building footprints and heights, tax lots, street centr
 - **Font** (`public/assets/ui/fonts/ChangaOne-Regular.ttf`): Changa One by Eduardo Tunni, under the SIL Open Font License 1.1 ([licence text](public/assets/ui/fonts/ChangaOne-OFL.txt)).
 - **Title artwork** (`public/assets/ui/times-square-title.webp`): made for this game, in the style of the Grand Theft Auto logo. Grand Theft Auto is a trademark of Take-Two Interactive.
 
+## Car models
+
+The taxi (`public/assets/vehicles/taxi/`) is modelled in Blender by `tools/cars` for this game. It copies the shape of the full-size sedan New York ran as its yellow cab in the 2000s, with no maker's name, badge or logo; its livery is the game's own. `tools/cars/refs/sources.json` lists every reference.
+
+- **Blueprint** traced for the body's profile: [2004 sedan blueprint](https://getoutlines.com/blueprints/5906/2004-ford-crown-victoria-sedan-blueprints). Image source: Outlines (getoutlines.com), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The drawing itself is not shipped.
+- **Dimensions** from published specifications ([auto-data.net](https://www.auto-data.net/en/ford-crown-victoria-p7-facelift-2003-generation-7218), [Edmunds](https://www.edmunds.com/ford/crown-victoria/2003/features-specs/?sub=sedan), [Kelley Blue Book](https://www.kbb.com/ford/crown-victoria/2003/specs/)) and the tyre size from [Goodyear](https://www.goodyear.com/en-us/vehicles/Ford/Crown-Victoria/2003/Police-Interceptor).
+- **Roof-sign lettering** is meshed from Inter by Rasmus Andersson, the font Blender ships, under the [SIL Open Font License 1.1](https://github.com/rsms/inter/blob/master/LICENSE.txt).
+
+Ford and Crown Victoria are trademarks of Ford Motor Company, named here only to identify the references; the game does not use them.
+
 ## The lead
 
 The playable lead (`public/assets/characters/hero/lead.glb`) and his animation clips (`public/assets/characters/anim/ual1.glb`, `ual2.glb`) are built by `tools/lead` from the files pinned in `tools/lead/lock.json`. Licences come from each asset's own file header (tools/lead/README.md, "Licences").

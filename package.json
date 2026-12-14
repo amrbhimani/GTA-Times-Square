@@ -13,6 +13,7 @@
     "godot:run": "godot --path godot",
     "godot:edit": "godot --path godot -e",
     "godot:export": "node tools/godot-export/run.mjs",
+    "cars:build": "blender -b --factory-startup --python tools/cars/blender/export.py -- --car taxi",
     "godot:build": "godot --headless --path godot --script res://tools/build_world.gd",
     "godot:export:check": "node tools/godot-export/check.mjs",
     "mocap:fetch": "node tools/mocap/fetch.mjs",

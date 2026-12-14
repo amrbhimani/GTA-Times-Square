@@ -3,6 +3,43 @@
 // extras, lower levels of detail) and writes them in the car's LOCAL frame: origin on the ground at the footprint
 // centre, car faces +Z, heading 0, chassis at rest.
 import { SPECS, COLORS } from '/src/vehicles/specs.js';
+import { DECAL } from '/src/vehicles/details.js';
+
+// Cars built in Blender (tools/cars/README.md) are listed in public/assets/vehicles/index.json. Such a type takes its
+// meshes, anchors, wheels, extras and levels of detail from that model (same layout as this exporter writes); the spec,
+// physics, paint, plates and lamp materials stay the game's own, and each mesh's slot picks the game material.
+const AUTHORED = '/assets/vehicles/';
+async function fetchOk(url, kind) {
+  const r = await fetch(url);
+  const ct = r.headers.get('content-type') || '';
+  if (!r.ok || (kind === 'json' && !/json/.test(ct))) throw new Error(`[export] ${url}: HTTP ${r.status} ${ct} (run pnpm cars:build)`);
+  return kind === 'json' ? r.json() : r.arrayBuffer();
+}
+async function loadAuthored() {
+  const idx = await fetchOk(AUTHORED + 'index.json', 'json');
+  if (idx.version !== 1) throw new Error(`[export] ${AUTHORED}index.json: version ${idx.version}, this exporter reads 1`);
+  const out = {};
+  for (const [type, e] of Object.entries(idx.models)) {
+    const j = await fetchOk(AUTHORED + e.json, 'json');
+    if (j.version !== 1 || j.type !== type) throw new Error(`[export] ${AUTHORED}${e.json}: version ${j.version} type ${j.type}, want 1 / ${type}`);
+    out[type] = { j, bin: await fetchOk(AUTHORED + e.json.replace(/[^/]*$/, j.file), 'bin') };
+  }
+  return out;
+}
+// one mesh entry of an authored model as a BufferGeometry; a decal's uv (0..1 over its lettering, slot 'decal:<cell>')
+// goes into that cell of the decal atlas (DECAL, src/vehicles/details.js)
+function authoredGeometry(THREE, A, i) {
+  const m = A.j.meshes[i], g = new THREE.BufferGeometry();
+  for (const a of m.attributes) g.setAttribute(a.name, new THREE.BufferAttribute(new Float32Array(A.bin, a.offset, m.vertexCount * a.itemSize).slice(), a.itemSize));
+  if (m.slot.startsWith('decal:')) {
+    const r = DECAL[m.slot.slice(6)], uv = g.attributes.uv;
+    if (!r) throw new Error(`[export] ${A.j.type}: decal cell '${m.slot}' is not in DECAL (src/vehicles/details.js)`);
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, r[0] + (r[2] - r[0]) * uv.getX(k), r[1] + (r[3] - r[1]) * uv.getY(k));
+  }
+  const I = m.index.type === 'u16' ? Uint16Array : Uint32Array;
+  g.setIndex(new THREE.BufferAttribute(new I(A.bin, m.index.offset, m.indexCount), 1));
+  return g;
+}
 
 // emissive intensities applyLights() (src/vehicles/vehicle.js) sets on the lamp materials, per state
 const LAMP_STATES = {
@@ -32,10 +69,14 @@ export async function exportVehicles(ctx) {
   if (!V) { log('[export] no vehicles module'); return; }
   const types = V.types.filter((t) => SPECS[t] && !SPECS[t].meshy);
   const index = { version: 1, types: [], colors: plain(COLORS), lampStates: LAMP_STATES, lights: LIGHTS };
+  const authored = await loadAuthored();
+  for (const t of Object.keys(authored)) if (!types.includes(t)) throw new Error(`[export] ${AUTHORED}index.json lists '${t}', not a vehicle type of the game`);
   for (const type of types) {
     const v = V.spawn(type, { x: 0, z: 0, heading: 0, color: 1, parked: false });
     try {
-      const sys = v.sys, M = sys.mats, mdl = sys.model(type), spec = v.spec;
+      const sys = v.sys, M = sys.mats, mdl = sys.model(type);
+      if (authored[type]) { await exportAuthored(ctx, { v, type, A: authored[type], index }); continue; }
+      const spec = v.spec;
       const sp = mdl.split();
       const meshes = [], secs = [], span = [];
       const addMesh = (info, geo, range) => {
@@ -104,14 +145,9 @@ export async function exportVehicles(ctx) {
       const out = {
         version: 1, type, file: `vehicles/${type}.bin`,
         frame: 'local: origin on the ground at the footprint centre, car faces +Z, +X is the car\'s left, chassis at rest, doors shut',
-        dims: plain(v.dims), spec: plain(spec), physics: plain(v.ph), isPolice: !!v.isPolice,
-        colorIndex: v.colorIndex, fixedColor: spec.fixedColor ?? null,
-        paint: { palette: 'index.json colors; the paint material of this export is colour ' + COLORS[v.colorIndex].name, material: mid(hiMat('paint'), 'veh_paint'), instancedMaterial: mid(M.paintInstanced, 'veh_paint_instanced') },
-        plate: { atlas: '8x8 plates; the plate meshes carry 0..1 uv for one plate, a car uses cell (plateIndex % 8, plateIndex / 8 % 8)', litMaterial: mid(v.plateMat, 'veh_plate_lit') },
+        dims: plain(v.dims), spec: plain(spec), ...gameRecord(ctx, v, type, mid, hiMat),
         anchors: plain(A), wheelPlacements: A.wheels.map((a) => ({ x: a.x, z: a.z, front: !!a.front, radius: a.r || spec.wr, axle: a.front || !mdl.wheelR ? 'front' : 'rear', baseYaw: a.x < 0 ? Math.PI : 0, spinSign: a.x < 0 ? -1 : 1 })),
-        wheelMeshes, steer: { visLock: spec.visLock ?? 1 },
-        lampMaterials: Object.fromEntries(Object.entries(v.lampMats).filter(([, m]) => m && m.isMaterial).map(([k, m]) => [k, mid(m, 'veh_lamp_' + k)])),
-        extras, lods, meshes,
+        wheelMeshes, extras, lods, meshes,
       };
       await sendText(`vehicles/${type}.json`, out);
       index.types.push({ type, json: `vehicles/${type}.json`, bin: `vehicles/${type}.bin`, meshes: meshes.length, tris: (meshes.filter((m) => m.role === 'body' || m.role === 'wheel').reduce((a, m) => a + m.indexCount, 0) / 3) | 0, police: !!v.isPolice });
@@ -120,4 +156,80 @@ export async function exportVehicles(ctx) {
   }
   await sendText('vehicles/index.json', index);
   stats.vehicles = index.types.length;
+}
+
+// the parts of the vehicle record that come from the game whatever built the model
+function gameRecord(ctx, v, type, mid, hiMat) {
+  const { plain } = ctx, M = v.sys.mats, spec = v.spec;
+  return {
+    physics: plain(v.ph), isPolice: !!v.isPolice, colorIndex: v.colorIndex, fixedColor: spec.fixedColor ?? null,
+    paint: { palette: 'index.json colors; the paint material of this export is colour ' + COLORS[v.colorIndex].name, material: mid(hiMat('paint'), 'veh_paint'), instancedMaterial: mid(M.paintInstanced, 'veh_paint_instanced') },
+    plate: { atlas: '8x8 plates; the plate meshes carry 0..1 uv for one plate, a car uses cell (plateIndex % 8, plateIndex / 8 % 8)', litMaterial: mid(v.plateMat, 'veh_plate_lit') },
+    steer: { visLock: spec.visLock ?? 1 },
+    lampMaterials: Object.fromEntries(Object.entries(v.lampMats).filter(([, m]) => m && m.isMaterial).map(([k, m]) => [k, mid(m, 'veh_lamp_' + k)])),
+  };
+}
+
+// a type built in Blender: its meshes from the model, each slot drawn with the game material of that slot
+async function exportAuthored(ctx, { v, type, A, index }) {
+  const { THREE, log, stats, plain, materialId, packGeometry, layout, sendText, write, r6 } = ctx;
+  const M = v.sys.mats, j = A.j;
+  const meshes = [], secs = [], span = [];
+  const mid = (mat, hint) => (mat ? materialId(mat, hint) : null);
+  const hiMat = (name) => v.hi.children.find((m) => m.isMesh && m.name === name)?.material;
+  const slotOf = (slot) => (slot.startsWith('decal:') ? 'decal' : slot);
+  const matFor = (s0) => {
+    const slot = slotOf(s0), m = hiMat(slot) || v.lampMats[slot] || M[slot];
+    if (!m || !m.isMaterial) throw new Error(`[export] ${type}: the model's slot '${slot}' is not a material of the game (src/vehicles/materials.js)`);
+    return m;
+  };
+  // (the levels of detail have no cabin: their glass is the darker one, as the procedural cars' are)
+  const lodMat = (slot, far) => (slot === 'glass' ? M.glass : far && slot === 'paint' ? M.paintInstanced : far && slot === 'plate' ? M.plateInstanced : matFor(slot));
+  const remap = new Map();          // model mesh index -> exported mesh index
+  const add = (i, info) => {
+    const m = j.meshes[i], pk = packGeometry([{ geo: authoredGeometry(THREE, A, i), range: null }], false);
+    const start = secs.length;
+    secs.push(...pk.blobs, { array: pk.index });
+    span.push({ start, n: pk.blobs.length, pk });
+    remap.set(i, meshes.length);
+    meshes.push({ ...info, slot: slotOf(m.slot), vertexCount: pk.vertexCount, indexCount: pk.indexCount, bbox: pk.bbox.map(r6) });
+  };
+  j.meshes.forEach((m, i) => {
+    if (m.role === 'body') add(i, { role: 'body', material: mid(matFor(m.slot), 'veh_' + slotOf(m.slot)) });
+    else if (m.role === 'door') add(i, { role: 'door', door: m.door, material: mid(matFor(m.slot), 'veh_' + slotOf(m.slot)) });
+  });
+  const wheelMeshes = {};
+  for (const [axle, parts] of Object.entries(j.wheelMeshes)) {
+    wheelMeshes[axle] = {};
+    for (const [part, i] of Object.entries(parts)) {
+      wheelMeshes[axle][part] = meshes.length;
+      add(i, { role: 'wheel', axle, part, material: mid(matFor(j.meshes[i].slot), 'veh_wheel_' + part) });
+    }
+  }
+  const extras = j.extras.map((ex) => ({ name: ex.name, pivot: ex.pivot, meshes: ex.meshes.map((i) => { add(i, { role: 'extra', extra: ex.name, material: mid(matFor(j.meshes[i].slot), 'veh_' + j.meshes[i].slot) }); return remap.get(i); }) }));
+  const lods = j.lods.map((lod) => ({ name: lod.name, tris: lod.tris, meshes: lod.meshes.map((i) => {
+    const slot = j.meshes[i].slot;
+    add(i, { role: lod.name, material: mid(lodMat(slot, lod.name === 'lod_far'), 'veh_' + lod.name + '_' + slotOf(slot)) });
+    return remap.get(i);
+  }) }));
+  const L = layout(secs);
+  span.forEach((sp, k) => {
+    meshes[k].attributes = sp.pk.blobs.map((b, q) => ({ name: b.name, itemSize: b.itemSize, type: b.type, offset: L.pos[sp.start + q], normalized: b.normalized }));
+    meshes[k].index = { type: sp.pk.itype, offset: L.pos[sp.start + sp.n] };
+  });
+  await write(`vehicles/${type}.bin`, L.buf);
+  stats.bytes += L.buf.byteLength;
+  // the spec's size follows the model (Godot's vehicle_specs.gd carries the same numbers for physics)
+  const d = j.dims, an = j.anchors, zF = Math.max(...j.wheelPlacements.map((w) => w.z));
+  const spec = { ...plain(v.spec), L: d.length, W: d.width, H: d.height, wb: d.wheelbase, wr: d.wheelRadius, tw: d.tyreWidth, fo: r6(d.length / 2 - zF), bPillarZ: an.zBp };
+  const out = {
+    version: 1, type, file: `vehicles/${type}.bin`, source: j.source, lampsModelled: true,
+    frame: j.frame + ', chassis at rest',
+    dims: { length: d.length, width: d.width, height: d.height, wheelbase: d.wheelbase }, spec,
+    ...gameRecord(ctx, v, type, mid, hiMat),
+    anchors: an, wheelPlacements: j.wheelPlacements, wheelMeshes, extras, lods, meshes,
+  };
+  await sendText(`vehicles/${type}.json`, out);
+  index.types.push({ type, json: `vehicles/${type}.json`, bin: `vehicles/${type}.bin`, meshes: meshes.length, tris: (meshes.filter((m) => m.role === 'body' || m.role === 'wheel').reduce((a, m) => a + m.indexCount, 0) / 3) | 0, police: !!v.isPolice, authored: true });
+  log(`[export] vehicle ${type} (built in Blender): ${meshes.length} meshes, ${(L.buf.byteLength / 1024).toFixed(0)} KB`);
 }

@@ -260,6 +260,10 @@ left, heading 0, chassis at rest, doors shut, wheels at ride height; same bin la
   `aColor` (linear rgb) / `aFlake` / `aPlate`. `plate`: the plate meshes' uv cover one plate; the plate atlas is 8x8, a car uses cell
   (plateIndex % 8, plateIndex / 8 % 8) (`Vehicle`/`plateGeometry`).
 - `extras[]`: `{name, pivot, meshes: [mesh index]}`; `lods[]`: `{name, meshes, tris}`.
+- A type built in Blender (`tools/cars/README.md`; listed in `public/assets/vehicles/index.json`) has the same layout, plus `source` (its
+  design file) and `lampsModelled: true` (its lamps have real reflectors and lenses, so the lamp shader adds no inner structure). Its
+  wheels have parts `tyre rim cap disc caliper`, its `steer` extra is the steering wheel, and `spec`'s size (`L W H wb wr tw fo bPillarZ`)
+  is the model's.
 
 ### Characters: `characters/`
 

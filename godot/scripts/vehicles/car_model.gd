@@ -336,8 +336,11 @@ func _lamp_material(slot: String, id: String) -> Material:
 		var sm: Variant = _custom_script().call("car_lamp", Vector3(c[0], c[1], c[2]), Vector3(e[0], e[1], e[2]), 0.0)
 		if sm is ShaderMaterial:
 			# the lamp's inner structure (car_lamp.gdshader): light-guide bars in the tail, brake, running, reverse and
-			# indicator lamps, a faceted reflector round each headlamp's centre
+			# indicator lamps, a faceted reflector round each headlamp's centre; none for a car whose model has its
+			# lamps' insides (the export's lampsModelled: tools/cars)
 			var mat := sm as ShaderMaterial
+			if _lamps_modelled:
+				return mat
 			if slot in ["lamp_tail", "lamp_brake", "lamp_drl", "lamp_rev", "lamp_ind"]:
 				mat.set_shader_parameter("structure", 1)
 			elif slot == "lamp_head":
@@ -357,6 +360,7 @@ func _build() -> void:
 	var j: Dictionary = data["json"]
 	spec = j["spec"]
 	_anchors = j["anchors"]
+	_lamps_modelled = bool(j.get("lampsModelled", false))
 	_seq += 1
 	_siren_t = _seq * 0.37
 	paint_mat = make_paint(color_index)
@@ -454,6 +458,7 @@ func _build() -> void:
 	_apply_instance_params()
 
 var _vis_lock: float = 1.0
+var _lamps_modelled := false     # the model has reflectors and lenses: the lamp shader adds no inner structure
 var _steer_axis: Vector3 = Vector3(0, 0.4, 0.9).normalized()
 var hi_shut: Node3D
 var hi_split: Node3D

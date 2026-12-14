@@ -1,0 +1,2828 @@
+{
+ "version": 1,
+ "type": "taxi",
+ "file": "model.bin",
+ "source": "tools/cars/blender/designs/taxi.py, built by tools/cars/blender/export.py",
+ "frame": "local: origin on the ground at the footprint centre, car faces +Z, +X is the car's left, doors shut",
+ "dims": {
+  "length": 5.385,
+  "width": 1.986,
+  "height": 1.443,
+  "wheelbase": 2.913,
+  "trackF": 1.61,
+  "trackR": 1.666,
+  "wheelRadius": 0.3382,
+  "tyreWidth": 0.225
+ },
+ "anchors": {
+  "head": [
+   [
+    0.64037,
+    0.73541,
+    2.46692
+   ],
+   [
+    -0.64037,
+    0.73541,
+    2.46692
+   ]
+  ],
+  "tail": [
+   [
+    0.77145,
+    0.85487,
+    -2.44713
+   ],
+   [
+    -0.77145,
+    0.85487,
+    -2.44713
+   ]
+  ],
+  "tailY": [
+   0.72346,
+   0.98627
+  ],
+  "tailXi": 0.62145,
+  "plateF": 0.476,
+  "plateR": 0.82,
+  "steer": [
+   0.4,
+   0.92303,
+   0.26214,
+   -0.4
+  ],
+  "seat": [
+   0.4,
+   1.15,
+   -0.08001
+  ],
+  "sign": [
+   0.0,
+   1.58361,
+   -0.03791
+  ],
+  "wheels": [
+   {
+    "x": 0.805,
+    "z": 1.61329,
+    "front": true
+   },
+   {
+    "x": -0.805,
+    "z": 1.61329,
+    "front": true
+   },
+   {
+    "x": 0.833,
+    "z": -1.29971,
+    "front": false
+   },
+   {
+    "x": -0.833,
+    "z": -1.29971,
+    "front": false
+   }
+  ],
+  "zF": 2.6925,
+  "zR": -2.6925,
+  "W2": 0.993,
+  "zBp": -0.16001,
+  "beltY": 1.00303,
+  "door": {
+   "zHinge": 0.97377,
+   "zRear": -0.16001,
+   "yHinge": 0.0,
+   "xHinge": 0.96113,
+   "handle": [
+    0.98826,
+    0.92953,
+    -0.05536
+   ],
+   "pull": [
+    0.83826,
+    0.84953,
+    0.16464
+   ],
+   "len": 1.13379
+  }
+ },
+ "wheelPlacements": [
+  {
+   "x": 0.805,
+   "z": 1.6132872667015523,
+   "front": true,
+   "radius": 0.3382,
+   "axle": "front",
+   "baseYaw": 0.0,
+   "spinSign": 1
+  },
+  {
+   "x": -0.805,
+   "z": 1.6132872667015523,
+   "front": true,
+   "radius": 0.3382,
+   "axle": "front",
+   "baseYaw": 3.141592653589793,
+   "spinSign": -1
+  },
+  {
+   "x": 0.833,
+   "z": -1.2997127332984475,
+   "front": false,
+   "radius": 0.3382,
+   "axle": "front",
+   "baseYaw": 0.0,
+   "spinSign": 1
+  },
+  {
+   "x": -0.833,
+   "z": -1.2997127332984475,
+   "front": false,
+   "radius": 0.3382,
+   "axle": "front",
+   "baseYaw": 3.141592653589793,
+   "spinSign": -1
+  }
+ ],
+ "wheelMeshes": {
+  "front": {
+   "tyre": 27,
+   "rim": 28,
+   "cap": 29,
+   "disc": 30,
+   "caliper": 31
+  }
+ },
+ "extras": [
+  {
+   "name": "steer",
+   "pivot": [
+    0.4,
+    0.92303,
+    0.26214
+   ],
+   "meshes": [
+    26
+   ]
+  }
+ ],
+ "lods": [
+  {
+   "name": "lod_mid",
+   "meshes": [
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45
+   ],
+   "tris": 20098
+  },
+  {
+   "name": "lod_far",
+   "meshes": [
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53
+   ],
+   "tris": 7416
+  }
+ ],
+ "stats": {
+  "nearTris": 50416,
+  "wheelTris": 5090,
+  "nearTrisFourWheels": 65686
+ },
+ "meshes": [
+  {
+   "role": "body",
+   "slot": "clear",
+   "vertexCount": 744,
+   "indexCount": 3048,
+   "bbox": [
+    -0.984759,
+    0.650771,
+    2.095424,
+    0.984759,
+    0.820119,
+    2.569957
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 0,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 8928,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 17856,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 26784,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 32736
+   }
+  },
+  {
+   "role": "body",
+   "slot": "glass",
+   "vertexCount": 880,
+   "indexCount": 3222,
+   "bbox": [
+    -0.91215,
+    0.984727,
+    -1.634982,
+    0.91215,
+    1.429029,
+    0.985813
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 38832,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 49392,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 59952,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 70512,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 77552
+   }
+  },
+  {
+   "role": "body",
+   "slot": "lamp_brake",
+   "vertexCount": 324,
+   "indexCount": 1188,
+   "bbox": [
+    -0.930236,
+    0.719456,
+    -2.531767,
+    0.930236,
+    0.990961,
+    -2.321401
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 83996,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 87884,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 91772,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 95660,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 98252
+   }
+  },
+  {
+   "role": "body",
+   "slot": "lamp_head",
+   "vertexCount": 661,
+   "indexCount": 1608,
+   "bbox": [
+    -0.97894,
+    0.651838,
+    2.159228,
+    0.97894,
+    0.816572,
+    2.55153
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 100628,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 108560,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 116492,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 124424,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 129712
+   }
+  },
+  {
+   "role": "body",
+   "slot": "lamp_ind",
+   "vertexCount": 120,
+   "indexCount": 276,
+   "bbox": [
+    -0.981874,
+    0.678569,
+    2.141082,
+    0.981874,
+    0.771269,
+    2.36636
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 132928,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 134368,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 135808,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 137248,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 138208
+   }
+  },
+  {
+   "role": "body",
+   "slot": "lamp_rev",
+   "vertexCount": 114,
+   "indexCount": 312,
+   "bbox": [
+    -0.731447,
+    0.71946,
+    -2.566175,
+    0.731447,
+    0.78846,
+    -2.486322
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 138760,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 140128,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 141496,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 142864,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 143776
+   }
+  },
+  {
+   "role": "body",
+   "slot": "lamp_tail",
+   "vertexCount": 40,
+   "indexCount": 72,
+   "bbox": [
+    -0.937214,
+    0.71946,
+    -2.33879,
+    0.937214,
+    0.734596,
+    -2.321442
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 144400,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 144880,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 145360,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 145840,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 146160
+   }
+  },
+  {
+   "role": "body",
+   "slot": "matte",
+   "vertexCount": 34248,
+   "indexCount": 109464,
+   "bbox": [
+    -0.996635,
+    0.19,
+    -2.705032,
+    0.996619,
+    1.475612,
+    2.697944
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 146304,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 557280,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 968256,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 1379232,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 1653216
+   }
+  },
+  {
+   "role": "body",
+   "slot": "metal",
+   "vertexCount": 5878,
+   "indexCount": 20724,
+   "bbox": [
+    -0.981609,
+    0.607,
+    -2.558637,
+    0.981609,
+    0.989305,
+    2.680777
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 1872144,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 1942680,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2013216,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2083752,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2130776
+   }
+  },
+  {
+   "role": "body",
+   "slot": "paint",
+   "vertexCount": 11601,
+   "indexCount": 57594,
+   "bbox": [
+    -0.993006,
+    0.224494,
+    -2.699004,
+    0.992964,
+    1.443618,
+    2.692527
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2172224,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2311436,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2450648,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2589860,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2682668
+   }
+  },
+  {
+   "role": "body",
+   "slot": "plate",
+   "vertexCount": 24,
+   "indexCount": 36,
+   "bbox": [
+    -0.1525,
+    0.4,
+    2.697944,
+    0.1525,
+    0.552,
+    2.700944
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2797856,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2798144,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2798432,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2798720,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2798912
+   }
+  },
+  {
+   "role": "body",
+   "slot": "plate_r",
+   "vertexCount": 24,
+   "indexCount": 36,
+   "bbox": [
+    -0.1525,
+    0.744,
+    -2.587552,
+    0.1525,
+    0.896,
+    -2.584552
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2798984,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2799272,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2799560,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2799848,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2800040
+   }
+  },
+  {
+   "role": "body",
+   "slot": "taxi_sign",
+   "vertexCount": 1122,
+   "indexCount": 3378,
+   "bbox": [
+    -0.202846,
+    1.504112,
+    -0.117413,
+    0.202846,
+    1.553112,
+    0.041587
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2800112,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2813576,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2827040,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2840504,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2849480
+   }
+  },
+  {
+   "role": "body",
+   "slot": "trim",
+   "vertexCount": 787,
+   "indexCount": 2244,
+   "bbox": [
+    -0.947797,
+    0.723486,
+    -2.594812,
+    0.947797,
+    1.583612,
+    0.040087
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2856236,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2865680,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2875124,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2884568,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2890864
+   }
+  },
+  {
+   "role": "door",
+   "door": "L",
+   "slot": "decal:cab",
+   "vertexCount": 96,
+   "indexCount": 414,
+   "bbox": [
+    0.989664,
+    0.57,
+    -0.05,
+    0.994973,
+    0.75,
+    0.85
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2895352,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2896504,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2897656,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2898808,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2899576
+   }
+  },
+  {
+   "role": "door",
+   "door": "L",
+   "slot": "glass",
+   "vertexCount": 169,
+   "indexCount": 630,
+   "bbox": [
+    0.773549,
+    0.995595,
+    -0.19346,
+    0.916555,
+    1.381925,
+    0.568959
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2900404,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2902432,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2904460,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2906488,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2907840
+   }
+  },
+  {
+   "role": "door",
+   "door": "L",
+   "slot": "matte",
+   "vertexCount": 693,
+   "indexCount": 2469,
+   "bbox": [
+    0.885002,
+    0.238745,
+    -0.173765,
+    1.159207,
+    1.152787,
+    0.971544
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2909100,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2917416,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2925732,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2934048,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2939592
+   }
+  },
+  {
+   "role": "door",
+   "door": "L",
+   "slot": "metal",
+   "vertexCount": 69,
+   "indexCount": 210,
+   "bbox": [
+    0.982292,
+    1.035521,
+    0.61121,
+    1.146367,
+    1.140261,
+    0.622624
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2944532,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2945360,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2946188,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2947016,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2947568
+   }
+  },
+  {
+   "role": "door",
+   "door": "L",
+   "slot": "paint",
+   "vertexCount": 205,
+   "indexCount": 879,
+   "bbox": [
+    0.893294,
+    0.238745,
+    -0.173765,
+    0.993003,
+    1.00857,
+    0.971541
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2947988,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2950448,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2952908,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2955368,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2957008
+   }
+  },
+  {
+   "role": "door",
+   "door": "L",
+   "slot": "trim",
+   "vertexCount": 653,
+   "indexCount": 2556,
+   "bbox": [
+    0.775466,
+    0.990488,
+    -0.229785,
+    0.945712,
+    1.389151,
+    0.84842
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2958768,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2966604,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2974440,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2982276,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2987500
+   }
+  },
+  {
+   "role": "door",
+   "door": "R",
+   "slot": "decal:cab",
+   "vertexCount": 96,
+   "indexCount": 414,
+   "bbox": [
+    -0.994973,
+    0.57,
+    -0.05,
+    -0.989664,
+    0.75,
+    0.85
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2992612,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2993764,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2994916,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 2996068,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 2996836
+   }
+  },
+  {
+   "role": "door",
+   "door": "R",
+   "slot": "glass",
+   "vertexCount": 169,
+   "indexCount": 630,
+   "bbox": [
+    -0.916555,
+    0.995595,
+    -0.19346,
+    -0.773549,
+    1.381925,
+    0.568959
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2997664,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 2999692,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3001720,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3003748,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3005100
+   }
+  },
+  {
+   "role": "door",
+   "door": "R",
+   "slot": "matte",
+   "vertexCount": 697,
+   "indexCount": 2478,
+   "bbox": [
+    -1.159207,
+    0.238745,
+    -0.173766,
+    -0.885002,
+    1.152787,
+    0.971541
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3006360,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3014724,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3023088,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3031452,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3037028
+   }
+  },
+  {
+   "role": "door",
+   "door": "R",
+   "slot": "metal",
+   "vertexCount": 69,
+   "indexCount": 210,
+   "bbox": [
+    -1.146367,
+    1.035521,
+    0.61121,
+    -0.982292,
+    1.140261,
+    0.622624
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3041984,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3042812,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3043640,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3044468,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3045020
+   }
+  },
+  {
+   "role": "door",
+   "door": "R",
+   "slot": "paint",
+   "vertexCount": 204,
+   "indexCount": 876,
+   "bbox": [
+    -0.992989,
+    0.238745,
+    -0.173765,
+    -0.893294,
+    1.00857,
+    0.971541
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3045440,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3047888,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3050336,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3052784,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3054416
+   }
+  },
+  {
+   "role": "door",
+   "door": "R",
+   "slot": "trim",
+   "vertexCount": 646,
+   "indexCount": 2556,
+   "bbox": [
+    -0.945712,
+    0.990488,
+    -0.229785,
+    -0.775466,
+    1.389151,
+    0.84842
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3056168,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3063920,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3071672,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3079424,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3084592
+   }
+  },
+  {
+   "role": "extra",
+   "extra": "steer",
+   "slot": "matte",
+   "vertexCount": 454,
+   "indexCount": 996,
+   "bbox": [
+    0.1942,
+    0.732432,
+    0.164208,
+    0.604932,
+    1.114546,
+    0.350101
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3089704,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3095152,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3100600,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3106048,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3109680
+   }
+  },
+  {
+   "role": "wheel",
+   "axle": "front",
+   "part": "tyre",
+   "slot": "matte",
+   "vertexCount": 2053,
+   "indexCount": 8130,
+   "bbox": [
+    -0.112506,
+    -0.338455,
+    -0.338455,
+    0.112508,
+    0.338455,
+    0.338455
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3111672,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3136308,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3160944,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3185580,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3202004
+   }
+  },
+  {
+   "role": "wheel",
+   "axle": "front",
+   "part": "rim",
+   "slot": "trim",
+   "vertexCount": 1537,
+   "indexCount": 4866,
+   "bbox": [
+    -0.098512,
+    -0.22032,
+    -0.220284,
+    0.098678,
+    0.22032,
+    0.22033
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3218264,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3236708,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3255152,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3273596,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3285892
+   }
+  },
+  {
+   "role": "wheel",
+   "axle": "front",
+   "part": "cap",
+   "slot": "metal",
+   "vertexCount": 439,
+   "indexCount": 1104,
+   "bbox": [
+    0.0485,
+    -0.055762,
+    -0.065353,
+    0.0735,
+    0.066676,
+    0.065353
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3295624,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3300892,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3306160,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3311428,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3314940
+   }
+  },
+  {
+   "role": "wheel",
+   "axle": "front",
+   "part": "disc",
+   "slot": "metal",
+   "vertexCount": 367,
+   "indexCount": 1056,
+   "bbox": [
+    -0.036004,
+    -0.155043,
+    -0.155043,
+    0.046,
+    0.155043,
+    0.155043
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3317148,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3321552,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3325956,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3330360,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3333296
+   }
+  },
+  {
+   "role": "wheel",
+   "axle": "front",
+   "part": "caliper",
+   "slot": "matte",
+   "vertexCount": 51,
+   "indexCount": 114,
+   "bbox": [
+    -0.058,
+    -0.07269,
+    -0.172578,
+    0.028,
+    0.086,
+    -0.097291
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3335408,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3336020,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3336632,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3337244,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3337652
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "decal:cab",
+   "vertexCount": 24,
+   "indexCount": 72,
+   "bbox": [
+    -0.995,
+    0.57,
+    -0.05,
+    0.994976,
+    0.75,
+    0.85
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3337880,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3338168,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3338456,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3338744,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3338936
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "glass",
+   "vertexCount": 287,
+   "indexCount": 1290,
+   "bbox": [
+    -0.912678,
+    0.984663,
+    -1.627448,
+    0.912678,
+    1.431626,
+    0.985783
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3339080,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3342524,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3345968,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3349412,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3351708
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "lamp_brake",
+   "vertexCount": 52,
+   "indexCount": 288,
+   "bbox": [
+    -0.930755,
+    0.719521,
+    -2.528091,
+    0.930756,
+    0.990123,
+    -2.321418
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3354288,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3354912,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3355536,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3356160,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3356576
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "lamp_head",
+   "vertexCount": 440,
+   "indexCount": 924,
+   "bbox": [
+    -0.977953,
+    0.651838,
+    2.159953,
+    0.977953,
+    0.816572,
+    2.55153
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3357152,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3362432,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3367712,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3372992,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3376512
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "lamp_ind",
+   "vertexCount": 28,
+   "indexCount": 120,
+   "bbox": [
+    -0.979903,
+    0.678564,
+    2.141077,
+    0.979903,
+    0.771421,
+    2.366346
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3378360,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3378696,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3379032,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3379368,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3379592
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "lamp_rev",
+   "vertexCount": 16,
+   "indexCount": 72,
+   "bbox": [
+    -0.731432,
+    0.719426,
+    -2.56466,
+    0.731431,
+    0.788482,
+    -2.489307
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3379832,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3380024,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3380216,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3380408,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3380536
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "lamp_tail",
+   "vertexCount": 40,
+   "indexCount": 72,
+   "bbox": [
+    -0.937214,
+    0.71946,
+    -2.33879,
+    0.937214,
+    0.734596,
+    -2.321442
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3380680,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3381160,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3381640,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3382120,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3382440
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "matte",
+   "vertexCount": 13739,
+   "indexCount": 28038,
+   "bbox": [
+    -1.150442,
+    0.002742,
+    -2.700431,
+    1.150442,
+    1.475613,
+    2.697944
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3382584,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3547452,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 3712320,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 3877188,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 3987100
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "metal",
+   "vertexCount": 5274,
+   "indexCount": 18048,
+   "bbox": [
+    -1.141982,
+    0.186474,
+    -2.558637,
+    1.141982,
+    1.136361,
+    2.68396
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4043176,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4106464,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4169752,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4233040,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4275232
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "paint",
+   "vertexCount": 880,
+   "indexCount": 3306,
+   "bbox": [
+    -0.993976,
+    0.224521,
+    -2.698905,
+    0.992822,
+    1.442798,
+    2.691546
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4311328,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4321888,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4332448,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4343008,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4350048
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "plate",
+   "vertexCount": 24,
+   "indexCount": 36,
+   "bbox": [
+    -0.1525,
+    0.4,
+    2.697944,
+    0.1525,
+    0.552,
+    2.700944
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4356660,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4356948,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4357236,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4357524,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4357716
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "plate_r",
+   "vertexCount": 24,
+   "indexCount": 36,
+   "bbox": [
+    -0.1525,
+    0.744,
+    -2.587552,
+    0.1525,
+    0.896,
+    -2.584552
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4357788,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4358076,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4358364,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4358652,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4358844
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "taxi_sign",
+   "vertexCount": 354,
+   "indexCount": 894,
+   "bbox": [
+    -0.202846,
+    1.504242,
+    -0.117413,
+    0.202846,
+    1.552838,
+    0.041587
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4358916,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4363164,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4367412,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4371660,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4374492
+   }
+  },
+  {
+   "role": "lod_mid",
+   "slot": "trim",
+   "vertexCount": 2049,
+   "indexCount": 7098,
+   "bbox": [
+    -0.947207,
+    0.11685,
+    -2.589034,
+    0.947207,
+    1.583614,
+    1.833614
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4376280,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4400868,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4425456,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4450044,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4466436
+   }
+  },
+  {
+   "role": "lod_far",
+   "slot": "decal:cab",
+   "vertexCount": 24,
+   "indexCount": 72,
+   "bbox": [
+    -0.995,
+    0.57,
+    -0.05,
+    0.994976,
+    0.75,
+    0.85
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4480632,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4480920,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4481208,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4481496,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4481688
+   }
+  },
+  {
+   "role": "lod_far",
+   "slot": "glass",
+   "vertexCount": 64,
+   "indexCount": 288,
+   "bbox": [
+    -0.89801,
+    0.985729,
+    -1.632308,
+    0.89801,
+    1.435006,
+    0.964744
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4481832,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4482600,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4483368,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4484136,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4484648
+   }
+  },
+  {
+   "role": "lod_far",
+   "slot": "lampsOff",
+   "vertexCount": 456,
+   "indexCount": 930,
+   "bbox": [
+    -0.979903,
+    0.651925,
+    -2.56466,
+    0.979903,
+    1.552337,
+    2.55153
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4485224,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4490696,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4496168,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4501640,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4505288
+   }
+  },
+  {
+   "role": "lod_far",
+   "slot": "matte",
+   "vertexCount": 7085,
+   "indexCount": 12879,
+   "bbox": [
+    -1.163898,
+    0.0083,
+    -2.700431,
+    1.163898,
+    1.475664,
+    2.697944
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4507148,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4592168,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4677188,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4762208,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4818888
+   }
+  },
+  {
+   "role": "lod_far",
+   "slot": "metal",
+   "vertexCount": 2045,
+   "indexCount": 4392,
+   "bbox": [
+    -1.141982,
+    0.168716,
+    -2.559793,
+    1.141982,
+    1.136361,
+    2.676637
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4844648,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4869188,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4893728,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4918268,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4934628
+   }
+  },
+  {
+   "role": "lod_far",
+   "slot": "paint",
+   "vertexCount": 403,
+   "indexCount": 1257,
+   "bbox": [
+    -0.991463,
+    0.218072,
+    -2.692644,
+    0.991405,
+    1.436529,
+    2.682905
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4943412,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4948248,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4953084,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4957920,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4961144
+   }
+  },
+  {
+   "role": "lod_far",
+   "slot": "plate",
+   "vertexCount": 48,
+   "indexCount": 72,
+   "bbox": [
+    -0.1525,
+    0.4,
+    -2.587552,
+    0.1525,
+    0.896,
+    2.700944
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4963660,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4964236,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4964812,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4965388,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4965772
+   }
+  },
+  {
+   "role": "lod_far",
+   "slot": "trim",
+   "vertexCount": 756,
+   "indexCount": 2358,
+   "bbox": [
+    -0.945375,
+    0.124417,
+    -2.585598,
+    0.945375,
+    1.583614,
+    1.831539
+   ],
+   "attributes": [
+    {
+     "name": "color",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4965916,
+     "normalized": false
+    },
+    {
+     "name": "normal",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4974988,
+     "normalized": false
+    },
+    {
+     "name": "position",
+     "itemSize": 3,
+     "type": "f32",
+     "offset": 4984060,
+     "normalized": false
+    },
+    {
+     "name": "uv",
+     "itemSize": 2,
+     "type": "f32",
+     "offset": 4993132,
+     "normalized": false
+    }
+   ],
+   "index": {
+    "type": "u16",
+    "offset": 4999180
+   }
+  }
+ ]
+}

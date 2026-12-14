@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "note": "References the car designs in tools/cars/blender/designs read their shapes and sizes from. None of these files ship: the designs hold numbers traced or copied from them, and each number says which entry it comes from. The game shows no maker's name, badge or logo.",
+  "taxi": {
+    "blueprint": {
+      "what": "side, front and rear orthographic drawing of the 2003-2011 full-size body-on-frame police / fleet sedan (the car New York ran as its yellow cab); designs/taxi.py traces its side view in image pixels (the *_PX tables)",
+      "page": "https://getoutlines.com/blueprints/5906/2004-ford-crown-victoria-sedan-blueprints",
+      "file": "https://getoutlines.com/blueprints/car/ford/ford-crown-victoria-2004-police-interceptor.gif",
+      "sha256": "aca55394ad9916720b026df4ce942827755385e8ac3ec82d30da14b406dfc654",
+      "size": "934 x 865 GIF",
+      "licence": "Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/), as the page labels the free raster image",
+      "credit": "Image source: Outlines (getoutlines.com)",
+      "terms_read": [
+        "https://getoutlines.com/terms-of-service",
+        "https://getoutlines.com/help/faq-and-support"
+      ],
+      "accessed": "2026-12-14"
+    },
+    "dims": {
+      "what": "overall size (designs/taxi.py L, W, H, WB, TRACK_F, TRACK_R), the 2003 sedan",
+      "values": {
+        "length_mm": 5385,
+        "width_mm_without_mirrors": 1986,
+        "height_mm": 1443,
+        "wheelbase_mm": 2913,
+        "track_front_mm": 1610,
+        "track_rear_mm": 1666
+      },
+      "sources": [
+        {
+          "url": "https://www.auto-data.net/en/ford-crown-victoria-p7-facelift-2003-generation-7218",
+          "gives": "length 5385 mm, wheelbase 2913 mm, tracks 1610 / 1666 mm"
+        },
+        {
+          "url": "https://www.edmunds.com/ford/crown-victoria/2003/features-specs/?sub=sedan",
+          "gives": "width 78.2 in without mirrors, height 56.8 in, tracks 63.4 / 65.6 in"
+        },
+        {
+          "url": "https://www.kbb.com/ford/crown-victoria/2003/specs/",
+          "gives": "length 212.0 in, wheelbase 114.7 in"
+        }
+      ],
+      "accessed": "2026-12-14"
+    },
+    "tyre": {
+      "what": "tyre size (designs/taxi.py TYRE): P225/60R16 on the 2003-2005 police / fleet car",
+      "sources": [
+        {
+          "url": "https://www.goodyear.com/en-us/vehicles/Ford/Crown-Victoria/2003/Police-Interceptor",
+          "gives": "P225/60R16"
+        }
+      ],
+      "accessed": "2026-12-14"
+    },
+    "photos": {
+      "what": "three photographs of yellow cabs of this car (front three-quarter, front, rear three-quarter) supplied by the project owner, used to judge the details the blueprint does not show (lamps, grille, wheels, roof sign, the black B pillar and window frames) and to compare renders; not stored in the repository"
+    }
+  },
+  "font": {
+    "what": "the roof sign's raised letters (carlib/parts.py sign_text) are meshed from this font",
+    "name": "Inter, by Rasmus Andersson, as shipped in Blender's datafiles (datafiles/fonts/Inter.woff2)",
+    "licence": "SIL Open Font License 1.1 (https://github.com/rsms/inter/blob/master/LICENSE.txt)"
+  }
+}
