@@ -54,8 +54,18 @@ export function makeGround(ctx) {
     const swk = Math.abs(Math.abs(F.oz) - 14) < 0.01 && F.rz === 0 ? 5 : 4, tot = swk + 4.2;
     _sc.set(hex); if (glow) { _sg.set(glow); _sc.lerp(_sg, 0.28); }
     const cr = _sc.r * k, cg = _sc.g * k, cb = _sc.b * k;
-    F.faceY('@spill', F.gy + 0.016, a - 0.5, b + 0.5, 0.03, swk - 0.03, 1, [0, swk / tot, 1, 0]); F.tint('@spill', cr, cg, cb);
-    F.faceY('@spill', 0.022, a - 0.5, b + 0.5, swk + 0.03, tot, 1, [0, 1, 1, swk / tot]); F.tint('@spill', cr * 0.75, cg * 0.75, cb * 0.75);
+    // The light falls on the street, independent of the building's floor datum.
+    const strip = (y, d0, d1, v0, v1, gain) => {
+      const n = G.terrain ? Math.ceil((b - a + 1) / (G.terrain.cellM / 2)) : 1;
+      const point = (u, d) => [u, y + G.gradeY(F.wx(u, d), F.wz(u, d)) - F.B.grade, d];
+      for (let i = 0; i < n; i++) {
+        const lo = a - 0.5 + (b - a + 1) * i / n, hi = a - 0.5 + (b - a + 1) * (i + 1) / n;
+        F.quad('@spill', point(lo, d1), point(hi, d1), point(hi, d0), point(lo, d0), [0, 1, 0], [i / n, v0, (i + 1) / n, v1]);
+        F.tint('@spill', cr * gain, cg * gain, cb * gain);
+      }
+    };
+    strip(F.gy + 0.016, 0.03, swk - 0.03, swk / tot, 0, 1);
+    strip(0.022, swk + 0.03, tot, 1, swk / tot, 0.75);
   }
 
   // ---- lit interior room behind a shopfront ----------------------------------------------------

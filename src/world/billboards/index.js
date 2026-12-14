@@ -126,6 +126,10 @@ export async function createBillboards(G) {
   }
   cutWalls(walls);
   { const W = level.lots.filter((l) => westLot(l) && l.signs); if (W.length) { r = G.rng.fork('billboards-west'); const w0 = walls.length; lotWalls(W); cutWalls(walls.slice(w0)); r = rMain; } }
+  for (const screen of feature ? [...screens, feature] : screens) {
+    const dy = screen.lot.grade ?? 0;
+    screen.y0 += dy; screen.y1 += dy;
+  }
 
   // ---- what each screen shows, and where it sits in the atlas -------------------------------------
   // What each screen shows and how it moves. mode: 0 plain (adverts that cycle wipe from one to the next),

@@ -2,12 +2,16 @@
 //
 // Each layer splits features between tiles in one of two ways (layers.LAYERS): `whole` features belong to the one
 // tile containing their anchor (a point on the feature, geo.anchorOf) and are stored unclipped there; `clip`
-// features are cut at the tile edges and stored, piece by piece, in every tile they overlap.
+// features are cut at the tile edges and stored, piece by piece, in every tile they overlap. The tile's `terrain`
+// (terrain.mjs) is derived from the elevation and street records of the tile and its neighbours.
 import path from 'node:path';
 import { tileKey } from './frame.mjs';
 import { LAYERS, normalizeLot } from './layers.mjs';
 import { stableStringify, writeFileAtomic, sha256 } from './store.mjs';
 import { clipPolygonsToRect, clipLinesToRect, bboxOf } from './geo.mjs';
+import { lidarSampler, readLidar, PAD_M } from './lidar.mjs';
+import { FUSION } from './fusion.mjs';
+import { buildTerrain, terrainLayers, TERRAIN, TERRAIN_INPUTS, HALO } from './terrain.mjs';
 
 export const TILE_SCHEMA = 1;
 const EXAMPLES = 8;
@@ -66,10 +70,50 @@ export function buildTile({ frame, frameDef, registry, store, i, j }) {
     out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     layers[layer] = out;
   }
+  let terrain;
+  if (TERRAIN_INPUTS.every((id) => registry.sources[id])) {
+    const { features, inputs } = neighbourhood({ frame, store, i, j, registry });
+    let lidar;
+    if (registry.rasters?.lidar) {
+      const radius = Math.ceil(2 * FUSION.smoothM / TERRAIN.cellM) * TERRAIN.cellM + FUSION.sampleM;
+      if (radius > PAD_M) throw new Error(`LiDAR filter needs ${radius} m of context. Increase PAD_M and fetch again.`);
+      const raster = registry.rasters.lidar;
+      const entry = readLidar(frame, i, j, raster, store);
+      sources.lidar = { ...store.lock.datasets.lidar, sha256: entry.sha256 };
+      inputs.push({ source: 'lidar', tile: key, sha256: entry.sha256 });
+      lidar = lidarSampler(frame, entry.records, FUSION.sampleM);
+    }
+    const t = buildTerrain({ frame, i, j, elevation: features.elevation, streets: features.streets, lidar, water: features.water });
+    for (const [code, id] of t.issues) issues.add(code, id);
+    terrain = { ...t.terrain, inputs };
+  }
   return {
-    doc: { schemaVersion: TILE_SCHEMA, tile: { key, i, j, ...frame.tileBounds(i, j) }, frame: frameHash(frameDef), sources, ...layers },
+    doc: { schemaVersion: TILE_SCHEMA, tile: { key, i, j, ...frame.tileBounds(i, j) }, frame: frameHash(frameDef), sources, ...layers, ...(terrain && { terrain }) },
     issues,
   };
+}
+
+/**
+ * The terrain inputs of tile (i, j) and its HALO neighbours, normalized, without duplicates (a feature that crosses
+ * a tile edge is in both raw responses) and in id order. `inputs` records which raw entries they came from.
+ * Issues of these features are left to the tiles that store them.
+ */
+function neighbourhood({ frame, store, i, j, registry }) {
+  const ctx = { issue: () => null, lot: () => null }, features = {}, inputs = [];
+  for (const id of terrainLayers(registry)) {
+    const byId = new Map();
+    for (let dj = -HALO; dj <= HALO; dj++) for (let di = -HALO; di <= HALO; di++) {
+      const k = tileKey(i + di, j + dj), e = store.readRaw(id, k);
+      if (!e) throw new Error(`${id}/${k} is not in the cache, and the terrain of tile ${tileKey(i, j)} reads its neighbours: run "pnpm city:fetch" for this region first`);
+      inputs.push({ source: id, tile: k, sha256: e.sha256 });
+      for (const rec of e.records) {
+        const n = LAYERS[id].normalize(rec, frame, ctx);
+        if (n && !byId.has(n.feature.id)) byId.set(n.feature.id, n.feature);
+      }
+    }
+    features[id] = [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+  return { features, inputs };
 }
 
 /** The part of a feature inside the tile, or null when nothing of it is. */

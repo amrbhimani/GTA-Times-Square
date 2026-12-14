@@ -39,11 +39,12 @@ func _init(p_world: CollisionWorld) -> void:
 func _build_bands() -> void:
 	bands_world = CollisionWorld.new()
 	var d := 1.5
-	var y0 := 2.3
-	var y1 := 3.6
 	for b in world.boxes:
-		if b.tag != "building" or b.y1 < 5.0:
+		if b.tag != "building" or b.y1 - b.y0 < 5.0:
 			continue
+		var base := world.grade_y((b.minx + b.maxx) / 2.0, (b.minz + b.maxz) / 2.0)
+		var y0 := base + 2.3
+		var y1 := base + 3.6
 		for r in [[b.minx, b.maxx, b.minz - d, b.minz], [b.minx, b.maxx, b.maxz, b.maxz + d],
 				[b.minx - d, b.minx, b.minz, b.maxz], [b.maxx, b.maxx + d, b.minz, b.maxz]]:
 			bands_world.add_box({"minX": r[0], "maxX": r[1], "minZ": r[2], "maxZ": r[3], "y0": y0, "y1": y1, "tag": "band"})

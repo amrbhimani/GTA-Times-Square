@@ -356,7 +356,29 @@ exported GLSL as Godot shaders.
 - **Main scene**: `scripts/main.gd` (args after `--`: `--tod`, `--fly`, `--noplayer`, `--nocars`, `--sync`, `--lightscale`; T = next
   time of day, Y = rain). `--shot` / `--cam` load all cells synchronously and skip the player. Parked cars: level.parked spawned as
   physics `Vehicle`s within 130 m of the player (removed beyond 200 m); the `hero` one is the exported visual only.
-- `tools/verify_ground.gd`: downward rays onto the street meshes vs `CollisionWorld.ground_height`.
+- `tools/verify_ground.gd` compares downward ray hits on built paving meshes with `CollisionWorld.ground_height` by surface.
+  Run `godot --headless --path godot --script res://tools/verify_ground.gd -- --n 100000` after rebuilding the world.
+
+## Terrain (scripts/world/terrain.gd)
+
+The real ground of a level's region: `level.json` `terrain.src` names it under `/assets/`, so it is read from
+`res://assets/world/terrain/<region>.json` + `.bin` (made by `pnpm city:generate`, format in tools/citydata/README.md, "The terrain
+asset"; copied here by `pnpm godot:assets`). `Terrain.height_at(x, z)` is the ground's game y, or NAN where the survey does not reach;
+it is a port of `src/core/terrain.js` with the same arithmetic, and `tools/test/terrain.test.mjs` runs both on the same points
+(`tools/terrain_probe.gd`) and requires them to agree to 1e-9 m. `CollisionWorld.configure_ground_from_level()` loads it into
+`CollisionWorld.terrain`; `main.gd` stops if the level names a terrain that does not load (a missing file or a header and heights
+from different runs).
+
+`grade_y(x, z)` matches the browser's `G.gradeY` in `src/core/ground.js`. It samples the road grade within the land bounds
+and extends the edge height onto the piers. `ground_height()` matches `G.groundY` and adds the local sidewalk, dropped kerb
+or alley profile. The exported `level.kerbs` contains triangles in millimetres (three x, z, height-offset triples each)
+where crossings and rounded corners depart from the usual kerb height. Both runtimes index those triangles in 4 m cells.
+The river uses a provisional flat waterline at 0 m NAVD88. Levels without terrain keep their original ground.
+
+The browser builds the street mesh on the survey grid and positions rigid objects once. Each procedural lot keeps level
+floors at its centre grade with a foundation extending below the lowest perimeter sample. The Godot export contains those
+world positions, including the collision shapes and shot cameras. Refresh the generated data together with
+`pnpm godot:export --only=world` followed by `pnpm godot:build`.
 
 ## Car visuals (CarModel)
 
@@ -519,7 +541,7 @@ back-to-back A/B differences of the "render, loader, engine" share, accurate to 
 
 High remains the default. The pause menu includes Ultra and a separate frame limit. Ultra uses the window's native pixel count at 100% resolution scale, 18 spill lights, longer screen-space reflection rays and screen-space indirect lighting. This can cost considerably more on a Retina display. Low skips the extra reflection passes.
 
-- ScreenLights shares the scene with a vertically reflected camera. CellRoot tags LED walls, signs and shop interiors on layer 19. The reflected camera draws only that layer at 360 pixels high (640 on Ultra). The road shader stretches the result across damp aggregate and keeps the highlights tight in puddles. This approximation assumes a flat street and can show an occluded sign.
+- ScreenLights shares the scene with a vertically reflected camera. CellRoot tags LED walls, signs and shop interiors on layer 19. The reflected camera draws only that layer at 360 pixels high (640 on Ultra). The road shader stretches the result across damp aggregate and keeps the highlights tight in puddles. The reflection plane follows the grade under the camera. It remains horizontal and can show an occluded sign.
 - The car shaders read a small floating-point texture of nearby panel positions, dimensions and current mean colours. The reflected image on a car is an approximation of each panel, with the angular spread driven by surface roughness. This avoids an engine texture leak observed with ReflectionProbe on Metal.
 - CharAnim layers upper-body inertia over the existing motion capture. Nearby pedestrians turn toward a passing player briefly, with a slower turn through the shoulders. The steering and independent wheel rotation in CarModel derive from integrated travel. The added body motion and spray do not affect driving physics.
 - The shader parameter buffer holds the material instances for a synchronous load of every parked vehicle. The headless dummy renderer loads one cell per frame on the main thread to avoid concurrent mesh allocation errors. Windowed gameplay retains threaded streaming.

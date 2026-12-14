@@ -207,7 +207,7 @@ export function clutterLate(ctx, env) {
   const r = rng.fork('clutter');
   const lotAt = (x, z) => L.lots.find((l) => x >= l.minX && x <= l.maxX && z >= l.minZ && z <= l.maxZ);
   const plain = !!L.plainPoles;   // a level whose lamp posts carry no banners and no overhead wires
-  const wire = (a, b, sag, rad, n) => { if (!plain) ctx.place(cable(a, b, sag, rad, n), 0, 0, 0, 0); };
+  const wire = (a, b, sag, rad, n) => { if (!plain) ctx.wire(cable(a, b, sag, rad, n)); };
 
   // ---- lamp posts: banners, regulation signs, span wires, service drops ---------------------------------
   const poles = (G.street?.poles || []).filter((p) => p && p.street && Number.isFinite(p.t));
@@ -244,7 +244,7 @@ export function clutterLate(ctx, env) {
       const a = [fourth.c - wall, 7.4 + r.range(-0.4, 0.5), z + r.range(-0.6, 0.6)], b = [fourth.c + wall, 7.4 + r.range(-0.4, 0.5), z + r.range(-0.6, 0.6)];
       const C = cable(a, b, 0.85, 0.009, 24, 3), bulbs = new Parts();
       for (let i = 1; i < 24; i++) { const p = C.pts[i]; bulbs.sphere('emissive_warm', 0.045, 6, 4, p[0], p[1] - 0.07, p[2]); }
-      ctx.place(C, 0, 0, 0, 0); ctx.place(bulbs, 0, 0, 0, 0);
+      ctx.wire(C); ctx.wire(bulbs);
       const mid = C.pts[12];
       ctx.light({ type: 'point', pos: [mid[0], mid[1] - 0.3, mid[2]], color: 0xffc27a, intensity: 60, distance: 13 });
     }

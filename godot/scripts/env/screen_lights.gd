@@ -25,6 +25,7 @@ extends Node3D
 const REFLECT_LAYER := 1 << 18
 var reflect_signs := true
 var mirror_height := 360
+var ground: CollisionWorld
 var _mirror: SubViewport
 var _eye: Camera3D
 
@@ -74,7 +75,10 @@ func _sync_mirror(cam: Camera3D) -> void:
 	# Reflect position and forward, then reverse the local vertical for a right-handed basis.
 	var flip := Vector3(1, -1, 1)
 	var b := cam.global_basis
-	_eye.global_transform = Transform3D(Basis(b.x * flip, -b.y * flip, b.z * flip), cam.global_position * flip)
+	var eye := cam.global_position * flip
+	if ground != null:
+		eye.y += 2.0 * ground.grade_y(eye.x, eye.z)
+	_eye.global_transform = Transform3D(Basis(b.x * flip, -b.y * flip, b.z * flip), eye)
 
 func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set("rf_panel_count", 0)

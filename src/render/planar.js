@@ -1,4 +1,4 @@
-// Wet-road mirror: the scene rendered from the camera mirrored about y = 0, into a mipmapped linear
+// Wet-road mirror: the scene rendered from the camera mirrored about the local road grade, into a mipmapped linear
 // HDR target that road and puddle materials sample (see docs/CONTRACT.md section 5).
 //
 // The clip plane is done with an oblique near plane on the mirrored camera's projection (as
@@ -65,7 +65,7 @@ export function createPlanar(G, renderer) {
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
         o.userData.runoffTopY = o.geometry.boundingBox ? box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).max.y : 1e9;
       }
-      if (cullOn && o.userData.runoffTopY <= 0.45 && !anyGlow(o)) never.push(o);
+      if (cullOn && !G.terrain && o.userData.runoffTopY <= 0.45 && !anyGlow(o)) never.push(o);
       else if (r < 6) small.push(o);
     });
   }
@@ -76,12 +76,15 @@ export function createPlanar(G, renderer) {
     setSize(w, h) { rt.setSize(Math.max(8, Math.round(w)), Math.max(8, Math.round(h))); },
     render(scene, camera) {
       camPos.setFromMatrixPosition(camera.matrixWorld);
-      if (!api.enabled || camPos.y <= CLIP_Y + 0.02) { uniforms.uPlanarOn.value = 0; return false; }
+      // Local horizontal approximation to the road under the eye.
+      const base = G.gradeY(camPos.x, camPos.z);
+      coplanar.y = base + CLIP_Y;
+      if (!api.enabled || camPos.y <= coplanar.y + 0.02) { uniforms.uPlanarOn.value = 0; return false; }
       rot.extractRotation(camera.matrixWorld);
       // mirrored eye, look-at point and up vector
-      view.copy(camPos); view.y = -view.y;
+      view.copy(camPos); view.y = 2 * base - view.y;
       look.set(0, 0, -1).applyMatrix4(rot).add(camPos);
-      target.copy(look); target.y = -target.y;
+      target.copy(look); target.y = 2 * base - target.y;
       vcam.position.copy(view);
       vcam.up.set(0, 1, 0).applyMatrix4(rot); vcam.up.y = -vcam.up.y;
       vcam.lookAt(target);
@@ -92,7 +95,7 @@ export function createPlanar(G, renderer) {
       // world position -> projective UV in the reflection texture
       textureMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
       textureMatrix.multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse);
-      // oblique near plane: clip everything below y = CLIP_Y
+      // oblique near plane: clip everything below the local road
       plane.setFromNormalAndCoplanarPoint(normal, coplanar).applyMatrix4(vcam.matrixWorldInverse);
       clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
       const pm = vcam.projectionMatrix.elements;

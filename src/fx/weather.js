@@ -56,12 +56,12 @@ export function placeLevelWeather(G, A) {
     let dir = Array.isArray(v.dir) ? v.dir : undefined, plane = Array.isArray(v.plane) ? v.plane : undefined, x = p[0], z = p[2], up;
     if (w && w.d < 2.4) {
       if (!plane) plane = [w.nx, 0, w.nz, -(w.nx * w.wx + w.nz * w.wz)];
-      if (p[1] > 1) {
+      if (p[1] - G.gradeY(p[0], p[2]) > 1) {
         if (!dir) { dir = [w.nx * 0.78, 0.5, w.nz * 0.78]; up = 1.3; }
         if (w.inside || w.d < 0.15) { x = w.wx + w.nx * 0.15; z = w.wz + w.nz * 0.15; }
       }
     }
-    A.steamVent(x, p[1], z, { strength: v.strength ?? (p[1] > 1 ? 0.8 : 1.2), dir, plane, up });
+    A.steamVent(x, p[1], z, { strength: v.strength ?? (p[1] - G.gradeY(p[0], p[2]) > 1 ? 0.8 : 1.2), dir, plane, up });
     out.vents++;
   }
   {
@@ -74,10 +74,11 @@ export function placeLevelWeather(G, A) {
         const side = (i % 2 ? 1 : -1) * (r() < 0.5 ? 1 : -1), z = a.from + len * (f + (r() - 0.5) * 0.08);
         if (y > 0) {
           const x = a.c + side * (a.half - 0.05);
-          A.steamVent(x, y, z, { strength, dir: [-side * 0.75, 0.55, 0], up: 1.3, plane: [-side, 0, 0, side * x], floorY: 0 });
+          A.steamVent(x, G.gradeY(x, z) + y, z, { strength, dir: [-side * 0.75, 0.55, 0], up: 1.3, plane: [-side, 0, 0, side * x] });
         } else {
           const xw = a.c + side * a.half;
-          A.steamVent(a.c + side * (a.half - 1.0), 0, z, { strength, floorY: 0, plane: [-side, 0, 0, side * xw] });
+          const x = a.c + side * (a.half - 1.0);
+          A.steamVent(x, G.groundY(x, z), z, { strength, plane: [-side, 0, 0, side * xw] });
         }
         out.vents++;
       });
@@ -89,20 +90,20 @@ export function placeLevelWeather(G, A) {
   // there are no covers to match, so a fixed few spots in the lanes.
   const holes = G.street && Array.isArray(G.street.manholes) ? G.street.manholes : null;
   if (holes && holes.length) {
-    holes.forEach((h, i) => { const p = xyz(h); if (p && (i % 3 === 1) && inPlay(p[0], p[2])) { A.steamVent(p[0], 0.01, p[2], { strength: 0.6 + 0.6 * r(), floorY: 0 }); out.vents++; } });
+    holes.forEach((h, i) => { const p = xyz(h); if (p && (i % 3 === 1) && inPlay(p[0], p[2])) { A.steamVent(p[0], p[1], p[2], { strength: 0.6 + 0.6 * r() }); out.vents++; } });
   } else if (G.street) {
     for (const h of guessIntersectionManholes(G)) {
       if (!r.chance(0.62) || !inPlay(h.x, h.z)) continue;
-      A.steamVent(h.x, 0.01, h.z, { strength: 0.9 + 0.6 * r(), floorY: 0, radius: 0.3 }); out.vents++;
+      A.steamVent(h.x, G.gradeY(h.x, h.z) + 0.01, h.z, { strength: 0.9 + 0.6 * r(), radius: 0.3 }); out.vents++;
     }
   } else {
     for (const [x, z] of [[-63, 1.65], [-21, -4.95], [33, 4.95], [71, -1.65], [1.75, -47], [-1.75, 43], [-98.25, -22], [101.75, 26]]) {
-      A.steamVent(x, 0.01, z, { strength: 0.6 + 0.6 * r(), floorY: 0 }); out.vents++;
+      A.steamVent(x, G.gradeY(x, z) + 0.01, z, { strength: 0.6 + 0.6 * r() }); out.vents++;
     }
   }
 
   // ---- mist in the alleys ---------------------------------------------------------------------
-  for (const a of L.alleys || []) { A.mist(a.c - a.half + 0.3, a.c + a.half - 0.3, a.from + 1, a.to - 1, { density: 0.3, floorY: 0, alpha: 0.15, size: 0.9 }); out.mist++; }
+  for (const a of L.alleys || []) { A.mist(a.c - a.half + 0.3, a.c + a.half - 0.3, a.from + 1, a.to - 1, { density: 0.3, alpha: 0.15, size: 0.9 }); out.mist++; }
 
   // ---- drips ----------------------------------------------------------------------------------
   // Awning edges and first-floor ledges along shop fronts; pipes and fire escapes in the alleys.
@@ -120,18 +121,18 @@ export function placeLevelWeather(G, A) {
         const outD = retail && r() < 0.6 ? 1.0 + 0.5 * r() : 0.12 + 0.3 * r();
         const y = outD > 0.9 ? 2.75 + 0.3 * r() : (r() < 0.5 ? 4.6 : 3.2 + 4 * r());
         const x = alongX ? t : wall + sign * outD, z = alongX ? wall + sign * outD : t;
-        A.drip(x, y, z, {}); out.drips++;
+        A.drip(x, y + (lot.grade ?? 0), z, {}); out.drips++;
       }
     }
   }
 
   // ---- drizzle under the street lamps ---------------------------------------------------------
   let lamps = G.street && Array.isArray(G.street.lamps) ? G.street.lamps : null;
-  if (!lamps && G.render && Array.isArray(G.render.lights)) lamps = G.render.lights.filter((h) => h && h.pos && h.pos.y > 5 && h.intensity > 150);
+  if (!lamps && G.render && Array.isArray(G.render.lights)) lamps = G.render.lights.filter((h) => h && h.pos && h.pos.y - G.gradeY(h.pos.x, h.pos.z) > 5 && h.intensity > 150);
   if (lamps) {
     let k = 0;
     for (const l of lamps) {
-      const p = xyz(l); if (!p || !inPlay(p[0], p[2]) || !(p[1] > 3)) continue;
+      const p = xyz(l); if (!p || !inPlay(p[0], p[2]) || !(p[1] - G.gradeY(p[0], p[2]) > 3)) continue;
       if (k++ > 170) break;
       A.drizzle(p[0], p[1], p[2], { count: 12 }); out.lamps++;
     }
@@ -142,11 +143,11 @@ export function placeLevelWeather(G, A) {
   out.cones = 0;
   if (lamps && A.cone) {
     for (const l of lamps) {
-      const p = xyz(l); if (!p || !inPlay(p[0], p[2]) || !(p[1] > 2.5)) continue;
+      const p = xyz(l); if (!p || !inPlay(p[0], p[2]) || !(p[1] - G.gradeY(p[0], p[2]) > 2.5)) continue;
       const h = l.light || l, col = h.color && typeof h.color.r === 'number' ? h.color : null;
       if (h.on === false) continue;
       let cr = 1, cg = 0.48, cb = 0.16; if (col) { cr = col.r; cg = col.g; cb = col.b; }
-      const tall = p[1] > 6, floorY = G.groundY ? G.groundY(p[0], p[2]) : 0;
+      const floorY = G.groundY(p[0], p[2]), tall = p[1] - floorY > 6;
       let d = h.type === 'spot' && h.dir && h.dir.y < -0.3 ? [h.dir.x, h.dir.y, h.dir.z] : [0, -1, 0];
       const len = (p[1] - floorY) / -d[1] * 1.04, gain = tall ? CONE_GAIN : CONE_GAIN * 0.6;
       A.cone(p[0], p[1] - 0.05, p[2], d, len, tall ? len * 0.95 : len * 1.25, cr * gain, cg * gain, cb * gain, { neck: tall ? 0.07 : 0.12, maxDist: tall ? 150 : 80 });
@@ -162,7 +163,7 @@ export function placeLevelWeather(G, A) {
       const x = r.range(-150, 150), z = r.range(-132, 132);
       if (G.surfaceAt && G.surfaceAt(x, z) !== 'road') continue;
       if (depth(x, z) < 0.5) continue;
-      A.puddleRing(x, z, { floorY: 0.004 }); out.rings++;
+      A.puddleRing(x, z, { floorY: G.groundY(x, z) + 0.004 }); out.rings++;
     }
   }
   // Branches go on dripping long after the rain: drops under every street tree.
@@ -189,7 +190,7 @@ export function placeLevelWeather(G, A) {
         for (const side of [-1, 1]) {
           const k = s.c + side * (s.half - 0.14);
           for (const [from, to] of [[mid, a], [mid, b]]) {
-            if (alongX) A.gutter(from, k, to, k, { density: 0.42, floorY: 0 }); else A.gutter(k, from, k, to, { density: 0.42, floorY: 0 });
+            if (alongX) A.gutter(from, k, to, k, { density: 0.42 }); else A.gutter(k, from, k, to, { density: 0.42 });
             out.gutters++;
           }
         }

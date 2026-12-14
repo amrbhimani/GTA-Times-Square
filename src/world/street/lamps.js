@@ -35,7 +35,7 @@ export function luminaire(ctx, px, pz, y0, dx, dz, reach, rise = 0.75) {
 }
 
 export function buildLamps(ctx) {
-  const { G, B } = ctx, level = G.level, H = level.curbH;
+  const { G, B } = ctx, level = G.level;
   const steel = B.get(POLE);
   const poles = [];
 
@@ -61,6 +61,7 @@ export function buildLamps(ctx) {
         const lat = side * (s.half + 0.62);
         const px = s.axis === 'x' ? t : s.c + lat, pz = s.axis === 'x' ? s.c + lat : t;
         const dx = s.axis === 'x' ? 0 : -side, dz = s.axis === 'x' ? -side : 0;
+        const H = G.groundY(px, pz);
         const ry = (si * 7 + i * 3) * 0.37;
         steel.addGeo(T.cyl8c, mat(px, H, pz, ry, 0.27, 0.035, 0.27));                    // flange
         steel.addGeo(taper(0.2, 0.165, 0.95, 8, true), mat(px, H + 0.03, pz, ry));        // transformer base
@@ -69,7 +70,7 @@ export function buildLamps(ctx) {
         steel.addGeo(T.cyl8c, mat(px, H + 8.33, pz, 0, 0.075, 0.05, 0.075));              // cap
         luminaire(ctx, px, pz, H + 7.95, dx, dz, 2.65);
         poles.push({ x: px, z: pz, r: 0.2, street: s, t, side });
-        G.collision.addCircle({ x: px, z: pz, r: 0.2, y0: 0, y1: 9, tag: 'pole' });
+        G.collision.addCircle({ x: px, z: pz, r: 0.2, y0: H, y1: H + 9, tag: 'pole' });
       }
     });
   });
@@ -80,7 +81,7 @@ export function buildLamps(ctx) {
     const n = Math.max(2, Math.round((a.to - a.from - 10) / 15));
     for (let i = 0; i <= n; i++) {
       const z = a.from + 5 + (a.to - a.from - 10) * i / n;
-      const side = ((i + ai) & 1) ? 1 : -1, wx = a.c + side * a.half, y = 3.7 + ((i * 5 + ai) % 3) * 0.25;
+      const side = ((i + ai) & 1) ? 1 : -1, wx = a.c + side * a.half, y = G.gradeY(wx, z) + 3.7 + ((i * 5 + ai) % 3) * 0.25;
       const ry = side > 0 ? -Math.PI / 2 : Math.PI / 2;    // facing into the alley
       dark.addGeo(T.box, mat(wx - side * 0.03, y, z, ry, 0.34, 0.3, 0.06));               // back plate
       dark.addGeo(T.box, mat(wx - side * 0.13, y + 0.03, z, ry, 0.3, 0.2, 0.2, -0.5));    // hooded body
@@ -98,7 +99,7 @@ export function buildLamps(ctx) {
 
 // Post-top lamps at pedestrian scale along Meridian's sidewalks.
 export function buildPedLamps(ctx, taken) {
-  const { G, B } = ctx, level = G.level, H = level.curbH;
+  const { G, B } = ctx, level = G.level;
   const s = level.streets.find((x) => x.major); if (!s) return;
   const iron = B.get('metal_painted_black'), lens = B.get('@lamp_lens'), glass = B.get('@lamp_globe');
   kerbRuns(level, s).forEach((r, ri) => {
@@ -115,6 +116,7 @@ export function buildPedLamps(ctx, taken) {
       const px = X ? t : off, pz = X ? off : t;
       const pc = level.anchors?.player_car;
       if ((pc && Math.abs(px - pc.x) < 3.3 && Math.abs(pz - pc.z) < 4.7) || inShotLine(level, px, pz) || (G.surfaceAt && G.surfaceAt(px, pz) !== 'sidewalk')) continue;
+      const H = G.groundY(px, pz);
       iron.addGeo(taper(0.17, 0.11, 0.55, 8, true), mat(px, H, pz));
       iron.addGeo(taper(0.11, 0.075, 0.3, 8), mat(px, H + 0.55, pz));
       iron.addGeo(taper(0.062, 0.045, 3.05, 8), mat(px, H + 0.85, pz));
@@ -126,7 +128,7 @@ export function buildPedLamps(ctx, taken) {
       const light = G.render.addLight({ type: 'point', pos: [px, H + 4.25, pz], color: 0xffc27d, intensity: 110, distance: 14, halo: true, haloSize: 0.9 });
       ctx.lamps.push({ x: px, y: H + 4.25, z: pz, light, kind: 'ped' });
       taken.push({ x: px, z: pz });
-      G.collision.addCircle({ x: px, z: pz, r: 0.17, y0: 0, y1: 4.6, tag: 'pole' });
+      G.collision.addCircle({ x: px, z: pz, r: 0.17, y0: H, y1: H + 4.6, tag: 'pole' });
     }
   });
 }

@@ -133,7 +133,7 @@ export function buildTreePits(ctx) {
         [[u[0], u[1]], [u[2], u[1]], [u[2], u[1] + 0.004], [u[0], u[1] + 0.004]]);
     }
     soil.addGeo(T.disc16, mat(x, H + 0.008, z, 0, HOLE + 0.01, 1, HOLE + 0.01));
-    ctx.treePits.push({ x, y: H, z, size: SIZE, hole: HOLE });
+    ctx.treePits.push({ x, y: G.gradeY(x, z) + H, z, size: SIZE, hole: HOLE });
     ctx.taken.push({ x, z, r: 0.8 });
   };
   for (const s of level.streets) {

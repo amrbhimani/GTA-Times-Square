@@ -171,6 +171,7 @@ cells.push({ id: 'river', minX: -1700, maxX: HWY.c - HWY.half, minZ: BOUND.minZ 
 const shots = {
   ...TS.shots,
   port_authority: { cam:[curb.x,1.84,curb.z], target:[curb.x-32.4,8.44,curb.z+23.4], fov:58 },
+  west_44: { cam: [AVE.ninth + 24, 1.7, ST[44]], target: [AVE.eleventh, 4, ST[44]], fov: 55 },
   west_42: { cam: [-560, 1.7, 214], target: [-900, 12, 205], fov: 60 },           // 42nd St at Ninth, looking west to the river
   west_46: { cam: [-300, 1.7, -128], target: [-560, 10, -120], fov: 60 },         // 46th St just west of Eighth
   river: { cam: [-1330, 1.8, -60], target: [-1500, 12, -160], fov: 62 },          // on the esplanade, the carrier off 46th St
@@ -190,7 +191,7 @@ const anchors = {
   // the traffic, all right turns
   west_route: [[-4.95, -100], [-4.95, -60], [-10, -44], [-30, -40], ...Array.from({ length: 9 }, (_, k) => [-137 * (k + 1), -40]), [-1270, -40], [-1296, -52], [-1299, -80],
     [-1299, -96], [-1294, -114], [-1278, -119], ...Array.from({ length: 9 }, (_, k) => [-1233 + 137 * k, -120]), [-100, -120], [-12, -120], [-4.95, -110], [-4.95, -60], [-4.95, 40]],
-  carrier_deck: { x: RF.carrier.x, y: RF.carrier.deckY, z: RF.carrier.z },
+  carrier_deck: { relativeToWater: true, x: RF.carrier.x, y: RF.carrier.deckY, z: RF.carrier.z },
   river_walk: { x: SHORE + 3.2, y: CURB_H, z: -60, heading: N },
 };
 
@@ -205,6 +206,9 @@ export const level = {
   }, ...TS.attract] : TS.attract,
   todLevel: 'times_square',   // (the hours look as they do on Times Square: src/data/tod.js TOD_LEVEL)
   bounds: BOUND,
+  // the real ground under the map: the street-grade terrain of the citydata region that covers it (src/core/terrain.js;
+  // made by "pnpm city:generate --region midtown_west" from tools/citydata/regions.json)
+  terrain: { src: '/assets/world/terrain/midtown_west.json' },
   // the piers reach into the river: people may walk out on them (the railings keep everyone out of the water)
   playable: { minX: -1672, maxX: BOUND.maxX - 18, minZ: BOUND.minZ + 18, maxZ: BOUND.maxZ - 18 },
   // street furniture and litter: Times Square's own zone, and the whole west side

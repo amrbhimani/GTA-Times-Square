@@ -157,7 +157,7 @@ export async function create(G, opts = {}) {
     if (!ao.mesh) return;
     let k = 0; const sc = new THREE.Vector3(), ps = new THREE.Vector3();
     for (const b of batches.values()) for (const v of b.cars) {
-      _q.setFromAxisAngle(_up, v.heading); sc.set(v.spec.W + 0.75, 1, v.spec.L + 0.75); ps.set(v.pos.x, v.pos.y + 0.012, v.pos.z);
+      parkedRotation(v); sc.set(v.spec.W + 0.75, 1, v.spec.L + 0.75); ps.set(v.pos.x, v.pos.y + 0.012, v.pos.z);
       ao.mesh.setMatrixAt(k++, _m.compose(ps, _q, sc));
       // a car this low sits in its own shadow: a second, tighter pool right under the body
       if (v.spec.style === 'supercar') { sc.set(v.spec.W + 0.12, 1, v.spec.L + 0.1); ps.y += 0.002; ao.mesh.setMatrixAt(k++, _m.compose(ps, _q, sc)); }
@@ -166,7 +166,15 @@ export async function create(G, opts = {}) {
   }
   const frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere(); let cull = true;
   const _shTip = new THREE.Vector3(), _shOff = new THREE.Vector3(); let _shLen = 0;   // where a car's shadow falls, from the sun of the moment
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _up = new THREE.Vector3(0, 1, 0), _c = new THREE.Color();
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _tilt = new THREE.Euler(), _c = new THREE.Color();
+  // Batched cars have no live wheel suspension. Sample the grade in the car's
+  // forward and right directions when rebuilding its instance and contact shadow.
+  function parkedRotation(v) {
+    const { x, z } = v.pos, s = Math.sin(v.heading), c = Math.cos(v.heading);
+    const pitch = Math.atan2(G.gradeY(x - s, z - c) - G.gradeY(x + s, z + c), 2);
+    const roll = Math.atan2(G.gradeY(x + c, z - s) - G.gradeY(x - c, z + s), 2);
+    _q.setFromEuler(_tilt.set(pitch, v.heading, roll, 'YXZ'));
+  }
   function updateBatch(b, cam) {
     const n = b.cars.length;
     if (n > b.cap) {
@@ -187,7 +195,7 @@ export async function create(G, opts = {}) {
       // to the tip of its shadow (a low sun throws it far), and the car's mirror image under the wet road.
       // And nothing beyond PARK_FAR: on the city several hundred far cars stood in view, a few pixels each.
       v._seen = !cull || d < 30 || (d < PARK_FAR && frustum.intersectsSphere(_sph.set(v.pos, 9))) || (d < PARK_FAR && frustum.intersectsSphere(_sph.set(_shTip.copy(v.pos).addScaledVector(_shOff, 0.5), 9 + _shLen / 2)))
-        || (d < PARK_FAR && frustum.intersectsSphere(_sph.set(_shTip.set(v.pos.x, -v.pos.y - 1, v.pos.z), 9)));
+        || (d < PARK_FAR && frustum.intersectsSphere(_sph.set(_shTip.set(v.pos.x, 2 * G.gradeY(v.pos.x, v.pos.z) - v.pos.y - 1, v.pos.z), 9)));
       // hysteresis so a car on the boundary does not flicker between models
       v._lod = d < HI_RANGE * (was === 2 ? 1.12 : 1) ? 2 : d < MID_RANGE * (was >= 1 ? 1.08 : 1) ? 1 : 0;
       if ((v._seen ? v._lod : -1) !== oldSlot) changed = true;
@@ -199,7 +207,7 @@ export async function create(G, opts = {}) {
     for (let i = 0; i < n; i++) {
       const v = b.cars[i]; if (!v._seen) continue;
       const mesh = meshes[v._lod], k = cnt[v._lod]++;
-      _q.setFromAxisAngle(_up, v.heading); mesh.setMatrixAt(k, _m.compose(v.pos, _q, _s));
+      parkedRotation(v); mesh.setMatrixAt(k, _m.compose(v.pos, _q, _s));
       const c = COLORS[v.colorIndex], g = mesh.geometry; _c.setHex(c.hex);
       g.attributes.aColor.setXYZ(k, _c.r, _c.g, _c.b); g.attributes.aFlake.setX(k, c.flake);
       g.attributes.aPlate.setXY(k, (v.plateIndex % 8) / 8, -Math.floor(v.plateIndex / 8) / 8);
@@ -244,6 +252,7 @@ export async function create(G, opts = {}) {
         const s = v.shove, sp = Math.hypot(s.vx, s.vz);
         v.pos.x += s.vx * dt; v.pos.z += s.vz * dt; v.heading += s.w * dt;
         const f = Math.max(0, 1 - (7 * dt) / Math.max(sp, 0.2)); s.vx *= f; s.vz *= f; s.w *= Math.max(0, 1 - 6 * dt);
+        v.pos.y = sys.groundY(v.pos.x, v.pos.z);
         v.updateBox(); if (v.batch) v.batch.dirty = true;
         if (sp < 0.03 && Math.abs(s.w) < 0.01) v.shove = null;
       }

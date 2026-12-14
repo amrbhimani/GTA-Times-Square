@@ -86,7 +86,7 @@ func _pick_spawn() -> Variant:
 				taken = true
 		if taken:
 			continue
-		var hidden := not ctx.collision.line_of_sight(Vector3(s["x"], 1.4, s["z"]), Vector3(p.x, 1.4, p.z))
+		var hidden := not ctx.collision.line_of_sight(Vector3(s["x"], ctx.ground_y(s["x"], s["z"]) + 1.4, s["z"]), Vector3(p.x, p.y + 1.4, p.z))
 		var score := (60.0 if hidden else 0.0) - absf(d - 130.0) + _rng.next() * 20.0
 		if score > bs:
 			bs = score
@@ -136,7 +136,7 @@ func _officers_out(u: Unit) -> void:
 	u.out = true
 	for side in ["L", "R"]:
 		var d := u.v.door_pos(side)
-		var res := ctx.collision.resolve_circle(Vector2(d.x, d.z), 0.35)
+		var res := ctx.collision.resolve_circle(Vector2(d.x, d.z), 0.35, ctx.ground_y(d.x, d.z))
 		var ch := PlaceholderCharacter.new()
 		ch.name = "Officer%d" % _seq
 		_seq += 1
@@ -178,7 +178,7 @@ func _drive_toward(u: Unit, goal: Vector2, dt: float, vmax: float, stop_dist: fl
 	var nav := ctx.nav
 	var aim := goal
 	var dist_goal := Vector2(goal.x - v.pos.x, goal.y - v.pos.z).length()
-	var direct := dist_goal < 55.0 and ctx.collision.line_of_sight(Vector3(v.pos.x, 0.7, v.pos.z), Vector3(goal.x, 0.7, goal.y))
+	var direct := dist_goal < 55.0 and ctx.collision.line_of_sight(Vector3(v.pos.x, v.pos.y + 0.7, v.pos.z), Vector3(goal.x, ctx.ground_y(goal.x, goal.y) + 0.7, goal.y))
 	if not direct:
 		var from := nav.nearest_node(v.pos.x, v.pos.z)
 		var to := nav.nearest_node(goal.x, goal.y)
@@ -206,7 +206,7 @@ func _drive_toward(u: Unit, goal: Vector2, dt: float, vmax: float, stop_dist: fl
 	# Feelers: brake and steer around solid things ahead.
 	var fx := sin(v.heading)
 	var fz := cos(v.heading)
-	var o3 := Vector3(v.pos.x + fx * 1.8, 0.7, v.pos.z + fz * 1.8)
+	var o3 := Vector3(v.pos.x + fx * 1.8, v.pos.y + 0.7, v.pos.z + fz * 1.8)
 	var reach := 5.0 + absf(v.speed) * 0.6
 	var ahead := _ray(o3, v.heading, reach)
 	var left := _ray(o3, v.heading + 0.45, reach)
@@ -278,7 +278,7 @@ func _update_unit(u: Unit, dt: float) -> void:
 		v.controls.brake = 0.5
 		v.controls.steer = 0.0
 		var d := Vector2(v.pos.x - pl.pos.x, v.pos.z - pl.pos.z).length()
-		if u.leave_t > 25.0 or (d > 70.0 and not ctx.collision.line_of_sight(Vector3(v.pos.x, 1.3, v.pos.z), Vector3(pl.pos.x, 1.3, pl.pos.z))):
+		if u.leave_t > 25.0 or (d > 70.0 and not ctx.collision.line_of_sight(Vector3(v.pos.x, v.pos.y + 1.3, v.pos.z), Vector3(pl.pos.x, pl.pos.y + 1.3, pl.pos.z))):
 			_remove_unit(u)
 		return
 	var on_foot := pl.mode == "foot"

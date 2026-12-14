@@ -4,11 +4,14 @@
 // city's street centreline (CSCL). A least-squares line is fitted through each named avenue and street, the
 // lines are intersected, and a rigid 2D transform (rotation + translation, scale fixed at 1, because the game is in
 // real metres) maps the real intersections onto the game's. The residuals at each intersection measure how far
-// the hand-placed grid is from the real one.
+// the hand-placed grid is from the real one. The vertical datum (verticalDatum) puts y = 0 on the real street grade
+// at the origin, where the level has its road surface.
 import { Frame } from './frame.mjs';
 import { linesOf, fitLine, intersectLines, distanceToLine } from './geo.mjs';
 import { whereFor } from './socrata.mjs';
 import { getEntry } from './fetch.mjs';
+import { LAYERS } from './layers.mjs';
+import { TERRAIN, TERRAIN_INPUTS, classifySpots, surfaceAt, supportRadius } from './terrain.mjs';
 
 const DEG = Math.PI / 180;
 
@@ -123,6 +126,33 @@ export async function calibrate({ frameDef, legacy, legacyBounds, registry, stor
       data: { streets: { dataset: source.dataset, sha256: entry.sha256, fetchedAt: entry.fetchedAt } },
     },
   };
+}
+
+/**
+ * The vertical datum: the NAVD88 height of the street-grade surface (terrain.mjs) at the game origin, which the
+ * level treats as road surface (y = 0 there). Fetches the terrain's inputs for the square of 2 RADIUS + SNAP around
+ * the origin (cache key "datum"), the data the surface at one point depends on, so the value equals the one the
+ * tile build computes from the same data. Returns { navd88AtY0M, spots, supportM, data }: `spots` is the number of
+ * accepted spots within the surface's support radius `supportM` of the origin, the ones that set the value.
+ */
+export async function verticalDatum({ frameDef, registry, store, update, log, net }) {
+  const frame = new Frame(frameDef), reach = 2 * TERRAIN.radiusM + TERRAIN.snapM;
+  const ring = frame.rectToLonLatRing({ minX: -reach, maxX: reach, minZ: -reach, maxZ: reach });
+  const ctx = { issue: () => null, lot: () => null }, features = {}, data = {};
+  for (const id of TERRAIN_INPUTS) {
+    const source = registry.sources[id];
+    const { entry } = await getEntry({ store, sourceId: id, source, key: 'datum', wheres: [whereFor(source, { ring })], update, log, net });
+    const byId = new Map();
+    for (const rec of entry.records) { const n = LAYERS[id].normalize(rec, frame, ctx); if (n) byId.set(n.feature.id, n.feature); }
+    features[id] = [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    data[id] = { dataset: source.dataset, sha256: entry.sha256, fetchedAt: entry.fetchedAt };
+  }
+  const spots = features.elevation.filter((e) => e.kind === 'spot');
+  const { accepted } = classifySpots(spots, features.streets, { minX: 0, maxX: 0, minZ: 0, maxZ: 0 });
+  const h = surfaceAt(accepted, 0, 0);
+  if (h === null) throw new Error(`vertical datum: no grade spot elevation within ${TERRAIN.radiusM} m of the origin`);
+  const d = accepted.map((q) => Math.hypot(q.x, q.z)).filter((v) => v < TERRAIN.radiusM), supportM = supportRadius(d);
+  return { navd88AtY0M: round(h, 2), spots: d.filter((v) => v < supportM).length, supportM: round(supportM, 1), data };
 }
 
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;

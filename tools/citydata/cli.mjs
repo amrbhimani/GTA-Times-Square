@@ -2,24 +2,26 @@
 // City data pipeline. See tools/citydata/README.md.
 //
 //   pnpm city:calibrate [--write] [--update]           fit the game frame to the level's grid, report residuals
+//   pnpm city:datum     [--write] [--update]           set the vertical datum only (street grade at the origin)
 //   pnpm city:fetch    --region <id> [--only a,b] [--update] [--concurrency n]
 //   pnpm city:build    --region <id>                    normalize the cached data into tiles + region report
 //   pnpm city:validate --region <id>                    data-quality gates (exit 1 on failure)
 //   pnpm city:preview  --region <id>                    plan-view PNG of the region
-//   pnpm city          --region <id>                    fetch + build + validate + preview
+//   pnpm city:generate --region <id>                    game content from the validated tiles (the terrain asset)
+//   pnpm city          --region <id>                    fetch + build + validate + preview + generate
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Frame, parseTileKey } from './lib/frame.mjs';
 import { Store, stableStringify, writeFileAtomic } from './lib/store.mjs';
-import { fetchTiles, getEntry } from './lib/fetch.mjs';
+import { fetchTiles, haloOf } from './lib/fetch.mjs';
 import { buildTiles, frameHash, TILE_SCHEMA } from './lib/build.mjs';
-import { calibrate, AVENUE_NAMES, streetName } from './lib/calibrate.mjs';
+import { calibrate, verticalDatum, AVENUE_NAMES, streetName } from './lib/calibrate.mjs';
 import { validateRegion } from './lib/validate.mjs';
-import { regionSvg, renderPng } from './lib/preview.mjs';
-import { whereFor } from './lib/socrata.mjs';
-import { FT_TO_M } from './lib/layers.mjs';
+import { regionSvg, terrainSvg, lidarSvg, renderPng } from './lib/preview.mjs';
+import { terrainLayers, TERRAIN_INPUTS, HALO, checkTerrainFrame } from './lib/terrain.mjs';
+import { terrainAsset } from './lib/generate.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -30,6 +32,7 @@ const P = {
   lock: path.join(HERE, 'lock.json'),
   raw: path.join(ROOT, 'citydata/raw'),
   out: path.join(ROOT, 'citydata/build'),
+  terrainAssets: path.join(ROOT, 'public/assets/world/terrain'),
 };
 const REGION_SCHEMA = 1;
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -56,9 +59,28 @@ function regionOf(regions, frame) {
 }
 
 async function legacyLevel() {
-  const { level, CURB_H } = await import(path.join(ROOT, 'src/data/city.js'));
+  const { level } = await import(path.join(ROOT, 'src/data/city.js'));
   const nameOf = (id) => AVENUE_NAMES[id] ?? (/^w(\d+)$/.test(id) ? streetName(id.slice(1)) : null);
-  return { AVE: level.grid.AVE, ST: level.grid.ST, bounds: level.bounds, streets: level.streets, curbH: CURB_H, nameOf };
+  return { AVE: level.grid.AVE, ST: level.grid.ST, bounds: level.bounds, streets: level.streets, nameOf };
+}
+
+/**
+ * frameDef with its vertical datum set: game y = 0 is the level's road surface at the origin, so it is the real
+ * street grade there (calibrate.mjs verticalDatum). Provenance goes to calibration.data.datum.
+ */
+async function withDatum(frameDef, registry, store) {
+  const vertical = await verticalDatum({ frameDef, registry, store, update: opt.update, log: console.log });
+  store.saveLock();
+  console.log(`vertical: street grade at the origin is NAVD88 ${vertical.navd88AtY0M} m (surface through the ${vertical.spots} spot elevations within ${vertical.supportM} m) -> y = 0`);
+  const calibration = { ...frameDef.calibration, data: { ...frameDef.calibration?.data, datum: vertical.data } };
+  return { ...frameDef, elevation: { navd88AtY0M: vertical.navd88AtY0M, spots: vertical.spots }, calibration };
+}
+
+function writeFrame(frameDef) {
+  if (!opt.write) { console.log(`(dry run: re-run with --write to save the frame to ${rel(P.frame)})`); return; }
+  const { calibration, ...rest } = frameDef;
+  writeFileAtomic(P.frame, `${JSON.stringify({ ...rest, calibration }, null, 2)}\n`);
+  console.log(`wrote ${rel(P.frame)}: rebuild every region (the frame hash changed)`);
 }
 
 function requireCalibrated(frameDef) {
@@ -69,25 +91,14 @@ const commands = {
   async calibrate() {
     const { registry, frameDef, store } = load();
     const legacy = await legacyLevel();
-    const { frameDef: fitted, report } = await calibrate({
+    const { frameDef: horizontal, report } = await calibrate({
       frameDef, legacy, legacyBounds: legacy.bounds, registry, store, update: opt.update, log: console.log,
       fitAvenues: ['sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh'],
     });
-    // vertical datum: game y = 0 is the roadway; the level puts sidewalks at CURB_H. The ground elevation of the
-    // buildings within 150 m of the origin (lowest ground at each building, i.e. sidewalk level) sets it.
-    const frame = new Frame(fitted), src = registry.sources.buildings;
-    const ring = frame.rectToLonLatRing({ minX: -150, maxX: 150, minZ: -150, maxZ: 150 });
-    const { entry } = await getEntry({ store, sourceId: 'buildings', source: src, key: 'calibration', wheres: [whereFor(src, { ring })], update: opt.update, log: console.log });
-    store.saveLock();
-    const ground = entry.records.map((f) => Number(f.properties.ground_elevation)).filter((g) => Number.isFinite(g) && g > 0).sort((a, b) => a - b);
-    if (ground.length < 10) throw new Error(`calibration: only ${ground.length} building ground elevations near the origin`);
-    const median = ground[Math.floor(ground.length / 2)] * FT_TO_M;
-    fitted.elevation = { navd88AtY0M: Math.round((median - legacy.curbH) * 100) / 100, sidewalkNavd88M: Math.round(median * 100) / 100, samples: ground.length };
-    fitted.calibration = { ...report, residuals: undefined };
+    const fitted = await withDatum({ ...horizontal, calibration: { ...report, residuals: undefined } }, registry, store);
 
     console.log(`\nframe origin ${fitted.origin.lat}, ${fitted.origin.lon}   grid bearing ${fitted.gridBearingDeg} deg`);
     console.log(`fit: ${report.usedInFit} intersections, rms ${report.rmsM} m, max ${report.maxM} m, best uniform scale ${report.similarityScale}`);
-    console.log(`vertical: sidewalk at origin NAVD88 ${fitted.elevation.sidewalkNavd88M} m (median of ${ground.length} buildings) -> y=0 at ${fitted.elevation.navd88AtY0M} m`);
     console.log('\nreal avenue x minus level x (m; + means the real avenue is east of the level):');
     for (const [k, v] of Object.entries(report.avenueOffsetM)) console.log(`  ${k.padEnd(9)} ${v.toFixed(2).padStart(7)}   straightness rms ${report.straightnessRmsM[k]} m`);
     console.log('real street z minus level z (m; + means the real street is south of the level):');
@@ -95,23 +106,32 @@ const commands = {
     const reportFile = path.join(P.out, 'calibration.json');
     writeFileAtomic(reportFile, `${stableStringify({ ...report, frame: fitted }, 2)}\n`);
     console.log(`\nfull report: ${rel(reportFile)}`);
-    if (opt.write) {
-      const { calibration, ...rest } = fitted;
-      writeFileAtomic(P.frame, `${JSON.stringify({ ...rest, calibration }, null, 2)}\n`);
-      console.log(`wrote ${rel(P.frame)}`);
-    } else {
-      console.log(`(dry run: re-run with --write to save the frame to ${rel(P.frame)})`);
-    }
+    writeFrame(fitted);
+  },
+
+  // the vertical datum alone, in the frame as calibrated: the horizontal fit (origin, bearing) is left as it is
+  async datum() {
+    const { registry, frameDef, store } = load();
+    requireCalibrated(frameDef);
+    const before = frameDef.elevation?.navd88AtY0M;
+    const fitted = await withDatum(frameDef, registry, store);
+    if (before !== undefined) console.log(`  (was ${before} m: every game y changes by ${(before - fitted.elevation.navd88AtY0M).toFixed(2)} m)`);
+    writeFrame(fitted);
   },
 
   async fetch() {
     const { registry, frameDef, frame, regions, store } = load();
     requireCalibrated(frameDef);
     const region = regionOf(regions, frame), only = opt.only?.split(',');
-    if (only) for (const id of only) if (!registry.sources[id]) throw new Error(`--only: unknown source "${id}"`);
-    console.log(`fetching ${region.tiles.length} tiles of ${region.id} (${only?.join(', ') ?? 'all sources'})`);
+    if (only) for (const id of only) if (!registry.sources[id] && !registry.rasters?.[id]) throw new Error(`--only: unknown source "${id}"`);
+    // The terrain filter reads survey and hydrography records beyond each tile edge.
+    checkTerrainFrame(frame.tileSize);
+    const halo = { tiles: haloOf(region.tiles, HALO), sources: terrainLayers(registry) };
+    const extra = halo.sources.filter(id => !only || only.includes(id));
+    console.log(`fetching ${region.tiles.length} tiles of ${region.id} (${only?.join(', ') ?? 'all sources'})` +
+      (extra.length ? `, and ${halo.tiles.length} around it (${extra.join(', ')})` : ''));
     const t0 = Date.now();
-    const stats = await fetchTiles({ frame, registry, store, tiles: region.tiles, only, update: opt.update, concurrency: Number(opt.concurrency) });
+    const stats = await fetchTiles({ frame, registry, store, tiles: region.tiles, halo, only, update: opt.update, concurrency: Number(opt.concurrency) });
     console.log(`done in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${stats.fetched} fetched, ${stats.cached} from cache; lock: ${rel(P.lock)}`);
   },
 
@@ -126,7 +146,7 @@ const commands = {
     const doc = {
       schemaVersion: REGION_SCHEMA, tileSchemaVersion: TILE_SCHEMA, region: region.id, name: region.name, bounds: region.bounds,
       frame: { hash: frameHash(frameDef), origin: frameDef.origin, gridBearingDeg: frameDef.gridBearingDeg, tileSize: frameDef.tileSize, elevation: frameDef.elevation },
-      datasets: Object.fromEntries(Object.keys(registry.sources).map((id) => [id, store.lock.datasets[id] ?? null])),
+      datasets: Object.fromEntries(Object.keys({ ...registry.sources, ...registry.rasters }).map((id) => [id, store.lock.datasets[id] ?? null])),
       totals, tiles: index, issues: issues.toJSON(),
     };
     const file = path.join(P.out, 'regions', `${region.id}.json`);
@@ -137,16 +157,22 @@ const commands = {
   },
 
   async validate() {
-    const { frameDef, frame, regions } = load();
+    const { registry, frameDef, frame, regions } = load();
     const region = regionOf(regions, frame);
     const tiles = readTiles(region);
     const legacy = region.legacyCheck ? await legacyLevel() : null;
-    const { failures, known, metrics } = validateRegion({ tiles, frameHash: frameHash(frameDef), legacy, knownDifferences: region.knownDifferences });
+    const terrain = TERRAIN_INPUTS.every((id) => registry.sources[id]);
+    const { failures, known, notes, metrics } = validateRegion({ tiles, frameHash: frameHash(frameDef), legacy, knownDifferences: region.knownDifferences, terrain, lidar: !!registry.rasters?.lidar });
+    // metric names say their unit: ...M metres, ...Count a count, anything else a share
     for (const [k, v] of Object.entries(metrics)) {
       if (k === 'legacyFlow') console.log(`  traffic direction agrees with the level on ${v.agree}/${v.checked} streets`);
+      else if (v === null) console.log(`  ${k}: none`);
+      else if (k.endsWith('M')) console.log(`  ${k}: ${v.toFixed(3)} m`);
+      else if (k.endsWith('Count')) console.log(`  ${k}: ${v}`);
       else console.log(`  ${k}: ${(v * 100).toFixed(2)}%`);
     }
     for (const k of known) console.log(`  known difference: ${k}`);
+    for (const n of notes) console.log(`  note: ${n}`);
     if (failures.length) { console.error(`\nFAILED (${failures.length}):\n${failures.map((f) => `  - ${f}`).join('\n')}`); process.exitCode = 1; }
     else console.log('all checks passed');
   },
@@ -155,16 +181,45 @@ const commands = {
     const { frame, regions } = load();
     const region = regionOf(regions, frame);
     const tiles = readTiles(region), legacy = region.legacyCheck ? await legacyLevel() : null, metresPerPx = 0.5;
-    const svg = regionSvg({ tiles, bounds: region.bounds, legacy, title: `${region.name} (red: the level's hand-placed grid)`, metresPerPx });
-    const svgFile = path.join(P.out, 'preview', `${region.id}.svg`), pngFile = svgFile.replace(/\.svg$/, '.png');
-    writeFileAtomic(svgFile, svg);
-    const b = region.bounds;
-    await renderPng(svgFile, pngFile, { width: Math.round((b.maxX - b.minX) / metresPerPx), height: Math.round((b.maxZ - b.minZ) / metresPerPx) + 40 });
-    console.log(`wrote ${rel(svgFile)} and ${rel(pngFile)}`);
+    const b = region.bounds, size = { width: Math.round((b.maxX - b.minX) / metresPerPx), height: Math.round((b.maxZ - b.minZ) / metresPerPx) + 40 };
+    const drawings = [[region.id, regionSvg({ tiles, bounds: b, legacy, title: `${region.name} (red: the level's hand-placed grid)`, metresPerPx })]];
+    if (tiles.every((t) => t.terrain)) {
+      drawings.push([`${region.id}-terrain`, terrainSvg({ tiles, bounds: b, metresPerPx, title: `${region.name}: street grade, game y`
+        + ` (${tiles[0].terrain.method}; dots: spots used, red: inconsistent, orange: on a structure, grey: off the centre lines)` })]);
+    }
+    if (tiles.every(t => t.terrain?.lidar?.deltaCm)) {
+      drawings.push([`${region.id}-lidar`, lidarSvg({ tiles, bounds: b, title: region.name, metresPerPx })]);
+    }
+    for (const [name, svg] of drawings) {
+      const svgFile = path.join(P.out, 'preview', `${name}.svg`), pngFile = svgFile.replace(/\.svg$/, '.png');
+      writeFileAtomic(svgFile, svg);
+      await renderPng(svgFile, pngFile, size);
+      console.log(`wrote ${rel(svgFile)} and ${rel(pngFile)}`);
+    }
+  },
+
+  // game content, from tiles that pass validation only
+  async generate() {
+    const { registry, frameDef, frame, regions } = load();
+    const region = regionOf(regions, frame);
+    const tiles = readTiles(region);
+    if (!TERRAIN_INPUTS.every((id) => registry.sources[id])) throw new Error(`generate: sources.json lacks the terrain's inputs (${TERRAIN_INPUTS.join(', ')})`);
+    const legacy = region.legacyCheck ? await legacyLevel() : null;
+    const hash = frameHash(frameDef);
+    const { failures } = validateRegion({ tiles, frameHash: hash, legacy, knownDifferences: region.knownDifferences, terrain: true, lidar: !!registry.rasters?.lidar });
+    if (failures.length) throw new Error(`generate: ${region.id} fails ${failures.length} validation check(s); run "pnpm city:validate --region ${region.id}" and fix them first`);
+    const { header, bin, checked } = terrainAsset({ region, tiles, frameDef, frameHash: hash });
+    fs.mkdirSync(P.terrainAssets, { recursive: true });
+    const binFile = path.join(P.terrainAssets, header.bin), headerFile = path.join(P.terrainAssets, `${region.id}.json`);
+    writeFileAtomic(binFile, bin);
+    writeFileAtomic(headerFile, `${stableStringify(header, 2)}\n`);
+    console.log(`terrain: ${header.cols} x ${header.rows} nodes every ${header.cellM} m from (${header.x0}, ${header.z0}), y ${header.stats.minYM} to ${header.stats.maxYM} m, ${header.stats.noDataNodes} nodes without data`);
+    console.log(`  read back with the game's reader at ${checked} points: identical to the tiles`);
+    console.log(`wrote ${rel(headerFile)} and ${rel(binFile)} (${(bin.length / 1024).toFixed(0)} KB)`);
   },
 
   async all() {
-    await commands.fetch(); await commands.build(); await commands.validate(); await commands.preview();
+    await commands.fetch(); await commands.build(); await commands.validate(); await commands.preview(); await commands.generate();
   },
 };
 

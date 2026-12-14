@@ -231,6 +231,8 @@ func _in_road(x: float, z: float) -> bool:
 	return false
 
 func ground_y(x: float, z: float) -> float:
+	if collision != null and collision.terrain != null:
+		return collision.ground_height(x, z)
 	if _in_road(x, z):
 		return 0.0
 	for a: Dictionary in _alleys:
@@ -270,7 +272,7 @@ func _spawn(x: float, z: float, heading: float, more: Dictionary = {}) -> Ped:
 	var cx := x
 	var cz := z
 	if not more.get("fixed", false) and collision != null:
-		var r := collision.resolve_circle(Vector2(x, z), 0.33, _curb_h, 1.8)
+		var r := collision.resolve_circle(Vector2(x, z), 0.33, ground_y(x, z), 1.8)
 		cx = r.pos.x
 		cz = r.pos.y
 	var i := _serial
@@ -489,7 +491,7 @@ func _in_sight(x: float, z: float) -> bool:
 		return false
 	if collision == null:
 		return true
-	return collision.line_of_sight(Vector3(cam.x, maxf(1.7, cam.y), cam.z), Vector3(x, 1.6, z))
+	return collision.line_of_sight(Vector3(cam.x, maxf(ground_y(cam.x, cam.z) + 1.7, cam.y), cam.z), Vector3(x, ground_y(x, z) + 1.6, z))
 
 func _relocate(p: Ped) -> bool:
 	var cam := camera.global_position

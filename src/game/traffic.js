@@ -91,7 +91,7 @@ export function makeTraffic(G, world) {
     if (d < 25) return true;
     G.camera.getWorldDirection(_dir);
     if (dx * _dir.x + dz * _dir.z < d * 0.25) return false;
-    _a.x = cam.x; _a.y = Math.max(2.3, cam.y); _a.z = cam.z; _b.x = x; _b.y = 2.3; _b.z = z;   // over the car roofs
+    _a.x = cam.x; _a.y = Math.max(G.gradeY(cam.x, cam.z) + 2.3, cam.y); _a.z = cam.z; _b.x = x; _b.y = G.gradeY(x, z) + 2.3; _b.z = z;   // over the car roofs
     return G.collision.lineOfSight(_a, _b);
   }
 
@@ -102,7 +102,7 @@ export function makeTraffic(G, world) {
     if (d < 25) return true; if (d > 600) return false;
     G.camera.getWorldDirection(_dir);
     if (dx * _dir.x + dz * _dir.z < d * 0.25) return false;
-    _a.x = cam.x; _a.y = Math.max(2.3, cam.y); _a.z = cam.z; _b.x = x; _b.y = 2.3; _b.z = z;
+    _a.x = cam.x; _a.y = Math.max(G.gradeY(cam.x, cam.z) + 2.3, cam.y); _a.z = cam.z; _b.x = x; _b.y = G.gradeY(x, z) + 2.3; _b.z = z;
     return G.collision.lineOfSight(_a, _b);
   }
 
@@ -400,7 +400,7 @@ export function makeTraffic(G, world) {
       for (const a of world.actors) if (a.kind === 'cop' && a.alive) people.push(a.char.pos.x, a.char.pos.z, 1.2, 2.3);
       // a camera that is not the player's (title screen, fixed shots) standing in the road is given room like a person
       const cam = G.camera.position;
-      if ((world.mission?.phase === 'title' || G.shots?.active) && cam.y < 2.6) people.push(cam.x, cam.z, 4.5, 1.6);
+      if ((world.mission?.phase === 'title' || G.shots?.active) && cam.y < G.gradeY(cam.x, cam.z) + 2.6) people.push(cam.x, cam.z, 4.5, 1.6);
 
       for (let i = recs.length - 1; i >= 0; i--) {
         const t = recs[i], v = t.v;

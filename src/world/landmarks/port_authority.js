@@ -378,6 +378,7 @@ export function addPortAuthority(G, parent) {
     const batch = new Batch(),
       group = new THREE.Group();
     group.name = lot.id;
+    group.position.y = lot.grade ?? 0;
     if (lot.custom === 'port_authority') {
       terminal(batch, lot);
       const signals = G.street?.signals?.find((s) => s.terminal);
@@ -385,7 +386,7 @@ export function addPortAuthority(G, parent) {
         const a = 0.48,
           b = 0.54,
           right = [p.fz, -p.fx];
-        const point = (u, v, d) => [p.x + right[0] * u + p.fx * d, p.y + v, p.z + right[1] * u + p.fz * d];
+        const point = (u, v, d) => [p.x + right[0] * u + p.fx * d, p.y - group.position.y + v, p.z + right[1] * u + p.fz * d];
         const frame = worldFrame(batch);
         frame.quadN('no-right', point(-a, -b, 0.01), point(a, -b, 0.01), point(a, b, 0.01), point(-a, b, 0.01));
         frame.quadN('steel', point(a, -b, -0.01), point(-a, -b, -0.01), point(-a, b, -0.01), point(a, b, -0.01));
@@ -402,6 +403,10 @@ export function addPortAuthority(G, parent) {
       ];
       for (let i = 1; i < cable.length; i++) bar(batch, 'iron', cable[i - 1], cable[i], 0.03);
     } else neighbours(batch, lot);
+    if (lot.footing != null) for (const side of sides) {
+      const frame = faceFrame(batch, lot, side);
+      frame.faceD('basalt', 0, 0, frame.len, lot.footing - group.position.y, 0);
+    }
     buildMeshes(
       batch,
       (key) => ({ material: mats.get(key), cast: skins[key] !== undefined, receive: true }),
@@ -413,8 +418,8 @@ export function addPortAuthority(G, parent) {
       maxX: lot.maxX,
       minZ: lot.minZ,
       maxZ: lot.maxZ,
-      y0: 0,
-      y1: lot.height,
+      y0: lot.footing ?? 0,
+      y1: lot.height + group.position.y,
       tag: 'building',
       ref: lot,
     });

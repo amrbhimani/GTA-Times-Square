@@ -42,7 +42,7 @@ export function makePeds(G, world) {
     cross: l.park ? [] : (l.axis === 'x' ? zStreets : xStreets).filter((s) => l.at >= s.from - 1 && l.at <= s.to + 1).map((s) => ({ at: s.c, half: s.half, S: undefined, x: l.axis === 'x' ? s.c : l.at, z: l.axis === 'x' ? l.at : s.c })),
   }));
   const inRoad = (x, z) => { for (const s of level.streets) if (Math.abs((s.axis === 'x' ? z : x) - s.c) <= s.half) return true; return false; };
-  const groundY = (x, z) => { if (inRoad(x, z)) return 0; for (const a of level.alleys) if (Math.abs(x - a.c) <= a.half && z >= a.from && z <= a.to) return 0; return level.curbH; };
+  const groundY = G.groundY;
   const nearPath = (x, z) => { // distance to the robber's escape route
     let best = 1e9;
     for (let i = 0; i + 1 < path.length; i++) {
@@ -57,7 +57,7 @@ export function makePeds(G, world) {
   let serial = 0;
   function spawn(x, z, heading, more) {
     if (!more?.force && (peds.length >= count || !openingClear(x, z))) return null;
-    circ.x = x; circ.z = z; if (!more?.fixed) G.collision.resolveCircle(circ, 0.33, { y: level.curbH, height: 1.8 });
+    circ.x = x; circ.z = z; if (!more?.fixed) G.collision.resolveCircle(circ, 0.33, { y: groundY(x, z), height: 1.8 });
     const i = serial++;
     const vWet = umbrellas.length && i % 3 === 1 ? umbrellas[(i / 3 | 0) % umbrellas.length] : (i * 7 + 3) % nVar, vDry = dry ? dry[vWet] ?? vWet : vWet;
     const char = G.characters.spawn('ped', { x: circ.x, z: circ.z, heading, variant: rainy() ? vWet : vDry });
@@ -183,7 +183,7 @@ export function makePeds(G, world) {
     if (d < 40) return true;
     const e = G.camera.matrixWorld.elements; _fw.x = -e[8]; _fw.z = -e[10];
     if (dx * _fw.x + dz * _fw.z < d * 0.3) return false;
-    _a.x = cam.x; _a.y = Math.max(1.7, cam.y); _a.z = cam.z; _b.x = x; _b.y = 1.6; _b.z = z;
+    _a.x = cam.x; _a.y = Math.max(groundY(cam.x, cam.z) + 1.7, cam.y); _a.z = cam.z; _b.x = x; _b.y = groundY(x, z) + 1.6; _b.z = z;
     return G.collision.lineOfSight(_a, _b);
   };
   function relocate(ped) {

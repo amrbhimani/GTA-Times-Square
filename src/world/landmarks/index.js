@@ -18,7 +18,9 @@ export async function createLandmarks(G) {
   const level = G.level, H = level.curbH, r = G.rng.fork('landmarks');
   const group = new THREE.Group(); group.name = 'landmarks';
   const parts = new Map(), custom = new Map();
-  const put = (key, g) => { (parts.get(key) || parts.set(key, []).get(key)).push(g); };
+  // All parts, signs and lights in a set piece share its rigid translation.
+  let base = 0;
+  const put = (key, g) => { g.translate(0, base, 0); (parts.get(key) || parts.set(key, []).get(key)).push(g); };
   const box = (key, x0, x1, y0, y1, z0, z1) => put(key, new THREE.BoxGeometry(Math.abs(x1 - x0), y1 - y0, Math.abs(z1 - z0)).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
   // a box turned about the vertical: centre (x, z), w along its local X, d along its local Z, facing `heading`
   const obox = (key, x, y0, y1, z, w, d, heading) => put(key, new THREE.BoxGeometry(w, y1 - y0, d).rotateY(heading).translate(x, (y0 + y1) / 2, z));
@@ -38,7 +40,7 @@ export async function createLandmarks(G) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     put(key, g);
   }
-  const light = (o) => (G.render?.addLight ? G.render.addLight(o) : null);
+  const light = (o) => { o.pos[1] += base; return G.render?.addLight?.(o); };
 
   // ---- lit signs: one atlas canvas, one unlit mesh (colour above paper white, like the screens) ----
   const AT = 2048, cv = document.createElement('canvas'); cv.width = cv.height = AT; const cx2 = cv.getContext('2d'); cx2.fillStyle = '#000'; cx2.fillRect(0, 0, AT, AT);
@@ -49,7 +51,7 @@ export async function createLandmarks(G) {
   function sign(R, p0, p1, p2, p3, gain = 1, bucket = 'main') {
     const { sPos, sUv, sCol, sIdx } = sBuckets[bucket];
     const k = sPos.length / 3, u0 = R.x / AT, u1 = (R.x + R.w) / AT, v0 = 1 - (R.y + R.h) / AT, v1 = 1 - R.y / AT;
-    sPos.push(...p0, ...p1, ...p2, ...p3); sUv.push(u0, v0, u1, v0, u1, v1, u0, v1); for (let i = 0; i < 4; i++) sCol.push(gain, gain, gain); sIdx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    for (const [x, y, z] of [p0, p1, p2, p3]) sPos.push(x, y + base, z); sUv.push(u0, v0, u1, v0, u1, v1, u0, v1); for (let i = 0; i < 4; i++) sCol.push(gain, gain, gain); sIdx.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
   const fitText = (c, text, weight, face, maxW, maxH) => { let px = maxH; c.font = `${weight} ${px}px ${face}`; const w = c.measureText(text).width; if (w > maxW) px = Math.floor(px * maxW / w); c.font = `${weight} ${px}px ${face}`; return px; };
 
@@ -58,9 +60,10 @@ export async function createLandmarks(G) {
   // =============================== the tower on the island ========================================
   const ots = level.lots.find((l) => l.custom === 'one_ts');
   if (ots) {
+    base = ots.grade ?? 0;
     const dg = ots.diag, top = ots.towerH || 111, fp = [[ots.minX, ots.minZ], [dg.xN, ots.minZ], [dg.xS, ots.maxZ], [ots.minX, ots.maxZ]];
     const inset = (k) => { const c = [fp.reduce((a, p) => a + p[0], 0) / 4, fp.reduce((a, p) => a + p[1], 0) / 4]; return fp.map((p) => [p[0] + Math.sign(c[0] - p[0]) * k, p[1] + Math.sign(c[1] - p[1]) * k]); };
-    prism('stone_granite', fp, 0, 0.9);                                   // plinth course
+    prism('stone_granite', fp, (ots.footing ?? 0) - base, 0.9);                                   // plinth course
     prism('glass_storefront', inset(0.25), 0.9, 4.4);                     // the shop that fills the ground floor: glass, with the lit room seen through it
     prism('@shopglow', inset(1.7), 0.9, 4.3); prism('@shopdark', inset(0.4), 4.3, 4.4);
     {
@@ -92,7 +95,7 @@ export async function createLandmarks(G) {
     put('@ball', new THREE.SphereGeometry(1.85, 20, 14).translate(bx, top + 10.5, bz));
     light({ type: 'point', pos: [bx, top + 10.5, bz], color: 0xdfe8ff, intensity: 300, distance: 30, halo: true, haloSize: 5 });
     const n = 8, xd = (z) => dg.xN + (dg.xS - dg.xN) * (z - ots.minZ) / (ots.maxZ - ots.minZ);
-    for (let i = 0; i < n; i++) { const z0 = ots.minZ + (ots.maxZ - ots.minZ) * i / n, z1 = ots.minZ + (ots.maxZ - ots.minZ) * (i + 1) / n; G.collision.addBox({ minX: ots.minX, maxX: Math.min(xd(z0), xd(z1)), minZ: z0, maxZ: z1, y0: 0, y1: top, tag: 'building', ref: ots }); }
+    for (let i = 0; i < n; i++) { const z0 = ots.minZ + (ots.maxZ - ots.minZ) * i / n, z1 = ots.minZ + (ots.maxZ - ots.minZ) * (i + 1) / n; G.collision.addBox({ minX: ots.minX, maxX: Math.min(xd(z0), xd(z1)), minZ: z0, maxZ: z1, y0: ots.footing ?? 0, y1: base + top, tag: 'building', ref: ots }); }
     light({ type: 'point', pos: [bx, 3, ots.minZ - 3], color: 0xfff0d8, intensity: 260, distance: 16 });
     out.tower = { x: bx, z: (ots.minZ + ots.maxZ) / 2, top, northWidth: dg.xN - ots.minX, southWidth: dg.xS - ots.minX };
   }
@@ -100,6 +103,7 @@ export async function createLandmarks(G) {
   // =============================== the red steps ===================================================
   const RS = level.redSteps;
   if (RS) {
+    base = G.gradeY((RS.minX + RS.maxX) / 2, RS.maxZ);
     const n = RS.steps, dz = (RS.maxZ - RS.minZ) / n, dy = RS.rise / n;
     for (let i = 0; i < n; i++) box('@redglass', RS.minX, RS.maxX, H + Math.max(0, i * dy - 0.5), H + (i + 1) * dy, RS.maxZ - (i + 1) * dz, RS.maxZ - i * dz);   // rising to the north
     // glass side walls and the handrails on them
@@ -112,20 +116,21 @@ export async function createLandmarks(G) {
     for (let i = 0; i <= 7; i++) { const x = RS.minX + 0.6 + (RS.maxX - RS.minX - 1.2) * i / 7; box('metal_painted_black', x - 0.05, x + 0.05, H + 1.0, H + 2.5, bz0 - 0.12, bz0 + 0.32); }
     const tix = region(900, 150, (c, w, h) => { c.fillStyle = '#d0101a'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; fitText(c, 'TIX  ·  SAME-DAY SEATS  ·  HALF PRICE', '900', HEAVY, w * 0.94, h * 0.6); c.fillText('TIX  ·  SAME-DAY SEATS  ·  HALF PRICE', w / 2, h / 2); });
     sign(tix, [RS.maxX - 0.4, H + 2.62, bz0 - 0.14], [RS.minX + 0.4, H + 2.62, bz0 - 0.14], [RS.minX + 0.4, H + 3.9, bz0 - 0.14], [RS.maxX - 0.4, H + 3.9, bz0 - 0.14], 3.2);
-    for (let i = 0; i < 3; i++) { const z0 = RS.minZ + (RS.maxZ - RS.minZ) * i / 3, z1 = RS.minZ + (RS.maxZ - RS.minZ) * (i + 1) / 3; G.collision.addBox({ minX: RS.minX, maxX: RS.maxX, minZ: z0, maxZ: z1, y0: 0, y1: H + RS.rise * (3 - i) / 3, tag: 'prop' }); }
+    for (let i = 0; i < 3; i++) { const z0 = RS.minZ + (RS.maxZ - RS.minZ) * i / 3, z1 = RS.minZ + (RS.maxZ - RS.minZ) * (i + 1) / 3; G.collision.addBox({ minX: RS.minX, maxX: RS.maxX, minZ: z0, maxZ: z1, y0: base, y1: base + H + RS.rise * (3 - i) / 3, tag: 'prop' }); }
     light({ type: 'point', pos: [(RS.minX + RS.maxX) / 2, H + 2.4, RS.maxZ + 3], color: 0xff3020, intensity: 520, distance: 22 });
     light({ type: 'point', pos: [(RS.minX + RS.maxX) / 2, H + 2.2, RS.minZ - 3], color: 0xffd0c0, intensity: 300, distance: 14 });
     // the statue in front of the steps: a figure before a tall stone cross
     const sx = (RS.minX + RS.maxX) / 2, sz = RS.maxZ + 13;
     box('stone_granite', sx - 1.3, sx + 1.3, H, H + 1.9, sz - 1.1, sz + 1.1); box('stone_granite', sx - 0.35, sx + 0.35, H + 1.9, H + 6.4, sz - 1.0, sz - 0.5); box('stone_granite', sx - 1.2, sx + 1.2, H + 4.6, H + 5.2, sz - 1.0, sz - 0.5);
     put('metal_dark', new THREE.CapsuleGeometry(0.42, 1.5, 4, 10).translate(sx, H + 3.1, sz + 0.1)); put('metal_dark', new THREE.SphereGeometry(0.26, 10, 8).translate(sx, H + 4.45, sz + 0.1));
-    G.collision.addBox({ minX: sx - 1.3, maxX: sx + 1.3, minZ: sz - 1.1, maxZ: sz + 1.1, y0: 0, y1: 4, tag: 'prop' });
+    G.collision.addBox({ minX: sx - 1.3, maxX: sx + 1.3, minZ: sz - 1.1, maxZ: sz + 1.1, y0: base, y1: base + 4, tag: 'prop' });
     out.steps = { ...RS, top: H + RS.rise };
   }
 
   // =============================== the NVIDIA store ===============================================
   const nv = level.lots.find((l) => l.custom === 'nvidia');
   if (nv) {
+    base = nv.grade ?? 0;
     const x0 = nv.minX, x1 = nv.maxX, z0 = nv.minZ, z1 = nv.maxZ, yC = 7.4, yT = nv.height, door = nv.door, dzc = door.z, G0 = H + 0.02;
     box('@shopfloor', x0, x1, 0, G0, z0, z1);
     box('@shopwall', x0, x1, G0, yC, z0, z0 + 0.3); box('@shopwall', x1 - 0.3, x1, G0, yC, z0, z1);                 // the two party walls
@@ -168,11 +173,11 @@ export async function createLandmarks(G) {
     // (the blades that stand out over the pavement at each end are screens: level.screens, drawn by src/world/billboards)
     for (const bz of [z0 + 0.55, z1 + 0.05]) box('metal_dark', x0 - 0.3, x0 + 0.5, yT, 58.2, bz - 0.3, bz + 0.3);
     box('metal_dark', x0 + 2.2, x0 + 2.6, yT, 35.3, z0 + 2.3, z1 - 2.3);   // the rooftop sign's frame (its screen: level.screens)
-    G.collision.addBox({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: 0, y1: yT, tag: 'building', ref: nv });
+    G.collision.addBox({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: nv.footing ?? 0, y1: base + yT, tag: 'building', ref: nv });
     // three pooled lights, as before: the room, and brand green on the pavement outside the door and at the corner
     light({ type: 'point', pos: [x0 + 8, 5.2, (z0 + z1) / 2], color: 0xe2ffd0, intensity: 1000, distance: 30 });
     for (const lz of [dzc - 3, z1 - 3]) light({ type: 'point', pos: [x0 - 2.2, 3.2, lz], color: 0xeaffdc, intensity: 200, distance: 9 });   // (the brand green on the pavement in front of the doors, a few metres: it was 1100 over 22 m and flooded the street)
-    out.nvidia = { door: new THREE.Vector3(x0 - 0.5, H, dzc), inside: new THREE.Vector3(x0 + 3, H, dzc), doorWidth: dw * 2, lot: nv, signs: null };
+    out.nvidia = { door: new THREE.Vector3(x0 - 0.5, H + base, dzc), inside: new THREE.Vector3(x0 + 3, H + base, dzc), doorWidth: dw * 2, lot: nv, signs: null };
   }
 
   // =============================== theatre marquees ===============================================
@@ -180,6 +185,7 @@ export async function createLandmarks(G) {
     const cand = level.lots.filter((l) => l.marquee && (l.fronts[0] === 'N' || l.fronts[0] === 'S') && Math.abs((l.minX + l.maxX) / 2) < 215)
       .sort((a, b) => Math.abs((a.minX + a.maxX) / 2) - Math.abs((b.minX + b.maxX) / 2)).slice(0, 10);
     cand.forEach((lot, i) => {
+      base = lot.grade ?? 0;
       const L = faceLine(lot, lot.fronts[0]), w = Math.min(13, L.len - 8), u0 = (L.len - w) / 2, u1 = u0 + w, dp = 3.0, y0 = 4.15, y1 = 5.2;
       const P = (u, y, d) => [L.ox + u * L.rx + d * L.nx, y, L.oz + u * L.rz + d * L.nz], yaw = Math.atan2(L.nx, L.nz);
       const c = P((u0 + u1) / 2, 0, dp / 2);
@@ -205,15 +211,16 @@ export async function createLandmarks(G) {
   // =============================== subway entrances and plaza benches ============================
   const life = level.life || {};
   for (const s of life.subways || []) {
+    base = G.gradeY(s.x, s.z);
     // a stair down through the sidewalk: rail on three sides, open at the end the heading points away from, a globe lamp each side of the mouth
     const sn = Math.sin(s.heading), cs = Math.cos(s.heading), W2 = 0.95, L2 = 2.7, to = (lx, lz) => [s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs];
     obox('@void', s.x, H - 0.02, H + 0.012, s.z, W2 * 2, L2 * 2, s.heading);
     for (let k = 0; k < 6; k++) { const p = to(0, L2 - 0.45 - k * 0.9); obox('concrete_dirty', p[0], H - 0.25 - k * 0.2, H - 0.05 - k * 0.2 + 0.2, p[1], W2 * 2 - 0.1, 0.9, s.heading); }
-    for (const sd of [-1, 1]) { const p = to(sd * W2, 0); obox('metal_painted_green', p[0], H, H + 1.1, p[1], 0.08, L2 * 2, s.heading); G.collision.addBox({ minX: p[0] - (Math.abs(cs) * 0.1 + Math.abs(sn) * L2), maxX: p[0] + (Math.abs(cs) * 0.1 + Math.abs(sn) * L2), minZ: p[1] - (Math.abs(sn) * 0.1 + Math.abs(cs) * L2), maxZ: p[1] + (Math.abs(sn) * 0.1 + Math.abs(cs) * L2), y0: 0, y1: 1.3, tag: 'prop' }); }
-    { const p = to(0, -L2); obox('metal_painted_green', p[0], H, H + 1.1, p[1], W2 * 2, 0.08, s.heading); G.collision.addBox({ minX: p[0] - (Math.abs(cs) * W2 + Math.abs(sn) * 0.1), maxX: p[0] + (Math.abs(cs) * W2 + Math.abs(sn) * 0.1), minZ: p[1] - (Math.abs(sn) * W2 + Math.abs(cs) * 0.1), maxZ: p[1] + (Math.abs(sn) * W2 + Math.abs(cs) * 0.1), y0: 0, y1: 1.3, tag: 'prop' }); }
+    for (const sd of [-1, 1]) { const p = to(sd * W2, 0); obox('metal_painted_green', p[0], H, H + 1.1, p[1], 0.08, L2 * 2, s.heading); G.collision.addBox({ minX: p[0] - (Math.abs(cs) * 0.1 + Math.abs(sn) * L2), maxX: p[0] + (Math.abs(cs) * 0.1 + Math.abs(sn) * L2), minZ: p[1] - (Math.abs(sn) * 0.1 + Math.abs(cs) * L2), maxZ: p[1] + (Math.abs(sn) * 0.1 + Math.abs(cs) * L2), y0: base, y1: base + 1.3, tag: 'prop' }); }
+    { const p = to(0, -L2); obox('metal_painted_green', p[0], H, H + 1.1, p[1], W2 * 2, 0.08, s.heading); G.collision.addBox({ minX: p[0] - (Math.abs(cs) * W2 + Math.abs(sn) * 0.1), maxX: p[0] + (Math.abs(cs) * W2 + Math.abs(sn) * 0.1), minZ: p[1] - (Math.abs(sn) * W2 + Math.abs(cs) * 0.1), maxZ: p[1] + (Math.abs(sn) * W2 + Math.abs(cs) * 0.1), y0: base, y1: base + 1.3, tag: 'prop' }); }
     for (const sd of [-1, 1]) {
       const p = to(sd * W2, L2); put('metal_painted_green', new THREE.CylinderGeometry(0.06, 0.08, 2.9, 8).translate(p[0], H + 1.45, p[1])); put(sd < 0 ? '@globe_g' : '@globe_w', new THREE.SphereGeometry(0.24, 12, 9).translate(p[0], H + 3.05, p[1]));
-      G.collision.addCircle({ x: p[0], z: p[1], r: 0.1, y0: 0, y1: 3, tag: 'pole' });
+      G.collision.addCircle({ x: p[0], z: p[1], r: 0.1, y0: base, y1: base + 3, tag: 'pole' });
     }
     const sg = region(360, 90, (c, w, h) => { c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; fitText(c, s.name || 'SUBWAY', '700', SANS, w * 0.6, h * 0.5); c.fillText(s.name || 'SUBWAY', h * 0.2, h / 2); ['#e03a2c', '#f2c40e', '#2f6fd8'].forEach((col, k) => { c.fillStyle = col; c.beginPath(); c.arc(w - h * 0.42 - k * h * 0.6, h / 2, h * 0.24, 0, 6.3); c.fill(); }); });
     const a = to(-W2, -L2 - 0.06), b2 = to(W2, -L2 - 0.06);
@@ -222,9 +229,10 @@ export async function createLandmarks(G) {
     out.subways.push({ x: s.x, z: s.z });
   }
   for (const bn of life.benches || []) {
+    base = G.gradeY(bn.x, bn.z);
     obox('stone_granite', bn.x, H, H + 0.52, bn.z, 0.62, bn.len, bn.heading || 0);
     const sn = Math.abs(Math.sin(bn.heading || 0)), cs = Math.abs(Math.cos(bn.heading || 0)), hx = (cs * 0.62 + sn * bn.len) / 2, hz = (sn * 0.62 + cs * bn.len) / 2;
-    G.collision.addBox({ minX: bn.x - hx, maxX: bn.x + hx, minZ: bn.z - hz, maxZ: bn.z + hz, y0: 0, y1: H + 0.52, tag: 'prop' });   // (the stone's own top, so a jump lands on it, not above it)
+    G.collision.addBox({ minX: bn.x - hx, maxX: bn.x + hx, minZ: bn.z - hz, maxZ: bn.z + hz, y0: base, y1: base + H + 0.52, tag: 'prop' });   // (the stone's own top, so a jump lands on it, not above it)
   }
 
   // ---- materials and meshes ---------------------------------------------------------------------
@@ -242,8 +250,8 @@ export async function createLandmarks(G) {
   custom.set('@globe_g', lit(0x40ff80, 3.0)); custom.set('@globe_w', lit(0xfff4e0, 3.0));
   custom.set('@void', new THREE.MeshBasicMaterial({ color: 0x020202 }));
   // lit things keep their own light by day (dimmer, since a red glass stair in the sun is not a lamp)
-  const base = new Map(); for (const [k, m] of custom) if (m.emissiveIntensity) base.set(m, m.emissiveIntensity);
-  G.tod?.on((p) => { const day = Math.min(1, (p.sky?.gain ?? 0.3) / 1.9); for (const [m, e] of base) m.emissiveIntensity = e * (1 - 0.72 * day); }, 'landmarks');
+  const emission = new Map(); for (const [k, m] of custom) if (m.emissiveIntensity) emission.set(m, m.emissiveIntensity);
+  G.tod?.on((p) => { const day = Math.min(1, (p.sky?.gain ?? 0.3) / 1.9); for (const [m, e] of emission) m.emissiveIntensity = e * (1 - 0.72 * day); }, 'landmarks');
   for (const [key, list] of parts) {
     const m = key[0] === '@' ? custom.get(key) : G.mats.get(key); if (!m) { console.warn('[landmarks] no material ' + key); continue; }
     const mesh = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g : g)), false), m);

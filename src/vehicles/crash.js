@@ -89,7 +89,7 @@ export function installCrash(sys) {
     if (e.other && G.time.frame === lastF && lastPair && lastPair.has(e.vehicle) && lastPair.has(e.other)) return;
     lastF = G.time.frame; lastPair = new Set([e.vehicle, e.other]);
     const sp = Math.abs(e.speed || 0), k = Math.min(1, Math.max(0, (sp - 2) / 22)); if (k <= 0) return;
-    const v = e.vehicle; _p.copy(e.pos); if (_p.y < 0.3) _p.y = 0.5;
+    const v = e.vehicle; _p.copy(e.pos); if (_p.y < v.pos.y + 0.3) _p.y = v.pos.y + 0.5;
     // which way each car rocks: away from the side it was hit on
     const sideOf = (c) => { if (!c) return 1; const dx = _p.x - c.pos.x, dz = _p.z - c.pos.z; return Math.sign(dx * Math.cos(c.heading) - dz * Math.sin(c.heading)) || 1; };
     jolt(v, k, _p, -sideOf(v)); if (e.other && e.other !== v) jolt(e.other, k * 0.9, _p, -sideOf(e.other));

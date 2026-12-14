@@ -10,7 +10,11 @@ The code's MIT licence does not cover these assets. The CC0 and OFL assets keep 
 
 ## City map data
 
-The real-world map data (building footprints and heights, tax lots, street centre lines, kerbs, sidewalks, roadbed, shoreline, hydrography, parks and street trees) comes from [NYC Open Data](https://opendata.cityofnewyork.us/), published by the City of New York under the [NYC Open Data Terms of Use](https://opendata.cityofnewyork.us/overview/#termsofuse). `tools/citydata/sources.json` lists each dataset with its id and data dictionary. `tools/citydata/lock.json` records the exact version used.
+The real-world map data (building footprints and heights, tax lots, street centre lines, kerbs, sidewalks, roadbed, shoreline, hydrography, parks, street trees and surveyed ground elevations) comes from [NYC Open Data](https://opendata.cityofnewyork.us/), published by the City of New York under the [NYC Open Data Terms of Use](https://opendata.cityofnewyork.us/overview/#termsofuse). `tools/citydata/sources.json` lists each dataset with its id and data dictionary. `tools/citydata/lock.json` records the exact version used. The terrain in `public/assets/world/terrain/` combines street centre lines, survey points, hydrography and the City's bare-earth model.
+
+**LiDAR** — OCM Partners, accessed December 14, 2026. [2017 NYC Topobathy Lidar DEM, New York City](https://www.fisheries.noaa.gov/inport/item/64732), May 3–July 26, 2017. Credit to the New York City Department of Information Technology and Telecommunications. [NOAA Digital Coast](https://coast.noaa.gov/htdata/raster5/elevation/NYC_topobathy_BE_DEM_2017_9307/) distributes the raster and lists no access constraints. Conditions may have changed since the survey. The game adapts and filters the elevations for play. NOAA and its partners are not responsible for this interpretation.
+
+[GeoTIFF.js](https://github.com/geotiffjs/geotiff.js) (MIT) decodes the elevation windows during the city data build.
 
 ## Other assets
 

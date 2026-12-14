@@ -15,10 +15,41 @@ export async function create(G) {
   const H = G.level.curbH, WY = R.waterY, park = R.park, S = R.shore;
   const rng = G.rng.fork('river');
   const parts = new Map();   // material key -> [geometry]
-  const add = (key, geo) => { if (!parts.has(key)) parts.set(key, []); parts.get(key).push(geo); };
-  const box = (key, x0, x1, y0, y1, z0, z1) => { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); add(key, g); return g; };
-  const cyl = (key, x, z, y0, y1, r, n = 8) => { const g = new THREE.CylinderGeometry(r, r, y1 - y0, n); g.translate(x, (y0 + y1) / 2, z); add(key, g); };
-  const col = (x0, x1, z0, z1, y1 = H + 1.15, tag = 'barrier') => G.collision.addBox({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: 0, y1, tag });
+  const grade = G.gradeY, step = G.terrain ? G.terrain.cellM / 2 : Infinity;
+  // Decks continue the bulkhead grade west. Only the upper vertices of piles
+  // and seawalls follow land. Their submerged ends and weed bands stay level.
+  const segments = len => Math.max(1, Math.ceil(len / step));
+  function add(key, geo, waterline = false, submergedBase = false) {
+    if (!waterline && G.terrain) {
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        if (submergedBase && p.getY(i) < 0) continue;
+        p.setY(i, p.getY(i) + grade(p.getX(i), p.getZ(i)));
+      }
+      geo.computeVertexNormals();
+    }
+    if (!parts.has(key)) parts.set(key, []);
+    parts.get(key).push(geo);
+  }
+  const box = (key, x0, x1, y0, y1, z0, z1) => {
+    const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0, x1 <= S ? 1 : segments(x1 - x0), 1, segments(z1 - z0));
+    g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    add(key, g, y1 < 0, y0 < 0);
+  };
+  const cyl = (key, x, z, y0, y1, r, n = 8) => {
+    const g = new THREE.CylinderGeometry(r, r, y1 - y0, n);
+    g.translate(x, (y0 + y1) / 2, z);
+    add(key, g, false, y0 < 0);
+  };
+  function col(x0, x1, z0, z1, y1 = H + 1.15, tag = 'barrier') {
+    // Split long railings so they remain blocking on the full length of a slope.
+    const n = segments(z1 - z0);
+    for (let i = 0; i < n; i++) {
+      const a = z0 + (z1 - z0) * i / n, b = z0 + (z1 - z0) * (i + 1) / n;
+      const base = grade((x0 + x1) / 2, (a + b) / 2);
+      G.collision.addBox({ minX: x0, maxX: x1, minZ: a, maxZ: b, y0: base, y1: base + y1, tag });
+    }
+  }
   const lights = [];
 
   // ---- the bulkhead: a concrete wall down to the water, a granite coping on top -------------------------
@@ -41,7 +72,7 @@ export async function create(G) {
     const n = Math.max(1, Math.round(len / 2.4));
     for (let i = 0; i <= n; i++) { const t = a + len * i / n; if (axis === 'z') cyl('metal_painted_black', c, t, H, H + 1.1, 0.035, 6); else cyl('metal_painted_black', t, c, H, H + 1.1, 0.035, 6); }
     for (const [y, r] of [[H + 1.08, 0.04], [H + 0.55, 0.022]]) {
-      const g = new THREE.CylinderGeometry(r, r, len, 6); if (axis === 'z') g.rotateX(Math.PI / 2); else g.rotateZ(Math.PI / 2);
+      const g = new THREE.CylinderGeometry(r, r, len, 6, axis === 'z' ? segments(len) : 1); if (axis === 'z') g.rotateX(Math.PI / 2); else g.rotateZ(Math.PI / 2);
       g.translate(axis === 'z' ? c : (a + b) / 2, y, axis === 'z' ? (a + b) / 2 : c); add('metal_painted_black', g);
     }
     if (axis === 'z') col(c - 0.12, c + 0.12, a, b); else col(a, b, c - 0.12, c + 0.12);
@@ -61,7 +92,7 @@ export async function create(G) {
   })();
   const lawn = new THREE.MeshStandardMaterial({ map: grassTex, color: 0xb8b8b0, roughness: 0.95, metalness: 0 }); lawn.name = 'river_lawn';
   // (a lawn bed: its top is a quad whose texture coordinates are its world position, 3 m to a tile)
-  const lawnBed = (x0, x1, z0, z1) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, H + 0.05, (z0 + z1) / 2); const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 3, p.getZ(i) / 3); add('@lawn', g); box('soil_planter', x0, x1, H - 0.02, H + 0.045, z0, z1); };
+  const lawnBed = (x0, x1, z0, z1) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, segments(x1 - x0), segments(z1 - z0)); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, H + 0.05, (z0 + z1) / 2); const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 3, p.getZ(i) / 3); add('@lawn', g); box('soil_planter', x0, x1, H - 0.02, H + 0.045, z0, z1); };
   const paint = G.mats.get('road_paint_white');
   const pz0 = park.minZ + 4, pz1 = park.maxZ - 4, gw = park.paths.greenway, lw = park.paths.lawn, es = park.paths.esplanade;
   box('asphalt_wet', gw.x0, gw.x1, H - 0.02, H + 0.012, pz0, pz1);
@@ -82,8 +113,8 @@ export async function create(G) {
     if (piers.some((p) => lz > p.minZ - 4 && lz < p.maxZ + 4)) continue;   // (the way onto a pier stays open)
     cyl('metal_painted_black', x, lz, H, H + 0.5, 0.12, 8); cyl('metal_painted_black', x, lz, H + 0.5, H + 3.9, 0.055, 8);
     cyl('@globe', x, lz, H + 3.9, H + 4.35, 0.17, 10);
-    lights.push(G.render?.addLight?.({ type: 'point', pos: [x, H + 4.15, lz], color: 0xffc98a, intensity: 120, distance: 15, halo: true, haloSize: 0.9, cat: 'street' }));
-    G.collision.addCircle({ x, z: lz, r: 0.14, y0: 0, y1: 4.4, tag: 'pole' });
+    lights.push(G.render?.addLight?.({ type: 'point', pos: [x, grade(x, lz) + H + 4.15, lz], color: 0xffc98a, intensity: 120, distance: 15, halo: true, haloSize: 0.9, cat: 'street' }));
+    G.collision.addCircle({ x, z: lz, r: 0.14, y0: grade(x, lz), y1: grade(x, lz) + 4.4, tag: 'pole' });
   }
 
   // ---- the piers: a concrete deck on piles at the esplanade's level, railings on three sides, a shed on some ------
@@ -104,8 +135,8 @@ export async function create(G) {
     // lamps down the pier
     for (let x = x1 - 20; x > x0 + 10; x -= 32) for (const zz of [p.minZ + 1.2, p.maxZ - 1.2]) {
       cyl('metal_painted_black', x, zz, H, H + 4.2, 0.06, 8); cyl('@globe', x, zz, H + 4.2, H + 4.6, 0.16, 10);
-      lights.push(G.render?.addLight?.({ type: 'point', pos: [x, H + 4.4, zz], color: 0xffd2a0, intensity: 95, distance: 14, halo: true, haloSize: 0.8, cat: 'street' }));
-      G.collision.addCircle({ x, z: zz, r: 0.12, y0: 0, y1: 4.6, tag: 'pole' });
+      lights.push(G.render?.addLight?.({ type: 'point', pos: [x, grade(x, zz) + H + 4.4, zz], color: 0xffd2a0, intensity: 95, distance: 14, halo: true, haloSize: 0.8, cat: 'street' }));
+      G.collision.addCircle({ x, z: zz, r: 0.12, y0: grade(x, zz), y1: grade(x, zz) + 4.6, tag: 'pole' });
     }
   }
 

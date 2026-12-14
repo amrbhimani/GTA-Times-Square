@@ -20,9 +20,11 @@ export function makeCamCollide(G) {
   // camera-only bands in front of every building face (built once, the first time they are needed)
   function buildBands() {
     bands = [];
-    const D = 1.5, Y0 = 2.3, Y1 = 3.6;
+    const D = 1.5;
     for (const b of C.boxes) {
-      if (b.tag !== 'building' || b.y1 < 5) continue;
+      if (b.tag !== 'building' || b.y1 - b.y0 < 5) continue;
+      const base = G.gradeY((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2);
+      const Y0 = base + 2.3, Y1 = base + 3.6;
       bands.push({ minX: b.minX, maxX: b.maxX, minZ: b.minZ - D, maxZ: b.minZ, y0: Y0, y1: Y1 }, { minX: b.minX, maxX: b.maxX, minZ: b.maxZ, maxZ: b.maxZ + D, y0: Y0, y1: Y1 },
         { minX: b.minX - D, maxX: b.minX, minZ: b.minZ, maxZ: b.maxZ, y0: Y0, y1: Y1 }, { minX: b.maxX, maxX: b.maxX + D, minZ: b.minZ, maxZ: b.maxZ, y0: Y0, y1: Y1 });
     }

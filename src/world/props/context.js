@@ -29,30 +29,40 @@ export async function makeContext(G) {
   const cached = (key, fn) => { let p = cache.get(key); if (!p) { p = fn(); cache.set(key, p); } return p; };
   const trees = []; for (let i = 0; i < 4; i++) trees.push(makeTree(rng.fork('tree' + i), foliage));
 
+  const grade = G.gradeY;
   const ctx = {
     G, rng, group, atlas, foliage, batch, F, A, C, K, models, trees, cached, PartsClass: Parts, treeBlock: [],
     steamVents: [], beacons: [], lights: [], occupied: [], stats: { tris: 0, calls: 0 },
     leaves: [], scraps: [], cans: [],
 
-    place(parts, x, y, z, heading = 0, s = 1) { batch.at(parts, x, y, z, heading, s); return parts; },
-    placeM(parts, m) { batch.place(parts, m); return parts; },
-    circle(x, z, r, y0, y1, tag = 'prop') { G.collision.addCircle({ x, z, r, y0, y1, tag }); },
+    place(parts, x, y, z, heading = 0, s = 1) { batch.at(parts, x, y + grade(x, z), z, heading, s); return parts; },
+    placeM(parts, m) {
+      const world = m.clone();
+      world.elements[13] += grade(m.elements[12], m.elements[14]);
+      batch.place(parts, world);
+      return parts;
+    },
+    // These cables are authored in world x/z and can span several lamp posts.
+    wire(parts) { batch.place(parts, new THREE.Matrix4(), grade); },
+    circle(x, z, r, y0, y1, tag = 'prop') { const dy = grade(x, z); G.collision.addCircle({ x, z, r, y0: y0 + dy, y1: y1 + dy, tag }); },
     // footprint w (local X) by d (local Z), turned by heading -> axis-aligned box
     box(x, z, w, d, heading, y0, y1, tag = 'prop') {
       const c = Math.abs(Math.cos(heading)), s = Math.abs(Math.sin(heading)), hx = (c * w + s * d) / 2, hz = (s * w + c * d) / 2;
-      G.collision.addBox({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, y0, y1, tag });
+      const dy = grade(x, z);
+      G.collision.addBox({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, y0: y0 + dy, y1: y1 + dy, tag });
     },
     occupy(x, z, r) { ctx.occupied.push(x, z, r); },
     free(x, z, r, pad = 0.35) { const o = ctx.occupied; for (let i = 0; i < o.length; i += 3) { const dx = o[i] - x, dz = o[i + 1] - z, rr = o[i + 2] + r + pad; if (dx * dx + dz * dz < rr * rr) return false; } return true; },
 
-    model(id, x, y, z, heading = 0, s = 1, rx = 0, rz = 0) { const m = models[id]; if (!m) return false; m.mats.push(xf(x, y, z, rx, heading, rz, s)); return true; },
+    model(id, x, y, z, heading = 0, s = 1, rx = 0, rz = 0) { const m = models[id]; if (!m) return false; m.mats.push(xf(x, y + grade(x, z), z, rx, heading, rz, s)); return true; },
 
     // one flashing amber lamp; phase 0..1
     beacon(x, y, z, phase = 0, period = 1.1, withLight = true, size = 1) {
+      y += grade(x, z);
       const light = withLight && G.render?.addLight ? G.render.addLight({ type: 'point', pos: [x, y + 0.05, z], color: 0xff9a1a, intensity: 22, distance: 9, on: false, halo: true, haloSize: 0.55 }) : null;
       ctx.beacons.push({ x, y, z, phase, period, light, on: false, size });
     },
-    light(o) { if (!G.render?.addLight) return null; const h = G.render.addLight(o); ctx.lights.push(h); return h; },
+    light(o) { if (!G.render?.addLight) return null; o.pos[1] += grade(o.pos[0], o.pos[2]); const h = G.render.addLight(o); ctx.lights.push(h); return h; },
 
     // fallen leaves: n clusters scattered round (x, z) on ground height y
     leafDrift(r, x, y, z, n, radX, radZ) {
@@ -64,12 +74,16 @@ export async function makeContext(G) {
     scrap(r, x, y, z, s) { ctx.scraps.push(x, y + 0.004 + r() * 0.004, z, r() * PI * 2, s ?? r.range(0.09, 0.16), r.pick(SCRAP_COLS)); },
     can(r, x, y, z) { ctx.cans.push(x, y, z, r() * PI * 2, r.range(0.9, 1.4), r.pick(CAN_COLS)); },
     tree(i, x, y, z, heading, s = 1) {
+      y += grade(x, z);
       const t = trees[i % trees.length]; batch.at(t, x, y, z, heading, s);
       G.collision.addCircle({ x, z, r: t.trunkR * s + 0.04, y0: y, y1: y + 4, tag: 'tree' });
       return t;
     },
 
     finish() {
+      for (const scatter of [ctx.leaves, ctx.scraps, ctx.cans]) {
+        for (let i = 0; i < scatter.length; i += 6) scatter[i + 1] += grade(scatter[i], scatter[i + 2]);
+      }
       batch.build(group);
       ctx.stats.tris += batch.triCount;
       const inst = buildInstances(models, group); ctx.stats.tris += inst.tris;

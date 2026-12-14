@@ -59,7 +59,8 @@ export function addClosure(ctx, r, fr, half, sw, yAt, variant = 0) {
   for (let i = 0; i < 1; i++) { const [x, y, z] = put0(fr, yAt, -half * 0.75 + r.range(-0.3, 0.3), -1.5 + r.range(-0.2, 0.2)); ctx.model('cement_bag', x, y + i * 0.13, z, fr.h + r.range(-0.3, 0.3), 1); }
   // nothing gets through
   const pts = [fr.p(-half - sw, -0.45), fr.p(half + sw, -0.45), fr.p(-half - sw, 0.45), fr.p(half + sw, 0.45)];
-  ctx.G.collision.addBox({ minX: Math.min(...pts.map((p) => p[0])), maxX: Math.max(...pts.map((p) => p[0])), minZ: Math.min(...pts.map((p) => p[1])), maxZ: Math.max(...pts.map((p) => p[1])), y0: 0, y1: 3, tag: 'barrier' });
+  const base = ctx.G.gradeY(fr.ox, fr.oz);
+  ctx.G.collision.addBox({ minX: Math.min(...pts.map((p) => p[0])), maxX: Math.max(...pts.map((p) => p[0])), minZ: Math.min(...pts.map((p) => p[1])), maxZ: Math.max(...pts.map((p) => p[1])), y0: base, y1: base + 3, tag: 'barrier' });
 }
 function put0(fr, yAt, lx, lz) { const [x, z] = fr.p(lx, lz); return [x, yAt(x, z), z]; }
 

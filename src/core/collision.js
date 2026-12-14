@@ -11,7 +11,28 @@ import * as THREE from 'three';
 const CELL = 16;
 const key = (ix, iz) => (ix + 32768) * 65536 + (iz + 32768);
 
-export function makeCollision() {
+// Bracket the first ground crossing in steps of at most a metre horizontally,
+// then bisect that interval to sub-millimetre precision. See CollisionWorld.
+function groundDistance(groundY, o, d, limit) {
+  if (!groundY) return d.y < -1e-6 ? -o.y / d.y : -1;
+  const h = Math.hypot(d.x, d.z);
+  if (h < 1e-6) return d.y < 0 ? (groundY(o.x, o.z) - o.y) / d.y : -1;
+  const above = t => o.y + t * d.y > groundY(o.x + t * d.x, o.z + t * d.z);
+  if (!above(0)) return -1;
+  const stride = Math.min(2, 1 / h);
+  for (let lo = 0; lo < limit; lo += stride) {
+    let hi = Math.min(limit, lo + stride);
+    if (above(hi)) continue;
+    for (let i = 0; i < 12; i++) {
+      const t = (lo + hi) / 2;
+      if (above(t)) lo = t; else hi = t;
+    }
+    return hi;
+  }
+  return -1;
+}
+
+export function makeCollision(groundY = null) {
   const boxes = [];   // { minX, maxX, minZ, maxZ, y0, y1, tag, ref }
   const circles = []; // { x, z, r, y0, y1, tag, ref }
   const targets = []; // { tag, ref, shape: () => ({ x, z, r, y0, y1 }) | null }
@@ -100,7 +121,7 @@ export function makeCollision() {
     // Push a circle (pos.x, pos.z, radius) out of all static solids that overlap its height span.
     // Mutates pos. Returns { hit, nx, nz, tag, depth } for the deepest contact.
     resolveCircle(pos, radius, opts = {}) {
-      const y = opts.y ?? 0, h = opts.height ?? 1.8;
+      const y = opts.y ?? groundY?.(pos.x, pos.z) ?? 0, h = opts.height ?? 1.8;
       let hit = false, nx = 0, nz = 0, tag = null, depth = 0;
       for (let iter = 0; iter < 2; iter++) {
         const list = gather(pos.x - radius - 0.5, pos.x + radius + 0.5, pos.z - radius - 0.5, pos.z + radius + 0.5);
@@ -136,14 +157,14 @@ export function makeCollision() {
       return { hit, nx, nz, tag, depth };
     },
 
-    // Ray against the ground plane (y = 0), static solids and dynamic targets.
+    // Ray against the ground, static solids and dynamic targets.
     // origin, dir: THREE.Vector3 (dir normalised). Returns null or
     // { dist, point: Vector3, normal: Vector3, tag, ref, kind: 'ground' | 'box' | 'circle' | 'target' }.
     // opts: { staticOnly, noGround, ignoreRef, ignore(solid) }
     raycast(origin, dir, maxDist = 200, opts = {}) {
       let best = maxDist, out = null;
       const set = (dist, nx, ny, nz, tag, ref, kind) => { best = dist; out = { nx, ny, nz, tag, ref, kind }; };
-      if (!opts.noGround && dir.y < -1e-6) { const t = -origin.y / dir.y; if (t > 0 && t < best) set(t, 0, 1, 0, 'ground', null, 'ground'); }
+      if (!opts.noGround) { const t = groundDistance(groundY, origin, dir, best); if (t > 0 && t < best) set(t, 0, 1, 0, 'ground', null, 'ground'); }
       const o = [origin.x, origin.y, origin.z], d = [dir.x, dir.y, dir.z];
       const hl = Math.hypot(dir.x, dir.z), list = gatherRay(origin.x, origin.z, hl > 1e-9 ? dir.x / hl : 0, hl > 1e-9 ? dir.z / hl : 0, best * hl + 1);
       const cyl = (c, tag, ref, kind) => {

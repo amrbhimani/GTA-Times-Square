@@ -1,6 +1,6 @@
 // RUNOFF render pipeline. Implements the `render` interface of docs/CONTRACT.md section 5.
 //
-//   every frame:  cascaded sun shadows -> planar mirror of the scene about y = 0 (wet road)
+//   every frame:  cascaded sun shadows -> planar mirror of the scene about the local road grade (wet road)
 //                 -> scene into an HDR MSAA target with depth -> post chain (post.js) -> canvas
 //
 // URL parameters for tuning and verification (all optional):

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { kerbRuns, alleyMouths, BAND } from './layout.js';
 import { onStreet, vnoise } from './markings.js';
-import { alleyY } from './ground.js';
+import { alleyY } from '../../core/ground.js';
 
 const Y = 0.0035;
 

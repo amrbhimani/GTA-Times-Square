@@ -16,7 +16,8 @@ const CLOSURE_OUT = 6.5;
 
 export async function create(G) {
   const ctx = await makeContext(G), { F, A, cached, rng } = ctx, L = G.level, CH = L.curbH;
-  const yAt = (x, z) => G.groundY(x, z);
+  // Kits take local offsets. The placement context applies grade exactly once.
+  const yAt = (x, z) => G.groundY(x, z) - G.gradeY(x, z);
 
   // ---- where nothing may stand ----------------------------------------------------------------
   const avoid = [];
@@ -271,7 +272,7 @@ export async function create(G) {
     // steam grate and cables overhead
     const gz = z0 + dir * 19, gx = a.c + r.range(-0.5, 0.5);
     ctx.place(cached('ventGrate', A.ventGrate), gx, 0, gz, r.range(-0.1, 0.1)); ctx.steamVents.push({ x: gx, y: 0.05, z: gz });
-    for (let i = 0; i < 4; i++) { const z = z0 + dir * r.range(6, alen - 6), h = r.range(5.5, 10); ctx.place(A.cable([a.c - a.half, h, z], [a.c + a.half, h + r.range(-1, 1), z + r.range(-3, 3)], r.range(0.3, 0.9), r.range(0.01, 0.02)), 0, 0, 0, 0); }
+    for (let i = 0; i < 4; i++) { const z = z0 + dir * r.range(6, alen - 6), h = r.range(5.5, 10); ctx.wire(A.cable([a.c - a.half, h, z], [a.c + a.half, h + r.range(-1, 1), z + r.range(-3, 3)], r.range(0.3, 0.9), r.range(0.01, 0.02))); }
     if (hero || ai === 1) ctx.model('utility_box_01', a.c - a.half + 0.13, 1.25, z0 + dir * 17.5, PI / 2, 1); // scanned switch box on the wall
     if (hero) { // chain-link gate part-way down, one leaf standing open
       const z = z0 + dir * 28.5;
@@ -292,6 +293,7 @@ export async function create(G) {
     addClosure(ctx, r, fr, s.half, s.sidewalk, yAt, s.major ? (sg < 0 ? 0 : 2) : cn++);
   }
 
+  for (const vent of ctx.steamVents) vent.y += G.gradeY(vent.x, vent.z);
   ctx.finish();
   // a city cut into cells (src/world/lod.js): the kerbside furniture and litter of a far cell is not drawn
   // (the road-works beacons stay one mesh: their lamps are recoloured by instance every frame)

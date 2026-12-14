@@ -23,15 +23,18 @@
     "test": "node --test \"tools/citydata/test/*.test.mjs\" \"tools/test/*.test.mjs\"",
     "city": "node tools/citydata/cli.mjs all",
     "city:calibrate": "node tools/citydata/cli.mjs calibrate",
+    "city:datum": "node tools/citydata/cli.mjs datum",
     "city:fetch": "node tools/citydata/cli.mjs fetch",
     "city:build": "node tools/citydata/cli.mjs build",
     "city:validate": "node tools/citydata/cli.mjs validate",
-    "city:preview": "node tools/citydata/cli.mjs preview"
+    "city:preview": "node tools/citydata/cli.mjs preview",
+    "city:generate": "node tools/citydata/cli.mjs generate"
   },
   "dependencies": {
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "geotiff": "3.0.5",
     "playwright-core": "^1.65.1",
     "polyclip-ts": "0.16.8",
     "proj4": "^2.23.0",

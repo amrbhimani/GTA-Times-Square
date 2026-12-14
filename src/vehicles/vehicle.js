@@ -41,7 +41,7 @@ export class Vehicle {
     this.plateIndex = sys.plateRng.int(0, 63);
     this.lightState = { head: false, brake: false, reverse: false, siren: false, hazard: false, park: false, cabin: false };
     this.shove = null; this.built = false; this.batch = null; this.box = null; this.target = null;
-    this.roll = 0; this.pitch = 0; this.bob = 0; this.bobV = 0; this.gy = [0, 0, 0, 0];
+    this.roll = 0; this.pitch = 0; this.bob = 0; this.bobV = 0; this.gy = Array(4).fill(this.pos.y);
     // each cruiser's bar runs out of step with the last one's, so a group of them never flashes as one
     this.sirenT = this.isPolice ? (sys.sirenSeq = (sys.sirenSeq || 0) + 1) * 0.37 : 0;
     initPhysics(this);

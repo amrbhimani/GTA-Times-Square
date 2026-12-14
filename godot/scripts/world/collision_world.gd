@@ -55,8 +55,11 @@ var _cand: Array[Solid] = []
 const CURB_H := 0.15
 ## Optional override: Callable(x: float, z: float) -> float. When set it is the ground height everywhere.
 var ground_fn: Callable = Callable()
-## Level description used by the default ground: streets/alleys are road (0), everything else kerb height, west of the
-## shore water. Filled by configure_ground_from_level(); with no level the ground is flat at 0 plus ground_rects.
+## Road grade is relative to the survey datum. The curb and alley profiles are local offsets.
+var _bounds: Dictionary = {}
+var _river: Dictionary = {}
+var _curb := CURB_H
+var _kerbs: Dictionary = {}
 var _streets: Array = []
 var _alleys: Array = []
 var _shore: float = -INF
@@ -65,20 +68,67 @@ var _has_level_ground: bool = false
 var ground_rects: Array = []
 ## Ramps for tests: [{minX,maxX,minZ,maxZ, axis:"z"|"x", y_start, y_end}] linear in z (or x) across the rect.
 var ground_ramps: Array = []
+## The real ground of the level's region (Terrain, from level.json `terrain`), or null when the level names none.
+var terrain: Terrain = null
 
-## Port of surfaceAt()/groundY() in src/data/city.js. `level` is level.json (streets: [{axis,c,half,from,to}], alleys,
+## Port of surfaceAt() in src/data/city.js and groundY() in src/core/ground.js. `level` is level.json (streets: [{axis,c,half,from,to}], alleys,
 ## backdrop.west or river shore). Anything missing is skipped, so a partial level still works.
 func configure_ground_from_level(level: Dictionary) -> void:
 	_streets = level.get("streets", [])
 	_alleys = level.get("alleys", [])
+	_bounds = level.get("bounds", {})
+	_river = level.get("river", {})
+	_curb = float(level.get("curbH", CURB_H))
 	var bd: Dictionary = level.get("backdrop", {})
-	_shore = float(bd.get("west", -INF))
+	_shore = float(_river.get("shore", bd.get("west", -INF)))
 	_has_level_ground = not _streets.is_empty()
+	_kerbs.clear()
+	# The first terrain-aware export still baked flat streets. It cannot be used with graded collision.
+	if level.has("terrain") and not level.has("kerbs"):
+		terrain = null
+		push_error("Stale level.json without kerb geometry. Run pnpm godot:export --only=world and pnpm godot:build.")
+		return
+	terrain = Terrain.for_level(level)
+	for t: Array in level.get("kerbs", []):
+		var x0 := floori(minf(t[0], minf(t[3], t[6])) / 4000.0)
+		var x1 := floori(maxf(t[0], maxf(t[3], t[6])) / 4000.0)
+		var z0 := floori(minf(t[1], minf(t[4], t[7])) / 4000.0)
+		var z1 := floori(maxf(t[1], maxf(t[4], t[7])) / 4000.0)
+		for i in range(x0, x1 + 1):
+			for j in range(z0, z1 + 1):
+				var k := Vector2i(i, j)
+				if not _kerbs.has(k):
+					_kerbs[k] = []
+				_kerbs[k].append(t)
+
+# Barycentric interpolation of the exported kerb ramps, as in src/core/ground.js.
+func _kerb_height(x: float, z: float) -> float:
+	x *= 1000.0
+	z *= 1000.0
+	var key := Vector2i(floori(x / 4000.0), floori(z / 4000.0))
+	if not _kerbs.has(key):
+		return _curb
+	for t: Array in _kerbs[key]:
+		var ax: float = t[3] - t[0]
+		var az: float = t[4] - t[1]
+		var bx: float = t[6] - t[0]
+		var bz: float = t[7] - t[1]
+		var det := ax * bz - az * bx
+		if det == 0.0:
+			continue
+		var u: float = ((x - t[0]) * bz - (z - t[1]) * bx) / det
+		var v: float = ((z - t[1]) * ax - (x - t[0]) * az) / det
+		if u >= 0.0 and v >= 0.0 and u + v <= 1.0:
+			return ((1.0 - u - v) * t[2] + u * t[5] + v * t[8]) / 1000.0
+	return _curb
 
 func surface_at(x: float, z: float) -> String:
 	if not _has_level_ground:
 		return "road"
 	if x < _shore:
+		for pier: Dictionary in _river.get("piers", []):
+			if x >= pier.minX and x <= pier.maxX and z >= pier.minZ and z <= pier.maxZ:
+				return "sidewalk"
 		return "water"
 	for s in _streets:
 		var ax: String = s.get("axis", "x")
@@ -97,13 +147,46 @@ func surface_at(x: float, z: float) -> String:
 			return "alley"
 	return "sidewalk"
 
+## Matches src/core/ground.js, including continuation across the piers.
+func grade_y(x: float, z: float) -> float:
+	if terrain == null:
+		return 0.0
+	if not _bounds.is_empty():
+		x = clampf(x, _bounds.minX, _bounds.maxX)
+		z = clampf(z, _bounds.minZ, _bounds.maxZ)
+	var y := terrain.height_at(x, z)
+	if is_nan(y):
+		push_error("Missing street grade in %s at %s, %s. Regenerate the terrain." % [terrain.region, x, z])
+	return y
+
+const DISH_X := [0.0, 0.28, 1.2, 2.5]
+const DISH_Y := [-0.05, -0.034, -0.012, 0.0]
+
+func _alley_offset(x: float, z: float) -> float:
+	for a: Dictionary in _alleys:
+		if absf(x - a.c) > a.half or z < a.from or z > a.to:
+			continue
+		var o := absf(x - a.c) * 2.5 / float(a.half)
+		var up := maxf(0.0, 1.0 - minf(z - a.from, a.to - z) / 1.7)
+		for i in range(1, DISH_X.size()):
+			if o <= DISH_X[i]:
+				var d := lerpf(DISH_Y[i - 1], DISH_Y[i], inverse_lerp(DISH_X[i - 1], DISH_X[i], o))
+				return _curb * smoothstep(0.0, 1.0, up) + d * (1.0 - up)
+	return 0.0
+
 func ground_height(x: float, z: float) -> float:
 	if ground_fn.is_valid():
 		return ground_fn.call(x, z)
-	var y := 0.0
+	var y := grade_y(x, z)
 	if _has_level_ground:
 		var s := surface_at(x, z)
-		y = 0.0 if (s == "road" or s == "alley") else CURB_H
+		if s == "water":
+			y = float(_river.get("waterY", _curb))
+		elif s == "alley":
+			if terrain != null:
+				y += _alley_offset(x, z)
+		elif s != "road":
+			y += _kerb_height(x, z)
 	for g in ground_rects:
 		if x >= g.minX and x <= g.maxX and z >= g.minZ and z <= g.maxZ:
 			y = maxf(y, float(g.y))
@@ -371,7 +454,30 @@ func resolve_circle(pos: Vector2, radius: float, y: float = 0.0, height: float =
 	res.pos = Vector2(px, pz)
 	return res
 
-## Ray against the ground plane (y = 0), static solids and dynamic targets. dir normalised.
+# First above-to-below crossing. Use short steps along the ground, then refine
+# just the crossing interval. The vertical case needs only one height lookup.
+func _ground_distance(o: Vector3, d: Vector3, limit: float) -> float:
+	var horizontal := Vector2(d.x, d.z).length()
+	if horizontal < 1e-6:
+		return (ground_height(o.x, o.z) - o.y) / d.y if d.y < 0.0 else -1.0
+	if o.y <= ground_height(o.x, o.z):
+		return -1.0
+	var stride := minf(2.0, 1.0 / horizontal)
+	var lo := 0.0
+	while lo < limit:
+		var hi := minf(limit, lo + stride)
+		if o.y + hi * d.y <= ground_height(o.x + hi * d.x, o.z + hi * d.z):
+			for i in 12:
+				var t := (lo + hi) * 0.5
+				if o.y + t * d.y > ground_height(o.x + t * d.x, o.z + t * d.z):
+					lo = t
+				else:
+					hi = t
+			return hi
+		lo = hi
+	return -1.0
+
+## Ray against the ground, static solids and dynamic targets. dir normalised.
 ## Returns {} for no hit, else {dist, point, normal, tag, ref, kind: "ground"|"box"|"circle"|"target"}.
 ## opts: {static_only, no_ground, ignore_ref, ignore: Callable(Solid)->bool}
 func raycast(origin: Vector3, dir: Vector3, max_dist: float = 200.0, opts: Dictionary = {}) -> Dictionary:
@@ -381,8 +487,8 @@ func raycast(origin: Vector3, dir: Vector3, max_dist: float = 200.0, opts: Dicti
 	var o_tag := ""
 	var o_ref: Variant = null
 	var o_kind := ""
-	if not opts.get("no_ground", false) and dir.y < -1e-6:
-		var t := -origin.y / dir.y
+	if not opts.get("no_ground", false):
+		var t := _ground_distance(origin, dir, best)
 		if t > 0.0 and t < best:
 			best = t
 			found = true

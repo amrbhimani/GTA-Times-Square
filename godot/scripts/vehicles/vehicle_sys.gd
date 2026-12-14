@@ -76,8 +76,8 @@ func _crash_response(v: Vehicle, speed: float, other: Vehicle, pos: Vector3) -> 
 	if k <= 0.0:
 		return
 	var at := pos
-	if at.y < 0.3:
-		at.y = 0.5
+	if at.y < v.pos.y + 0.3:
+		at.y = v.pos.y + 0.5
 	if other != null and _last_frame_pair.size() == 2 and _last_frame_pair.has(v) and _last_frame_pair.has(other) and Engine.get_process_frames() == _pair_frame:
 		return
 	_pair_frame = Engine.get_process_frames()
