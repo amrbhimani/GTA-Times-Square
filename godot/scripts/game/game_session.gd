@@ -144,6 +144,8 @@ func _forward_player_events() -> void:
 	var ev := ctx.events
 	player.entered_vehicle.connect(func(v: Vehicle) -> void:
 		ev.enter_vehicle.emit(v)
+		if v.is_police:
+			hud.toast("E  Siren", 3.0)
 		if ctx.traffic.cars.has(v):
 			# a driver was in it: out he comes, and the police hear of it (player.js `jacked`)
 			var d := v.door_pos("L")

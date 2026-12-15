@@ -1,6 +1,8 @@
 class_name Police
 extends RefCounted
 ## Police (src/game/police.js): cruisers that respond, pursue and search, and officers who get out to arrest or shoot.
+## A cruiser whose officers are out can be taken (the player gets in like any car): the unit lets go of it, it becomes a
+## car like any other, and its officers carry on on foot until the player is far away or the stars are gone.
 ##   var police := Police.new(); police.setup(ctx); police.update(dt); police.eyes() feeds Wanted.update.
 ## States of a unit: 'respond' (drive to where the crime was), 'pursue' (the player is in sight), 'search' (prowl the
 ## nearby crossings), 'leave' (stars gone: lights off, drift away). The siren / light bar is Vehicle.light_state.siren;
@@ -100,6 +102,7 @@ func _spawn_unit() -> Unit:
 	var v := Vehicle.create(ctx.sys, "cruiser", float(s["x"]), float(s["z"]), float(s["heading"]), 13, false)
 	ctx.vehicle_root.add_child(v)
 	v.lights({"head": true, "siren": true})
+	v.crewed = true
 	var u := Unit.new()
 	u.v = v
 	units.append(u)
@@ -110,6 +113,27 @@ func _remove_unit(u: Unit) -> void:
 		_remove_officer(o)
 	Traffic.despawn(ctx.sys, u.v)
 	units.erase(u)
+
+## The player has started getting into this unit's empty cruiser: the unit lets go of it. The car stays where it is as an
+## ordinary car, siren off, its other door swung shut. Its officers stay on foot. Taking a police car is a crime: at
+## least one star (DESIGN: the same as taking a car from its driver, wanted.gd car_jacked).
+func _stolen(u: Unit) -> void:
+	var v := u.v
+	units.erase(u)
+	v.crewed = false
+	v.lights({"siren": false})
+	if v.door_angle("R") > 0.0:   # (the player gets in by the driver's door, "L": his door sequence has that one)
+		v.play_door("R", "shut")
+	ctx.wanted.at_least(1, "police car taken")
+
+func _is_stolen_by_player(u: Unit) -> bool:
+	var pl := ctx.player
+	return pl.vehicle == u.v or (not pl.xfer.is_empty() and pl.xfer.get("v") == u.v)
+
+## Officers whose cruiser was taken have no car to get back into: they go when the stars do, or once the player is further
+## off than a unit lets its officers be before they mount up and follow (45 m, _update_unit).
+func _carless(o: Officer) -> bool:
+	return not units.has(o.unit)
 
 func _remove_officer(o: Officer) -> void:
 	ctx.unregister(o)
@@ -134,6 +158,7 @@ func _shut_doors(u: Unit) -> void:
 
 func _officers_out(u: Unit) -> void:
 	u.out = true
+	u.v.crewed = false
 	for side in ["L", "R"]:
 		var d := u.v.door_pos(side)
 		var res := ctx.collision.resolve_circle(Vector2(d.x, d.z), 0.35, ctx.ground_y(d.x, d.z))
@@ -268,6 +293,7 @@ func _update_unit(u: Unit, dt: float) -> void:
 		# Stand down: lights off, drift away, disappear once out of the way.
 		if u.state != "leave":
 			u.state = "leave"
+			v.crewed = true
 			_shut_doors(u)
 			v.lights({"siren": false})
 			u.leave_t = 0.0
@@ -306,6 +332,7 @@ func _update_unit(u: Unit, dt: float) -> void:
 					_remove_officer(o)
 			u.dismounted = false
 			u.state = "pursue"
+			v.crewed = true
 			_shut_doors(u)
 		return
 	if w.seen:
@@ -400,7 +427,7 @@ func eyes() -> Array[Vector3]:
 	var e: Array[Vector3] = []
 	for u in units:
 		if u.state != "leave":
-			e.append(Vector3(u.v.pos.x, 1.7, u.v.pos.z))
+			e.append(Vector3(u.v.pos.x, u.v.pos.y + 1.7, u.v.pos.z))   # (a driver's eyes above the car, on any ground height)
 	for o in officers:
 		if o.alive:
 			e.append(Vector3(o.char.position.x, o.char.position.y + 1.6, o.char.position.z))
@@ -422,7 +449,13 @@ func update(dt: float) -> void:
 	else:
 		_spawn_cooldown = 5.0
 	for u in units.duplicate():
+		if _is_stolen_by_player(u):
+			_stolen(u)
+	for u in units.duplicate():
 		_update_unit(u, dt)
+	for o in officers.duplicate():
+		if _carless(o) and (w.level == 0 or Vector2(o.char.position.x - ctx.player.pos.x, o.char.position.z - ctx.player.pos.z).length() > 45.0):
+			_remove_officer(o)
 	for o in officers.duplicate():
 		_update_officer(o, dt)
 	# Boxed in: stopped in a car with police right on top of you.
@@ -441,3 +474,5 @@ func update(dt: float) -> void:
 func clear() -> void:
 	for u in units.duplicate():
 		_remove_unit(u)
+	for o in officers.duplicate():
+		_remove_officer(o)

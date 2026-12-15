@@ -213,7 +213,7 @@ func _nearest_enterable() -> Vehicle:
 	var best: Vehicle = null
 	var bd := 3.4
 	for v in sys.vehicles:
-		if v.is_police or absf(v.speed) > 2.5:
+		if v.crewed or absf(v.speed) > 2.5:
 			continue
 		var d := Vector2(v.pos.x - pos.x, v.pos.z - pos.z).length()
 		if d < bd:
@@ -666,6 +666,8 @@ func _update_car(dt: float) -> void:
 	c.throttle = 0.0
 	c.brake = 0.0
 	c.analog = true
+	if v.is_police and alive and enabled and I.pressed("siren"):
+		v.lights({"siren": not bool(v.light_state.siren)})
 	# F while still rolling (under 15 km/h): the brake goes on by itself and he gets out once the car has stopped
 	# (W or S cancels it)
 	if auto_stop and (w > 0.0 or s > 0.0 or not alive or not enabled):

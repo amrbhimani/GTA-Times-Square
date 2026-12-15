@@ -194,7 +194,7 @@ export async function create(G) {
       const v = list[i]; if (!v?.pos || (v.parked && !nearestMotors.has(v))) continue;
       const dx = v.pos.x - engine.lx, dz = v.pos.z - engine.lz, d2 = dx * dx + dz * dz;
       const ownVehicle = privateMix && v === G.game?.world?.player?.vehicle;
-      const wantEng = auto.vehicles && d2 < 80 * 80 && (privateMix ? nearestMotors.has(v) || ownVehicle : nEng < 6), wantSiren = sirensOn && v.isPolice && (!privateMix || v.lightState?.siren) && d2 < 260 * 260;
+      const wantEng = auto.vehicles && d2 < 80 * 80 && (privateMix ? nearestMotors.has(v) || ownVehicle : nEng < 6), wantSiren = auto.sirens && v.isPolice && v.lightState?.siren && (sirensOn || v === G.game?.world?.player?.vehicle) && d2 < 260 * 260;
       if (privateMix && wantSiren && v.lightState?.siren && d2 < nearest) { caller=v; nearest=d2; }
       const wantRadio = !privateMix && auto.sirens && v.isPolice && d2 < 28 * 28 && Math.abs(v.speed || 0) < 3;
       let c = cars.get(v);

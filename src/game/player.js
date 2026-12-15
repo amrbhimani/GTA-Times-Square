@@ -62,7 +62,7 @@ export function makePlayer(G, world) {
 
   function nearestEnterable() {
     let best = null, bd = 3.4;
-    for (const v of G.vehicles.list) { if (v.isPolice || v.wrecked || Math.abs(v.speed) > 2.5) continue; const d = Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z); if (d < bd) { bd = d; best = v; } }
+    for (const v of G.vehicles.list) { if (v.crewed || v.wrecked || Math.abs(v.speed) > 2.5) continue; const d = Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z); if (d < bd) { bd = d; best = v; } }
     return best;
   }
 
@@ -74,6 +74,7 @@ export function makePlayer(G, world) {
     if (!viaDoor) G.audio?.play('car_door_close', { pos: v.pos });
     if (!G.audio?.privateSamples) G.audio?.play('engine_start', {pos:v.pos});
     p.yaw = v.heading; p.orbit = 0;
+    if (v.isPolice) world.hud.toast(promptCap(G.input, 'siren') + '  Siren', 3);
     G.events.emit('enter_vehicle', { vehicle: v });
   }
   // Out of the car at once, standing by the driver's door (used when there is no time for the door: a restart, a respawn).
@@ -262,6 +263,7 @@ export function makePlayer(G, world) {
     const key = (id) => keysOf(id).some((k) => I.down(k));
     const w = key('throttle') ? 1 : I.pad?.rt || 0, s = key('brake') ? 1 : I.pad?.lt || 0, SK = keysOf('steer');
     c.throttle = 0; c.brake = 0; c.analog = true;
+    if (v.isPolice && p.alive && p.enabled && hit(I, 'siren')) v.lights({ siren: !v.lightState.siren });
     // F while still rolling (under 15 km/h): the brake goes on by itself and he gets out once the car has stopped
     // (W or S cancels it)
     if (p.autoStop && (w || s || !p.alive || !p.enabled)) p.autoStop = false;

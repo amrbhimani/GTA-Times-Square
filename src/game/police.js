@@ -1,4 +1,6 @@
 // Police: cruisers that respond, pursue and search, and officers who get out to arrest or shoot.
+// A cruiser whose officers are out can be taken (the player gets in like any car): the unit lets go of it, it becomes a
+// car like any other, and its officers carry on on foot until the player is far away or the stars are gone.
 import * as THREE from 'three';
 import { clamp, angleDelta } from '../core/util.js';
 
@@ -26,7 +28,7 @@ export function makePolice(G, world) {
   function spawnUnit() {
     const s = pickSpawn(); if (!s) return null;
     const v = G.vehicles.spawn('cruiser', { x: s.x, z: s.z, heading: s.heading });
-    v.lights({ head: true, siren: true }); v.parked = false;
+    v.lights({ head: true, siren: true }); v.parked = false; v.crewed = true;
     const u = { v, state: 'respond', officers: [], stuck: 0, reverse: 0, searchNode: null, age: 0, avoid: 0, sirenLoop: null, dismounted: false };
     units.push(u);
     return u;
@@ -35,6 +37,19 @@ export function makePolice(G, world) {
     u.sirenLoop?.stop(); for (const o of [...u.officers]) removeOfficer(o);
     G.vehicles.remove(u.v); units.splice(units.indexOf(u), 1);
   }
+  // The player has the handle of this unit's empty cruiser (doors.js makes him its driver then): the unit lets go of it.
+  // The car stays where it is as an ordinary car, siren off, its other door swung shut. Its officers stay on foot.
+  // Taking a police car is a crime: at least one star (DESIGN: the same as taking a car from its driver).
+  function stolen(u) {
+    const v = u.v, side = world.player.xfer?.side;
+    units.splice(units.indexOf(u), 1); u.sirenLoop?.stop(); u.sirenLoop = null;
+    v.crewed = false; v.lights({ siren: false });
+    for (const s of ['L', 'R']) if (s !== side && v.doorAngle?.(s) > 0) world.doors?.swing(v, s, 0, 3.6);
+    world.wanted.atLeast(1, 'police car taken');
+  }
+  // Officers whose cruiser was taken have no car to get back into: they go when the stars do, or once the player is
+  // further off than a unit lets its officers be before they mount up and follow (45 m, updateUnit).
+  const carless = (o) => !units.includes(o.unit);
   function removeOfficer(o) {
     world.unregister(o); G.characters.remove(o.char);
     officers.splice(officers.indexOf(o), 1); const i = o.unit.officers.indexOf(o); if (i >= 0) o.unit.officers.splice(i, 1);
@@ -49,7 +64,7 @@ export function makePolice(G, world) {
   }
   function shutDoors(u) { for (const side of ['L', 'R']) if (u.v.doorAngle?.(side) > 0) world.doors?.swing(u.v, side, 0, 3.6); }
   function officersOut(u) {
-    u.out = true;
+    u.out = true; u.v.crewed = false;
     for (const side of ['L', 'R']) {
       const P = world.doors && u.v.doorInfo ? world.doors.points(u.v, side === 'L' ? 1 : -1).B : null;
       const d = P ? u.v.toWorld(P[0], 0, P[1]) : u.v.doorPos(side); circ.x = d.x; circ.z = d.z; G.collision.resolveCircle(circ, 0.35);
@@ -129,7 +144,7 @@ export function makePolice(G, world) {
     u.sirenLoop?.setPos(v.pos);
     if (w.level === 0) {
       // Stand down: lights off, drift away, disappear once out of the way.
-      if (u.state !== 'leave') { u.state = 'leave'; shutDoors(u); v.lights({ siren: false }); u.sirenLoop?.stop(); u.sirenLoop = null; u.leaveT = 0; for (const o of [...u.officers]) removeOfficer(o); }
+      if (u.state !== 'leave') { u.state = 'leave'; v.crewed = true; shutDoors(u); v.lights({ siren: false }); u.sirenLoop?.stop(); u.sirenLoop = null; u.leaveT = 0; for (const o of [...u.officers]) removeOfficer(o); }
       u.leaveT += dt; v.controls.throttle = 0; v.controls.brake = 0.5; v.controls.steer = 0;
       const d = Math.hypot(v.pos.x - pl.pos.x, v.pos.z - pl.pos.z);
       if (u.leaveT > 25 || (d > 70 && !G.collision.lineOfSight({ x: v.pos.x, y: v.pos.y + 1.3, z: v.pos.z }, { x: pl.pos.x, y: pl.pos.y + 1.3, z: pl.pos.z }))) removeUnit(u);
@@ -142,7 +157,7 @@ export function makePolice(G, world) {
       // Officers are out. If the player drives away, mount up again.
       v.controls.throttle = 0; v.controls.brake = 1; v.controls.handbrake = true; v.controls.steer = 0;
       if (!u.out) { u.outT += dt; if (u.outT > 0.32) officersOut(u); return; }
-      if (dPlayer > 45 || (!onFoot && dPlayer > 22)) { for (const o of [...u.officers]) if (o.alive) removeOfficer(o); u.dismounted = false; u.state = 'pursue'; shutDoors(u); }
+      if (dPlayer > 45 || (!onFoot && dPlayer > 22)) { for (const o of [...u.officers]) if (o.alive) removeOfficer(o); u.dismounted = false; u.state = 'pursue'; u.v.crewed = true; shutDoors(u); }
       return;
     }
     if (w.seen) {
@@ -211,7 +226,7 @@ export function makePolice(G, world) {
     units, officers,
     eyes() {
       const e = [];
-      for (const u of units) if (u.state !== 'leave') e.push({ x: u.v.pos.x, y: 1.7, z: u.v.pos.z });
+      for (const u of units) if (u.state !== 'leave') e.push({ x: u.v.pos.x, y: u.v.pos.y + 1.7, z: u.v.pos.z });   // (a driver's eyes above the car, on any ground height)
       for (const o of officers) if (o.alive) e.push({ x: o.char.pos.x, y: o.char.pos.y + 1.6, z: o.char.pos.z });
       return e;
     },
@@ -221,7 +236,9 @@ export function makePolice(G, world) {
         spawnCooldown -= dt;
         if (units.filter((u) => u.state !== 'leave').length < w.desiredUnits() && spawnCooldown <= 0) { if (spawnUnit()) spawnCooldown = units.length <= 1 ? 2.5 : 7; else spawnCooldown = 1; }
       } else spawnCooldown = 5;
+      for (const u of [...units]) if (u.v.driver === world.player) stolen(u);
       for (const u of [...units]) updateUnit(u, dt);
+      for (const o of [...officers]) if (carless(o) && (w.level === 0 || Math.hypot(o.char.pos.x - world.player.pos.x, o.char.pos.z - world.player.pos.z) > 45)) removeOfficer(o);
       for (const o of [...officers]) updateOfficer(o, dt);
       // Boxed in: stopped in a car with police right on top of you.
       const pl = world.player;
@@ -231,6 +248,6 @@ export function makePolice(G, world) {
         if (arrestCar > 3.5) world.mission.fail('arrested');
       } else arrestCar = 0;
     },
-    clear() { for (const u of [...units]) removeUnit(u); },
+    clear() { for (const u of [...units]) removeUnit(u); for (const o of [...officers]) removeOfficer(o); },
   };
 }

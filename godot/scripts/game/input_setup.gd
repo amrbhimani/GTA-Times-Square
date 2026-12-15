@@ -35,6 +35,7 @@ const BINDINGS: Array = [
 	{"action": "steer_right", "group": "In a car", "keys": ["D"], "pad": ["LStickR"], "label": "Steer right"},
 	{"action": "handbrake", "group": "In a car", "keys": ["Space"], "pad": ["B"], "hold": true, "label": "Handbrake"},
 	{"action": "exit", "group": "In a car", "keys": ["F"], "pad": ["Y"], "label": "Get out (when nearly stopped)"},
+	{"action": "siren", "group": "In a car", "keys": ["E"], "pad": ["L3"], "label": "Siren and lights on or off (in a police car)"},
 	{"action": "aim", "group": "Weapons", "keys": ["Mouse2"], "pad": ["LT"], "hold": true, "label": "Aim (the sniper rifle: scope)"},
 	{"action": "fire", "group": "Weapons", "keys": ["Mouse0"], "pad": ["RT"], "label": "Fire, punch, slash, throw"},
 	{"action": "reload", "group": "Weapons", "keys": ["R"], "pad": ["B"], "label": "Reload"},

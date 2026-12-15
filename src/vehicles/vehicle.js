@@ -30,6 +30,7 @@ export class Vehicle {
   constructor(sys, type, o = {}) {
     const s = SPECS[type] || SPECS.sedan;
     this.sys = sys; this.type = s.type; this.spec = s; this.isPolice = !!s.police;
+    this.crewed = false;   // officers are inside it (police.js keeps this): nobody else can get in
     this.group = new THREE.Group(); this.group.name = 'vehicle_' + s.type;
     this.pos = this.group.position; this.pos.set(o.x || 0, 0, o.z || 0);
     this.pos.y = sys.groundY(this.pos.x, this.pos.z);

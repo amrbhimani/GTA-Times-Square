@@ -15,6 +15,8 @@ var sys: VehicleSys
 var type: String = "sedan"
 var spec: Dictionary
 var is_police: bool = false
+## officers are inside it (Police keeps this): nobody else can get in
+var crewed: bool = false
 var pos: Vector3 = Vector3.ZERO
 var heading: float = 0.0
 var speed: float = 0.0   # signed forward speed, m/s
@@ -76,6 +78,7 @@ const DOOR_MOTIONS := {
 	"enter": [[0.0, 0.0], [0.45, 1.05], [1.6, 1.05], [2.0, 0.0]],
 	"enter_late": [[0.0, 0.0], [0.3, 0.8], [0.4, 0.8], [0.75, 0.0]],
 	"exit": [[0.0, 0.0], [0.4, 1.05], [1.3, 1.05], [1.7, 0.0]],
+	"shut": [[0.0, 0.0], [0.4, 0.0]],
 }
 var _door_anim: Dictionary = {}      # side -> {keys, t}
 var _ind_hold: float = 0.0
@@ -217,9 +220,11 @@ func set_door(side: String, angle: float) -> void:
 func door_angle(side: String) -> float:
 	return door_a[side]
 
-## run a door motion (DOOR_MOTIONS key) on the front door of `side`; returns its length in seconds
+## run a door motion (DOOR_MOTIONS key) on the front door of `side`; returns its length in seconds. It starts from where the
+## door is (a door left open, as officers leave theirs, is not snapped shut first).
 func play_door(side: String, kind: String) -> float:
-	var keys: Array = DOOR_MOTIONS[kind]
+	var keys: Array = (DOOR_MOTIONS[kind] as Array).duplicate(true)
+	keys[0] = [0.0, door_a[side]]
 	_door_anim[side] = {"keys": keys, "t": 0.0}
 	return float(keys[keys.size() - 1][0])
 

@@ -594,7 +594,6 @@ func _update_cars(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	var stamp := Engine.get_process_frames()
 	var n_eng := 0
-	var sirens_on := wanted > 0
 	var focus := focus_car()
 	var wet := road_wet()
 	var eng_level := float(engines_def.get("level", 0.42))
@@ -612,7 +611,9 @@ func _update_cars(dt: float) -> void:
 		var d2 := _listener_pos.distance_squared_to(v.pos)
 		var running := _engine_running(v)
 		var want_eng := (running or _starting.has(v)) and d2 < MAX_CAR_DIST * MAX_CAR_DIST and n_eng < MAX_CARS
-		var want_siren := v.is_police and (sirens_on or bool(v.light_state.siren)) and d2 < 260.0 * 260.0
+		# (a police car wails while its lights are on: every unit has them on while it is out after him; the one he drives,
+		# when he puts them on)
+		var want_siren := v.is_police and bool(v.light_state.siren) and d2 < 260.0 * 260.0
 		var want_radio := v.is_police and d2 < 28.0 * 28.0 and absf(v.speed) < 3.0
 		var c: Dictionary = _cars.get(v, {})
 		if c.is_empty():

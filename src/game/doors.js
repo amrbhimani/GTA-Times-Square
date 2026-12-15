@@ -139,6 +139,8 @@ export function makeDoors(G, world, p, char, hooks) {
       if (!last) { X.wi++; X.best = 1e9; return; }
       X.phase = 'door'; X.t = 0; X.from = toLocal(v, p.pos.x, p.pos.z); X.yaw0 = angleDelta(v.heading, char.heading);
       if (v.isTraffic) { v.driver = p; X.jacked = true; }   // somebody else's car: it stops being traffic the moment he has the handle
+      else if (v.isPolice) v.driver = p;                    // a police car: police.js lets go of it the moment he has the handle
+      X.door0 = v.doorAngle?.(side) || 0;                   // (a door left open, as officers leave theirs, opens on from there)
       return;
     }
     if (d < X.best - 0.03) { X.best = d; X.stuck = 0; } else if ((X.stuck += dt) > 0.8) { cancel(); return; }
@@ -222,7 +224,7 @@ export function makeDoors(G, world, p, char, hooks) {
     // the door: opened by the hand on its handle, pulled shut from inside once he is in
     // (an upward door is taken by its pull as he lowers himself in and comes down with him to where the far leg still
     // passes under it, then shut once that leg is in; a side door is pulled shut from the seat)
-    const ang = t < I.leg1 ? DOOR_OPEN * ease(seg(t, I.reach, I.open))
+    const ang = t < I.leg1 ? mix(X.door0 || 0, DOOR_OPEN, ease(seg(t, I.reach, I.open)))
       : up && t < I.leg2 - 0.05 ? DOOR_OPEN - (DOOR_OPEN - 0.8) * ease(seg(t, I.leg1 + 0.1, I.sit - 0.05))
       : t < I.leg2 - 0.05 ? DOOR_OPEN : (up ? 0.8 : DOOR_OPEN) * (1 - ease(seg(t, I.leg2 - 0.05, I.leg2 - 0.05 + I.close)));
     drop(v, side); v.setDoor(side, ang);

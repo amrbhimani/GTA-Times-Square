@@ -14,7 +14,8 @@ extends Node
 ## prints average / 1 % low fps and the GameSession.prof breakdown; use windowed with --disable-vsync),
 ## --feel=CSV_PATH (on-foot movement and camera probe: a fixed input script, one CSV row per frame; see _feel()),
 ## --anim=DIR (animation review in the real game: a fixed input script, each motion saved as a strip of frames from the
-## game's own camera; see _anim()).
+## game's own camera; see _anim()), --police-car (only the spawn checks and the police-car section: a cruiser whose officers
+## are out is taken, driven, its siren worked; see _police_car()).
 ## Run: godot --headless --path godot --fixed-fps 60 res://scenes/main.tscn -- --bot
 ##      godot --path godot --fixed-fps 60 res://scenes/main.tscn -- --bot --shots
 
@@ -58,6 +59,7 @@ var _feel_path: String = ""
 var _feel_rows: PackedStringArray = []
 var _feel_phase: String = ""
 var _anim_dir: String = ""
+var _police_car_only: bool = false
 var _anim_video: bool = false   # --anim-video: every frame of each motion whole (DIR/<motion>_city/f00000.jpg), for ffmpeg
 var _feel_sole: Array = [[], []]       # each foot's sole points last frame (heel, ball, toe tip) and which was lowest
 var _feel_low: Array[int] = [0, 0]
@@ -92,6 +94,8 @@ func start(m: Main, args: PackedStringArray) -> void:
 			_anim_dir = a.substr(7)
 		if a == "--anim-video":
 			_anim_video = true
+		if a == "--police-car":
+			_police_car_only = true
 	OS.add_logger(_log)
 	S.frame_done.connect(_on_step)
 	_run()
@@ -212,7 +216,7 @@ func _watch_traffic() -> void:
 					if float(_entered[key]) > RED_ENTRY_LIMIT:
 						_red_viol += 1
 						if _red_log.size() < 5:
-							_red_log.append("car %d entered %s on %s red for %.1f s" % [t.id, s.id, axis, float(_entered[key])])
+							_red_log.append("car %d entered %s on %s red for %.1f s (section '%s', %.0f s in)" % [t.id, s.id, axis, float(_entered[key]), _section, sim])
 		# waiting at a red: stopped within 14 m of the box of a signal showing red for its axis
 		if absf(v.speed) < 0.3 and t.k < t.lane.its.size():
 			var it := t.lane.its[t.k]
@@ -395,6 +399,8 @@ func _run() -> void:
 	await _police()
 	_begin("driving")
 	await _drive()
+	_begin("police car")
+	await _police_car()
 	_begin("traffic and signals over the whole run")
 	if _waited_at_red == 0:
 		await _secs(40.0)
@@ -504,6 +510,90 @@ func _police() -> void:
 		_check(S.mission.phase == "roam", "free roam resumes (%s)" % S.mission.phase)
 	await _until(func() -> bool: return ctx.police.units.is_empty(), 60.0)
 	_check(ctx.police.units.is_empty(), "police units stand down")
+
+# ---- a police car ----------------------------------------------------------------------------------------------
+## At the level's spawn point (police reach it: the police section is played there), two stars, standing still: a cruiser comes, its officers get out; he gets into it by the driver's door (F), the unit lets
+## go of it, the siren is off and E works it, he drives off, the officers stay behind on foot and go once the stars do.
+## (Through the section he counts as having just fired, so officers keep their distance instead of arresting him, and his
+## health is held up; until the officers are out the stars are held, so they cannot run out while a unit is still on its
+## way: what is tested is the car, not the fight or the search.)
+func _police_car() -> void:
+	if P.mode == "car":
+		P.exit_vehicle()
+	var sp: Dictionary = M.level["spawn"]["player"]
+	ctx.wanted.set_level(0, "bot")   # (stars left from earlier in the run would keep their old last-known place)
+	P.spawn_at(float(sp["x"]), float(sp["z"]), float(sp["heading"]))
+	await _secs(1.0)
+	var hold_stars := [true]
+	_hook = func(_dt: float) -> void:
+		ctx.last_shot = ctx.time
+		P.health = 100.0
+		if hold_stars[0]:
+			ctx.wanted.at_least(2, "bot")
+	ctx.wanted.set_level(2, "bot")
+	var crew_seen := [false]
+	var ok := await _until(func() -> bool:
+		for u in ctx.police.units:
+			if not u.dismounted and u.v.crewed:
+				crew_seen[0] = true
+			if u.out:
+				return true
+		return false, 120.0)
+	hold_stars[0] = false
+	_check(crew_seen[0], "a cruiser with its officers inside cannot be taken (crewed while it drives)")
+	var seen_units := []
+	for u in ctx.police.units:
+		seen_units.append("%s %.0f m %.1f m/s" % [u.state, _dist2(u.v.pos, P.pos), u.v.speed])
+	_check(ok, "a cruiser stops and its officers get out (stars %d, seen %s, units %s)" % [ctx.wanted.level, ctx.wanted.seen, seen_units])
+	if not ok:
+		_hook = Callable()
+		return
+	var unit: Police.Unit = null
+	for u in ctx.police.units:
+		if u.out:
+			unit = u
+	var car := unit.v
+	_check(not car.crewed and unit.officers.size() == 2, "with its officers out it is empty (%d officers on foot)" % unit.officers.size())
+	var door := car.door_pos("L")
+	P.spawn_at(door.x - sin(car.heading) * 3.0, door.z - cos(car.heading) * 3.0, car.heading)
+	await _secs(0.3)
+	await _shot("10_police_car_empty")
+	P.spawn_at(door.x, door.z, car.heading)
+	await _secs(0.2)
+	_check(P.near_car == car, "standing at its driver's door, F would get him into the police car")
+	P.input.tap("enter")
+	var inside := await _until(func() -> bool: return P.mode == "car" and P.vehicle == car, 5.0)
+	_check(inside, "F gets him into the police car (%s)" % P.mode)
+	_check(not ctx.police.units.has(unit), "the unit lets go of its car")
+	_check(not bool(car.light_state.siren), "its siren is off when he takes it")
+	_check(ctx.wanted.level >= 2, "the stars stay (%d)" % ctx.wanted.level)
+	_check(ctx.police.officers.size() >= 2, "its officers stay on foot (%d)" % ctx.police.officers.size())
+	await _secs(0.2)
+	P.input.tap("siren")
+	await _secs(0.2)
+	_check(bool(car.light_state.siren), "E puts the siren on")
+	await _shot("11_police_car_siren")
+	P.input.tap("siren")
+	await _secs(0.2)
+	_check(not bool(car.light_state.siren), "E again puts it off")
+	var from := car.pos
+	P.input.hold("throttle")
+	await _secs(3.0)
+	P.input.release("throttle")
+	_check(_dist2(car.pos, from) > 8.0, "he drives it (%.0f m in 3 s)" % _dist2(car.pos, from))
+	ctx.wanted.set_level(0, "bot")
+	await _secs(0.5)
+	_check(ctx.police.officers.is_empty(), "the carless officers go when the stars do (%d left)" % ctx.police.officers.size())
+	_check(S.sys.vehicles.has(car) and P.vehicle == car, "the police car stays his")
+	_hook = Callable()
+	P.input.hold("brake")
+	await _until(func() -> bool: return absf(car.speed) < 0.5, 6.0)
+	P.input.release("brake")
+	P.input.tap("exit")
+	await _until(func() -> bool: return P.mode == "foot", 5.0)
+	_check(P.mode == "foot", "F gets him out of it again")
+	await _secs(0.5)
+	_check(P.near_car == car, "the empty police car can be got into again")
 
 # ---- driving -----------------------------------------------------------------------------------------------------
 func _drive() -> void:
