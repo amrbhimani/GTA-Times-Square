@@ -33,6 +33,7 @@
     "city:generate": "node tools/citydata/cli.mjs generate"
   },
   "dependencies": {
+    "recast-navigation": "0.44.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

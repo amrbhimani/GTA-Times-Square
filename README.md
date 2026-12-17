@@ -46,6 +46,31 @@ Run `node --test tools/test/world_geometry.test.mjs` for the taxi round trip, su
 checks and a 24-view Midtown culling comparison. The comparison counts submitted boxes
 and batches, without measuring GPU time.
 
+## Browser pedestrian navigation
+
+Midtown pedestrians choose destinations on a sidewalk graph connecting Times Square,
+Hell’s Kitchen, the northern streets and the Hudson esplanade. A* plans up to one new
+round trip per update. Groups share the route and take turns at their own pace.
+Walkers respect crossing signals, approaching traffic and nearby sirens. Short terminal
+shopfront walks and stationary poses keep their authored routines.
+
+Within 40 metres of the camera, pedestrians queue, steer around one another and use
+[Recast and Detour](https://github.com/isaac-mason/recast-navigation-js) to skirt obstacles.
+Officers on foot can route from the roadway, follow corners and approach the last
+reported position after losing sight. Arrest on foot requires a clear sightline.
+The graph covers outdoor street level. Interiors and elevated decks are outside its
+scope. Cars and cruisers still use the existing vehicle navigation.
+
+One background worker handles pedestrian and police requests in alternating turns
+when both need it. It builds overlapping 32-metre patches from the street grade
+and nearby collision shapes, keeps at most 12 patches and handles one request
+at a time, up to 20 per second of game time. Distant walkers use the graph alone.
+
+Use `?walknav=0` for comparison. Fixed-step tests, showcases and unstreamed exports keep
+the authored routes unless explicitly enabled with `walknav=1`. Inspect
+`window.__G.game.world.peds.walking?.stats` during play. Run
+`node --test tools/test/walking.test.mjs` for routing, crowd and foot pursuit checks.
+
 ## Graphics
 
 Both versions start on High. For the sharpest browser image, open the game with `?q=ultra`. On a high-density display this starts at native resolution with four sun shadow cascades and a sharper wet-road mirror. The automatic resolution controller can lower resolution under load. To pin the output, use `?q=ultra&pr=2` on a 2× display.

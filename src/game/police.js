@@ -51,6 +51,7 @@ export function makePolice(G, world) {
   // further off than a unit lets its officers be before they mount up and follow (45 m, updateUnit).
   const carless = (o) => !units.includes(o.unit);
   function removeOfficer(o) {
+    world.peds?.walking?.pursuit.clear(o);
     world.unregister(o); G.characters.remove(o.char);
     officers.splice(officers.indexOf(o), 1); const i = o.unit.officers.indexOf(o); if (i >= 0) o.unit.officers.splice(i, 1);
   }
@@ -191,13 +192,22 @@ export function makePolice(G, world) {
     if (!o.alive) return;
     const pl = world.player, c = o.char, w = world.wanted;
     const dx = pl.pos.x - c.pos.x, dz = pl.pos.z - c.pos.z, d = Math.hypot(dx, dz);
-    const face = Math.atan2(dx, dz);
-    c.heading += angleDelta(c.heading, face) * Math.min(1, dt * 8);
+    const pursuit = world.peds?.walking?.pursuit;
     const los = d < 60 && G.collision.lineOfSight({ x: c.pos.x, y: c.pos.y + 1.65, z: c.pos.z }, { x: pl.pos.x, y: pl.pos.y + 1.55, z: pl.pos.z });
     const hostile = w.level >= 3 || G.time.t - pl.lastShot < 6;
     const stopAt = hostile ? 10 : 1.6;
-    let speed = 0;
-    if (pl.alive && (d > stopAt || !los)) speed = d > 6 ? 4.8 : 2.4;
+    const seen = !pursuit || los || w.seen;
+    // Shared sightings are updated after the police tick. Use the reported
+    // position until this officer actually regains sight of the player.
+    const goal = !pursuit || los ? pl.pos : w.lastKnown;
+    const remaining = goal === pl.pos ? d : Math.hypot(goal.x-c.pos.x,goal.z-c.pos.z);
+    const moving = pl.alive && (seen ? d > stopAt || !los : remaining > .85);
+    let aim = goal;
+    if (pursuit && moving) aim = pursuit.aim(o,goal,seen);
+    else if (pursuit) pursuit.clear(o);
+    const face = Math.atan2(aim.x-c.pos.x, aim.z-c.pos.z);
+    c.heading += angleDelta(c.heading, face) * Math.min(1, dt * 8);
+    const speed = moving ? (remaining > 6 ? 4.8 : 2.4) : 0;
     o.speed += (speed - o.speed) * Math.min(1, dt * 8);
     if (o.speed > 0.05) {
       circ.x = c.pos.x + Math.sin(c.heading) * o.speed * dt; circ.z = c.pos.z + Math.cos(c.heading) * o.speed * dt;
@@ -219,14 +229,14 @@ export function makePolice(G, world) {
       if (hit) pl.damage(14, o);
     }
     // Arrest: an officer right beside a player who is on foot and not fighting.
-    if (pl.mode === 'foot' && !hostile && d < 2.3) { o.arrestT += dt; if (o.arrestT > 1.2) world.mission.fail('arrested'); } else o.arrestT = Math.max(0, o.arrestT - dt);
+    if (pl.mode === 'foot' && !hostile && d < 2.3 && (!pursuit || (los && Math.abs(c.pos.y-pl.pos.y)<1.5))) { o.arrestT += dt; if (o.arrestT > 1.2) world.mission.fail('arrested'); } else o.arrestT = Math.max(0, o.arrestT - dt);
   }
 
   return {
     units, officers,
     eyes() {
       const e = [];
-      for (const u of units) if (u.state !== 'leave') e.push({ x: u.v.pos.x, y: u.v.pos.y + 1.7, z: u.v.pos.z });   // (a driver's eyes above the car, on any ground height)
+      for (const u of units) if (u.state !== 'leave' && (!world.peds?.walking || !u.out || !u.dismounted)) e.push({ x: u.v.pos.x, y: u.v.pos.y + 1.7, z: u.v.pos.z });   // (a driver's eyes above the car, on any ground height)
       for (const o of officers) if (o.alive) e.push({ x: o.char.pos.x, y: o.char.pos.y + 1.6, z: o.char.pos.z });
       return e;
     },

@@ -7,9 +7,11 @@
 // has passed), so a crowd of several hundred costs about what a hundred did. Umbrellas are up only in the looks the
 // level names as wet (level.peds.umbrellas); in the others the same people walk without them.
 // URL: ?peds=N caps the population (the N are taken evenly from the whole layout).
+import { buildFootways, makeTrips, turnDistance } from './walking/city.js';
+import { makeWalking } from './walking/index.js';
 import { angleDelta } from '../core/util.js';
 
-export function makePeds(G, world) {
+export function makePeds(G, world, createWalkWorker) {
   const peds = [];
   const rng = world.rng.fork('peds');
   const circ = { x: 0, z: 0 };
@@ -36,11 +38,16 @@ export function makePeds(G, world) {
   const LN = line('x', mer, mer.c - mer.half - 2.0, 0.45), LS = line('x', mer, mer.c + mer.half + 2.6, 0.8);
   const LW = line('z', fourth, fourth.c - fourth.half - 2.4, 0.55), LE = line('z', fourth, fourth.c + fourth.half + 2.4, 0.55);
   const latAt = (L, s) => L.lat + (L.k ? L.k * (s - (L.s0 || 0)) : 0);   // where the line is, s metres along it
+  // Unstreamed exports and deterministic captures retain the authored routes.
+  const useWalking = G.params.walknav === '1' || (!G.testMode && G.params.stream !== '0' && G.params.walknav !== '0');
   const lines = !LP ? [LN, LS, LW, LE] : LP.lines.map((l) => ({
-    axis: l.axis, lat: l.lat, k: l.k || 0, s0: l.s0 || 0, w: l.w, stop: l.stop, min: l.min, max: l.max, pool: !!l.pool,
+    axis: l.axis, at:l.at, park:l.park, lat: l.lat, k: l.k || 0, s0: l.s0 || 0, w: l.w, stop: l.stop, min: l.min, max: l.max, pool: !!l.pool,
     // (a path in a park crosses no street; a line only crosses the streets that reach it)
     cross: l.park ? [] : (l.axis === 'x' ? zStreets : xStreets).filter((s) => l.at >= s.from - 1 && l.at <= s.to + 1).map((s) => ({ at: s.c, half: s.half, S: undefined, x: l.axis === 'x' ? s.c : l.at, z: l.axis === 'x' ? l.at : s.c })),
   }));
+  const graph = useWalking && LP && level.intersections?.length ? buildFootways(level,lines) : null;
+  const walking = useWalking ? makeWalking(G, peds, latAt, createWalkWorker, graph) : null;
+  const trips = graph ? makeTrips(graph, peds, world.rng.fork('footways'), walking.stats) : null;
   const inRoad = (x, z) => { for (const s of level.streets) if (Math.abs((s.axis === 'x' ? z : x) - s.c) <= s.half) return true; return false; };
   const groundY = G.groundY;
   const nearPath = (x, z) => { // distance to the robber's escape route
@@ -141,6 +148,7 @@ export function makePeds(G, world) {
     }
     const L = ped.line, s = L.axis === 'x' ? c.pos.x : c.pos.z, from = L.axis === 'x' ? fromX : fromZ;
     if (Math.abs(s - from) > 0.5) ped.dir = s > from ? 1 : -1;
+    ped.trip = null; ped.route = null; ped.nextRoute = 0;
     ped.state = 'flee'; ped.fleeUntil = Math.max(ped.fleeUntil, G.time.t + seconds);
   }
   // the rain stops or starts (the time of day is switched): umbrellas go down or up
@@ -174,6 +182,21 @@ export function makePeds(G, world) {
     }
   });
 
+  const emergency = [];
+  function unsafeCrossing(axis, cr, pos) {
+    for (const v of emergency) {
+      if ((v.pos.x-pos.x)**2 + (v.pos.z-pos.z)**2 < 35*35) return true;
+    }
+    // Predict traffic through the crosswalk over the next two seconds.
+    const side = axis === 'x' ? 'z' : 'x';
+    for (const v of fast) {
+      if (Math.abs(v.pos[axis]-cr.at) > cr.half+1 || Math.abs(v.pos.y-pos.y)>2) continue;
+      const delta = pos[side]-v.pos[side];
+      const speed = v.speed * (side === 'z' ? Math.cos(v.heading) : Math.sin(v.heading));
+      if (Math.abs(delta)<3 || (delta*speed>0 && Math.abs(delta)<2*Math.abs(speed)+3)) return true;
+    }
+    return false;
+  }
   const fast = [];   // vehicles moving fast enough to hurt
   let sirens = false, frame = 0;
   // ---- the pool: someone far behind the camera, out of sight, is moved to a pavement ahead of it, out of sight ----
@@ -195,13 +218,14 @@ export function makePeds(G, world) {
       const o = (rng() * 2 - 1) * L.w, x = L.axis === 'x' ? s : latAt(L, s) + o, z = L.axis === 'x' ? latAt(L, s) + o : s, d = Math.hypot(x - cam.x, z - cam.z);
       if (d < 70 || d > 230 || inSight(x, z)) continue;
       const c = ped.char; c.pos.set(x, groundY(x, z), z); ped.line = L; ped.off = o; ped.dir = rng() < 0.5 ? 1 : -1; ped.state = 'walk'; ped.lead = null; ped.speed = ped.walk;
+      ped.trip = null; ped.route = null; ped.nextRoute = 0;
       c.heading = L.axis === 'x' ? ped.dir * Math.PI / 2 : ped.dir > 0 ? 0 : Math.PI;
       return true;
     }
     return false;
   }
   return {
-    peds, cameos,
+    peds, cameos, walking,
     // The driver of a car the player has just taken: put out beside it, screams, and runs for it along the nearest sidewalk.
     driverOut(x, z, heading, fromX, fromZ) {
       const ped = spawn(x, z, heading, { force: true, state: 'stand', driver: true }); if (!ped) return null;
@@ -219,10 +243,15 @@ export function makePeds(G, world) {
           if (!inSight(q.x, q.z)) { relocate(p); moved++; }
         }
       }
+      trips?.plan();
+      walking?.update();
       const dt0 = dt, list = G.vehicles.list, pl = world.player, cam = G.camera.position;
-      fast.length = 0;
-      for (let i = 0; i < list.length; i++) { const v = list[i]; if (!v.parked && Math.abs(v.speed) >= 4.5) fast.push(v); }
-      if (frame % 20 === 1) { sirens = false; for (let i = 0; i < list.length; i++) if (list[i].isPolice && list[i].lightState?.siren) { sirens = true; break; } }
+      emergency.length = fast.length = 0;
+      for (const v of list) {
+        if (!v.parked && Math.abs(v.speed) >= 4.5) fast.push(v);
+        if (walking && v.isPolice && (v.lightState?.siren || v.siren)) emergency.push(v);
+      }
+      if (!walking && frame % 20 === 1) { sirens = false; for (let i = 0; i < list.length; i++) if (list[i].isPolice && list[i].lightState?.siren) { sirens = true; break; } }
       const onFoot = pl.mode === 'foot';
       for (let k = 0; k < peds.length; k++) {
         const ped = peds[k]; if (!ped.alive) continue;
@@ -253,8 +282,11 @@ export function makePeds(G, world) {
         }
         if (ped.state === 'flee' && G.time.t > ped.fleeUntil) ped.state = 'walk';
         if (ped.state !== 'stand') {
+          trips?.advance(ped);
           const L = ped.line, ax = L.axis === 'x', s = ax ? pos.x : pos.z, running = ped.state === 'flee';
-          if (s > L.max && ped.dir > 0) ped.dir = -1; else if (s < L.min && ped.dir < 0) ped.dir = 1;
+          if (!ped.trip) {
+            if (s > L.max && ped.dir > 0) ped.dir = -1; else if (s < L.min && ped.dir < 0) ped.dir = 1;
+          }
           let top = running ? 4.6 : ped.walk;
           if (!running && L.stop !== undefined && !ped.lead && ped.i % 3 !== 0) {
             const atDoor = Math.abs(s - L.stop - ped.off * 2.5) < 0.85;
@@ -264,28 +296,48 @@ export function makePeds(G, world) {
           }
           const ld = ped.lead;   // walking with somebody: their direction, their pace, a place beside or just behind them
           if (ld && !running) {
-            if (!ld.alive || ld.state !== 'walk' || ld.line !== L) ped.lead = null;
-            else { ped.dir = ld.dir; top = Math.max(0, Math.min(ped.walk * 1.6, ld.speed + ((ax ? ld.char.pos.x : ld.char.pos.z) - ped.dir * ped.lag - s) * ped.dir * 1.5)); }
+            if (!ld.alive || ld.state !== 'walk') ped.lead = null;
+            else if (ld.line !== L || ped.trip?.legs !== ld.trip?.legs || ped.trip?.index !== ld.trip?.index) {
+              if (!ped.trip && !ld.trip) ped.lead = null;
+            } else { ped.dir = ld.dir; top = Math.max(0, Math.min(ped.walk * 1.6, ld.speed + ((ax ? ld.char.pos.x : ld.char.pos.z) - ped.dir * ped.lag - s) * ped.dir * 1.5)); }
           }
+          const turn = turnDistance(ped);
+          ped.waiting = false;
           for (let j = 0; j < L.cross.length; j++) {
             const cr = L.cross[j], d = (cr.at - s) * ped.dir;      // to the middle of the street ahead
-            if (d < -cr.half - 0.5 || d > cr.half + 0.9 + ped.wo) continue;
+            if (d > turn || d < -cr.half - 0.5 || d > cr.half + 0.9 + ped.wo) continue;
             if (cr.S === undefined) cr.S = signalAt(cr.x, cr.z);
             const walk = cr.S ? (ax ? cr.S.walkEW : cr.S.walkNS) : 1;
             // at the kerb: wait for the walk signal (someone running from gunfire stops there too, rather than run out under the cars)
-            if (d > cr.half + 0.25) { if (walk !== 1 || sirens) top = 0; }
+            if (d > cr.half + 0.25) {
+              if (walk !== 1 || (walking ? unsafeCrossing(L.axis,cr,pos) : sirens)) {
+                top = 0;
+                ped.waiting = true;
+              }
+            }
             else if (walk !== 1 && !running) top = ped.walk * 1.35;          // caught in the road as it changes: hurry
             break;
           }
+          if (ped.localWalk && !running && ped.paceLimit < top) top = ped.paceLimit;
           ped.speed += (top - ped.speed) * Math.min(1, dt * (top === 0 ? 7 : 4));
           const la = latAt(L, s + ped.dir * 2.5) + ped.off, tx = ax ? s + ped.dir * 2.5 : la, tz = ax ? la : s + ped.dir * 2.5;
-          c.heading += angleDelta(c.heading, Math.atan2(tx - pos.x, tz - pos.z)) * Math.min(1, dt * (ped.speed > 0.2 ? 6 : 2));
+          const target = ped.localWalk ? walking.heading(ped, tx, tz, top > 0) : Math.atan2(tx - pos.x, tz - pos.z);
+          c.heading += angleDelta(c.heading, target) * Math.min(1, dt * (ped.speed > 0.2 ? 6 : 2));
           if (ped.speed > 0.03) {
             circ.x = pos.x + Math.sin(c.heading) * ped.speed * dt; circ.z = pos.z + Math.cos(c.heading) * ped.speed * dt;
             if (G.time.t < ped.ghost) { /* squeezing past a car that stopped across the way */ }
-            else if (running || (ped.tier < 4 && (frame + k) % (ped.tier * 3) === 0)) {   // (beyond 100 m nobody is tested against the street furniture)
+            else if (ped.localWalk || running || (ped.tier < 4 && (frame + k) % (ped.tier * 3) === 0)) {   // (beyond 100 m nobody is tested against the street furniture)
               const hit = G.collision.resolveCircle(circ, 0.33, { y: pos.y, height: 1.8 });
-              if (hit.hit && hit.tag === 'vehicle' && inRoad(pos.x, pos.z)) { ped.blocked += running ? dt : 3 * dt; if (ped.blocked > 0.9) { ped.blocked = 0; ped.ghost = G.time.t + 2.5; } } else ped.blocked = 0;
+              // A delayed route may arrive after the walker reaches the obstacle.
+              // Allow time to turn and slide along it before requesting a new path.
+              if (ped.route) {
+                ped.route.contact = hit.hit ? ped.route.contact + dt : 0;
+                if (ped.route.contact > .75) { ped.route = null; ped.nextRoute = 0; }
+              }
+              if (hit.hit && hit.tag === 'vehicle' && (ped.localWalk ? G.surfaceAt(pos.x, pos.z) === 'road' : inRoad(pos.x, pos.z))) {
+                ped.blocked += running || ped.localWalk ? dt : 3 * dt;
+                if (ped.blocked > 0.9) { ped.blocked = 0; ped.ghost = G.time.t + 2.5; }
+              } else ped.blocked = 0;
             }
             if (onFoot) { const dx = circ.x - pl.pos.x, dz = circ.z - pl.pos.z, d2 = dx * dx + dz * dz; if (d2 < 0.72 && d2 > 1e-4) { const d = Math.sqrt(d2), p = (0.85 - d) / d; circ.x += dx * p; circ.z += dz * p; } }
             pos.x = circ.x; pos.z = circ.z;

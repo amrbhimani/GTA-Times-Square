@@ -1,5 +1,11 @@
 # Credits
 
+## Browser navigation
+
+Pedestrian routing uses [Recast Navigation and Detour](https://github.com/recastnavigation/recastnavigation)
+through [recast-navigation-js](https://github.com/isaac-mason/recast-navigation-js) by Isaac Mason.
+The [MIT licence](public/licenses/recast-navigation.txt) ships with the browser build.
+
 ## Port Authority intersection
 
 Patrick supplied the street photograph of West 42nd Street and Eighth Avenue used for the terminal’s printed signs, bakery awning and façade details. The Grand Theft Auto VI campaign artwork is Rockstar Games’ work. The game textures show the two photographed prints corrected for perspective. Branded Cities publishes their dimensions and a view of the installation. [Production drawing](https://brandedcities.com/wp-assets/specsheets/ny/ny_landmark_spec.pdf) · [Installation photosheet](https://brandedcities.com/wp-assets/photosheets/ny/ny_landmark_ps.pdf)

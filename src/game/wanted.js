@@ -1,4 +1,4 @@
-// Wanted level. Stars hold while any police unit can see the player (or is very close). Out of
+// Wanted level. Stars hold while any police unit can see the player. Out of
 // sight, a timer runs: the stars blink, then drop one at a time. Crimes push the level back up.
 export function makeWanted(G, world) {
   const w = {
@@ -21,7 +21,7 @@ export function makeWanted(G, world) {
       let seen = false;
       for (const e of eyes) {
         const d = Math.hypot(e.x - p.x, e.z - p.z);
-        if (d < 11 || (d < w.SIGHT && G.collision.lineOfSight({ x: e.x, y: e.y, z: e.z }, { x: p.x, y: py, z: p.z }))) { seen = true; break; }
+        if ((!world.peds?.walking && d < 11) || (d < w.SIGHT && G.collision.lineOfSight({ x: e.x, y: e.y, z: e.z }, { x: p.x, y: py, z: p.z }))) { seen = true; break; }
       }
       w.seen = seen; w.sinceRaised += dt;
       if (seen) { w.everSeen = true; w.unseenFor = 0; w.lastKnown.x = p.x; w.lastKnown.z = p.z; w.evading = false; return; }
