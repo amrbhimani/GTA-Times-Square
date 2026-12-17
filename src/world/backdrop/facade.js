@@ -25,6 +25,13 @@ void main() {
   vec3 p = position;
   p.xz *= mix(1.0, iExt.y, p.y);
   vSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+  // Static lot proxies reuse the unused travel field. Negative w tags
+  // north/south offsets (in box widths) and the affected side (-W, +E).
+  vec3 wallNormal = normal;
+  if (iMov.w < 0.0 && p.x * iMov.z > 0.0) {
+    p.x += mix(iMov.x, iMov.y, p.z + 0.5);
+    wallNormal.z -= normal.x * (iMov.y - iMov.x) * vSc.x / vSc.z;
+  }
   vL = p * vSc; vNl = normal;
   vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.0);
   if (iMov.w > 0.5) {
@@ -34,7 +41,7 @@ void main() {
     w.xyz = c + (w.xyz - c) * smoothstep(1.0, 9.0, t.w) + t.xyz;
   }
   vW = w.xyz;
-  vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / vSc));
+  vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (wallNormal / vSc));
   vCol = iCol; vPar = iPar; vExt = iExt;
   vec4 mvPosition = viewMatrix * w;
   gl_Position = projectionMatrix * mvPosition;

@@ -137,16 +137,35 @@ export function faceLine(lot, f) { const F = faceFrame(null, lot, f); return { o
 // A frame whose (u, y, d) are plain world (x, y, z): for roofs and free-standing things.
 export function worldFrame(B) { const W = new Frame(B, 0, 0, 1, 0, 0, 1, 0, 0); W.flat = true; return W; }
 
+// Most rectangular walls have cardinal normals and UVs at texture corners. These
+// values are exact even in a single byte. Keep a whole stream in float format
+// if it contains any angled normal, atlas coordinate or tiled UV outside that set.
+function surfaceAttribute(values, size, compact) {
+  if (compact) {
+    let i = 0;
+    for (; i < values.length; i++) {
+      const v = values[i];
+      if (v !== 0 && v !== 1 && v !== -1) break;
+    }
+    if (i === values.length) {
+      const data = new Int8Array(i);
+      for (let j = 0; j < i; j++) data[j] = values[j] * 127;
+      return new THREE.BufferAttribute(data, size, true);
+    }
+  }
+  return new THREE.Float32BufferAttribute(values, size);
+}
+
 // Turn a batch into meshes. resolve(key) -> { material, cast, receive, attrs: ['c1',...], order }.
-export function buildMeshes(batch, resolve, group, label) {
+export function buildMeshes(batch, resolve, group, label, compact = false) {
   const out = [];
   for (const [key, b] of batch.map) {
     if (!b.idx.length) continue;
     const r = resolve(key); if (!r || !r.material) continue;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+    g.setAttribute('normal', surfaceAttribute(b.nor, 3, compact));
+    g.setAttribute('uv', surfaceAttribute(b.uv, 2, compact));
     if (r.attrs) for (const a of r.attrs) g.setAttribute(a, new THREE.Float32BufferAttribute(b[a], 4));
     if (r.colors) { while (b.col.length < b.n * 3) b.col.push(1, 1, 1); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); }
     g.setIndex(b.n > 65535 ? new THREE.Uint32BufferAttribute(b.idx, 1) : new THREE.Uint16BufferAttribute(b.idx, 1));

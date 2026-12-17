@@ -19,6 +19,7 @@
 // temporal filter smooths, as in the Godot build.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { BONES, REST } from './rig.js';
 import { fingerBoneName } from './fingers.js';
@@ -86,7 +87,7 @@ function leadContract(m, wet) {
 // Loads the model. Throws (with the fix) when it is missing or not the skeleton this file maps.
 export async function loadLead() {
   let gltf;
-  try { gltf = await new GLTFLoader().loadAsync(LEAD_URL); } catch (e) { throw new Error(`lead: could not load ${LEAD_URL} (${e.message}); build it with pnpm lead:fetch && pnpm lead:build`); }
+  try { gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(LEAD_URL); } catch (e) { throw new Error(`lead: could not load ${LEAD_URL} (${e.message}); build it with pnpm lead:fetch && pnpm lead:build`); }
   return prepareLead(gltf);
 }
 // The parsed model, checked and given the lighting contract (separate from the loading for the tests)

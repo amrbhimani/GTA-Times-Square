@@ -1,10 +1,10 @@
 import { makeTowerHeights } from './tower-reflections.js';
 // backdrop: everything beyond the level bounds, so that no view ends in emptiness.
 //
-// Four draw calls per pass, in this order (all in the transparent queue, renderOrder -12 .. -8,
+// Four layers per pass, in this order (all in the transparent queue, renderOrder -12 .. -8,
 // so they draw after the level's opaque geometry and before its glass):
-//   1  every building, tower, crane, viaduct, lamp post, parked car and pavement slab: one
-//      InstancedMesh of a unit box, sorted near-to-far from the level; floors, glass, lit windows,
+//   1  every building, tower, crane, viaduct, lamp post, parked car and pavement slab:
+//      instanced unit boxes, sorted near-to-far within spatial batches; floors, glass, lit windows,
 //      shopfronts and roofs are drawn by the facade shader (facade.js)
 //   2  the ground outside the level: street grid, pavements, wet sheen, lamp pools, and the
 //      renderer's planar mirror when it has one (ground.js)
@@ -24,6 +24,7 @@ import { makeTowerHeights } from './tower-reflections.js';
 // blade signs and advertising screens (facade styles 7 and 8), far traffic in platoons with bodies
 // that move in the vertex shader (iMov), and a reflection smear under every car lamp and signal.
 import * as THREE from 'three';
+import { skylineBatches, boundSkyline } from './skyline.js';
 import { buildCity } from './city.js';
 import { makeFacadeMaterial, makeUnitBox } from './facade.js';
 import { makeGround, makeLightPoints } from './ground.js';
@@ -82,6 +83,7 @@ export async function create(G) {
       iPar.set([b.seed, b.fH, b.bW, b.lit], i * 4);
       iExt.set([b.gH, b.taper, b.shadowH, b.towerProfile || 0], i * 4);
       if (b.mov) iMov.set(b.mov, i * 4);
+      else if (b.diagonal) iMov.set(b.diagonal, i * 4);
     });
     geo.setAttribute('iMov', new THREE.InstancedBufferAttribute(iMov, 4));
     geo.setAttribute('iCol', new THREE.InstancedBufferAttribute(iCol, 4));
@@ -91,7 +93,16 @@ export async function create(G) {
     mesh.castShadow = false; mesh.receiveShadow = false;
     return mesh;
   };
-  const mesh = boxMesh(city.boxes.filter(b => !b.round && !b.towerProfile));
+  const spatial = P.stream !== '0';
+  const batches = skylineBatches(city.boxes.filter(b => !b.round && !b.towerProfile), spatial);
+  const skyline = batches.map(({ list, cull }, i) => {
+    const mesh = boxMesh(list);
+    mesh.name = i ? 'backdrop_city@' + i : 'backdrop_city';
+    mesh.renderOrder = -12;
+    mesh.frustumCulled = cull;
+    if (cull) boundSkyline(mesh);
+    return mesh;
+  });
   const upperWalls = city.boxes.filter(b => b.towerProfile);
   if (upperWalls.length) {
     const sky = G.render?.sky?.uniforms;
@@ -110,18 +121,18 @@ export async function create(G) {
     const sphere = new THREE.SphereGeometry(.5,16,10).translate(0,.5,0);
     group.add(boxMesh(globes,sphere));
   }
-  mesh.name = 'backdrop_city'; mesh.frustumCulled = false; mesh.renderOrder = -12;
   // the stand-ins for a far cell's buildings (drawn only while that cell's own are not)
   for (const [k, list] of city.proxies || []) {
     list.sort((a, b) => (a.x - b.x) || (a.z - b.z));
     const pm = boxMesh(list); pm.name = 'backdrop_proxies@' + G.lod.cells[k].id; pm.renderOrder = -12;
-    pm.geometry.computeBoundingSphere(); pm.computeBoundingSphere(); pm.visible = false;
+    if (spatial) boundSkyline(pm); else pm.computeBoundingSphere();
+    pm.visible = false;
     G.lod.track(pm, k, 'far'); group.add(pm);
   }
 
   const ground = makeGround(G, U, sceneFog);
   const lights = makeLightPoints(city.points, U, sceneFog);
-  group.add(ground, mesh, lights);
+  group.add(ground, ...skyline, lights);
 
   // ---- afterglow at the west end of Meridian: the sun has just gone down behind the far towers,
   // and the damp air down the avenue still holds its light.
@@ -193,7 +204,7 @@ export async function create(G) {
   return {
     group,
     uniforms: U,                       // tune haze / window gain / light gain from outside if needed
-    counts: { instances: n, buildings: city.stats.buildings, points: city.points.length, triangles: tris, drawCalls: 4 + Number(upperWalls.length > 0) + Number(globes.length > 0) },
+    counts: { instances: n, buildings: city.stats.buildings, points: city.points.length, triangles: tris, drawCalls: 3 + skyline.length + Number(upperWalls.length > 0) + Number(globes.length > 0) },
     haze: sceneFog ? 'scene' : 'own',
     update(dt) {
       U.uTime.value = G.time ? G.time.t : U.uTime.value + dt;

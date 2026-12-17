@@ -558,6 +558,14 @@ export function buildCity(G) {
       const col = lin(r.pick(f === 'glass' ? WALLS.glass : f === 'concrete' ? WALLS.concrete : f === 'stone' ? WALLS.stone : WALLS.brick));
       const b = { x: (x0 + x1) / 2, y: 0, z: (l.minZ + l.maxZ) / 2, sx: x1 - x0, sy: l.height, sz: l.maxZ - l.minZ, yaw: 0, col, style: f === 'glass' ? 2 : f === 'concrete' ? 1 : 0,
         seed: r() * 97 + 1, fH: 3.5, bW: f === 'glass' ? 2.2 : f === 'concrete' ? 3.8 : r.range(2.6, 3.4), lit: r.range(0.18, 0.32) * (l.litK || 1), gH: 4.6, taper: 1, shadowH: 30 };
+      // Match the slanted street wall during the detail fade. Use the full
+      // rectangle for culling and move just the two corners on the diagonal.
+      if (dg && G.params?.stream !== '0') {
+        const west = dg.f === 'W', edge = west ? l.minX : l.maxX;
+        b.x = (l.minX + l.maxX) / 2;
+        b.sx = l.maxX - l.minX;
+        b.diagonal = [(dg.xN - edge) / b.sx, (dg.xS - edge) / b.sx, west ? -1 : 1, -1];
+      }
       if (l.footing != null) { b.y = l.footing; b.sy += l.grade - l.footing; }
       if (!proxies.has(k)) proxies.set(k, []);
       proxies.get(k).push(b);

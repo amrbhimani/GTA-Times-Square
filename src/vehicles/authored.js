@@ -2,6 +2,7 @@
 // procedural model (details.js) for that type. The model files have the game's vehicle mesh layout (godot/PORT.md,
 // "Vehicles"); this turns them into the same parts buildCar() returns, so index.js and vehicle.js treat both alike.
 // Physics, paint, plates and lamp colours stay the game's; the size in SPECS becomes the model's.
+import { decodeVehicle } from './meshopt.js';
 import { Geo, Parts } from './body.js';
 import { DECAL } from './details.js';
 
@@ -23,7 +24,8 @@ export async function loadAuthored(types) {
     if (!types.includes(type)) throw new Error(`[vehicles] ${ROOT}index.json lists '${type}', which is not a vehicle type (specs.js TYPES)`);
     const j = await fetchOk(ROOT + e.json, 'json');
     if (j.version !== 1 || j.type !== type) throw new Error(`[vehicles] ${ROOT}${e.json}: version ${j.version} type ${j.type}, want 1 / ${type}`);
-    out[type] = { j, bin: await fetchOk(ROOT + e.json.replace(/[^/]*$/, j.file), 'bin') };
+    const data = await fetchOk(ROOT + e.json.replace(/[^/]*$/, j.file), 'bin');
+    out[type] = { j, bin: await decodeVehicle(j, data) };
   }
   return out;
 }
@@ -43,12 +45,14 @@ function slotOf(A, slot) {
 function geoOf(A, i) {
   const m = A.j.meshes[i], g = new Geo(), n = m.vertexCount;
   const at = (name) => { const a = m.attributes.find((x) => x.name === name); return new Float32Array(A.bin, a.offset, n * a.itemSize); };
-  g.p = Array.from(at('position')); g.n = Array.from(at('normal')); g.c = Array.from(at('color')); g.uv = Array.from(at('uv'));
+  // Parts.merge reads these directly. Only remapped decals need writable UVs.
+  g.p = at('position'); g.n = at('normal'); g.c = at('color'); g.uv = at('uv');
   if (m.slot.startsWith('decal:')) {
+    g.uv = Array.from(g.uv);
     const r = DECAL[m.slot.slice(6)];
     for (let k = 0; k < g.uv.length; k += 2) { g.uv[k] = r[0] + (r[2] - r[0]) * g.uv[k]; g.uv[k + 1] = r[1] + (r[3] - r[1]) * g.uv[k + 1]; }
   }
-  g.idx = Array.from(new (m.index.type === 'u16' ? Uint16Array : Uint32Array)(A.bin, m.index.offset, m.indexCount));
+  g.idx = new (m.index.type === 'u16' ? Uint16Array : Uint32Array)(A.bin, m.index.offset, m.indexCount);
   g.count = n;
   return g;
 }

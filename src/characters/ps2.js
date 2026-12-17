@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { fitLeadFingerBind, relaxFittedFingers } from './lead_finger_bind.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { makeRig, BONE_INDEX } from './rig.js';
 import { fingerQuats, fingerBoneName } from './fingers.js';
 
@@ -16,7 +17,7 @@ const URL0 = BASE + 'assets/characters/';
 export async function loadPs2(keys) {
   let man = {};
   try { man = await (await fetch(URL0 + 'manifest.json')).json(); } catch (e) { return new Map(); }
-  const loader = new GLTFLoader(), out = new Map();
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), out = new Map();
   await Promise.all(Object.keys(man).filter((k) => !keys || keys.includes(k)).map(async (k) => {
     try { const g = await loader.loadAsync(URL0 + k + '.glb'); for (const [name, m] of meshesOf(g)) out.set(name === k || name === 'body' ? k : name, m); } catch (e) { console.warn('characters: could not load', k, e.message); }
   }));

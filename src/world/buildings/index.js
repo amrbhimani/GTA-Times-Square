@@ -132,7 +132,8 @@ export async function create(G) {
     const noCast = /^(glass|emissive|chrome|tile_|plastic_|aluminium|wood_painted|wood_dark|alley_)/.test(name);
     return { material: m, cast: !noCast, order: name.startsWith('glass') ? 2 : 0 };
   }
-  buildMeshes(bCore, resolve, group, 'all');
+  // Keep full precision for the unstreamed export and comparison path.
+  buildMeshes(bCore, resolve, group, 'all', G.params.stream !== '0');
   // a city cut into cells (src/world/lod.js): the modelled buildings of a far cell give way to the backdrop's boxes
   G.lod?.splitGroup(group, () => 'detail');
   const meshes = group.children.filter((o) => o.isMesh && !o.isInstancedMesh);
