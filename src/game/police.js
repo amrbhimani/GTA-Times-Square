@@ -155,10 +155,16 @@ export function makePolice(G, world) {
     const goal = w.seen ? { x: pl.pos.x + (pl.vehicle ? pl.vehicle.vel.x * 0.5 : 0), z: pl.pos.z + (pl.vehicle ? pl.vehicle.vel.z * 0.5 : 0) } : w.lastKnown;
     const dPlayer = Math.hypot(v.pos.x - pl.pos.x, v.pos.z - pl.pos.z);
     if (u.dismounted) {
-      // Officers are out. If the player drives away, mount up again.
+      // Officers are out. If the player drives away, mount up again (unless the cruiser is overturned).
       v.controls.throttle = 0; v.controls.brake = 1; v.controls.handbrake = true; v.controls.steer = 0;
       if (!u.out) { u.outT += dt; if (u.outT > 0.32) officersOut(u); return; }
+      if (v.overturned) { if (dPlayer > 65) removeUnit(u); return; }
       if (dPlayer > 45 || (!onFoot && dPlayer > 22)) { for (const o of [...u.officers]) if (o.alive) removeOfficer(o); u.dismounted = false; u.state = 'pursue'; u.v.crewed = true; shutDoors(u); }
+      return;
+    }
+    if (v.overturned) {
+      v.controls.throttle = 0; v.controls.brake = 1; v.controls.handbrake = true; v.controls.steer = 0;
+      if (Math.hypot(v.vel.x, v.vel.z) < 2) dismount(u);
       return;
     }
     if (w.seen) {
@@ -253,7 +259,7 @@ export function makePolice(G, world) {
       // Boxed in: stopped in a car with police right on top of you.
       const pl = world.player;
       if (w.level > 0 && pl.mode === 'car' && Math.abs(pl.vehicle.speed) < 1.2) {
-        const close = units.some((u) => u.state !== 'leave' && Math.hypot(u.v.pos.x - pl.pos.x, u.v.pos.z - pl.pos.z) < 5.5 && Math.abs(u.v.speed) < 2);
+        const close = units.some((u) => u.state !== 'leave' && !u.v.overturned && Math.hypot(u.v.pos.x - pl.pos.x, u.v.pos.z - pl.pos.z) < 5.5 && Math.abs(u.v.speed) < 2);
         arrestCar = close && w.seen ? arrestCar + dt : Math.max(0, arrestCar - dt * 2);
         if (arrestCar > 3.5) world.mission.fail('arrested');
       } else arrestCar = 0;

@@ -8,6 +8,8 @@ import { HOLDS, LEFT_IN_GUN, buttOf } from './weapons_geo.js';
 export { LEFT_IN_GUN };
 import { UMB } from './body.js';
 import { leadPose, leadFeet, leadGround, MOCAP_READY } from './mocap/lead.js';
+import { CAR_CLIPS, makeCarPose, sampleCarClip, applyCarPose } from './mocap/car.js';
+const _carPose = makeCarPose();
 // ?mocap=0 brings back the procedural gait for the lead (before / after pictures)
 const MOCAP_ON = MOCAP_READY && !(typeof location !== 'undefined' && /[?&]mocap=0\b/.test(location.search));
 const MOCAP_FEET = !(typeof location !== 'undefined' && /[?&]mocapfeet=0\b/.test(location.search));   // (?mocapfeet=0: the clips' own legs, no foot holding)
@@ -314,18 +316,24 @@ export function animate(ch, dt) {
     }
     legStates(b, s, side, dk2, seat);
   }
+  const carC = ch.carAnim && CAR_CLIPS[ch.carAnim.clip];
+  const carW = carC ? clamp(ch.carAnim.w ?? 1, 0, 1) : 0;
   // ---- the lead: motion capture over the procedural pose (which then only feeds the layers below) ----
   if (mo) {
     const t0 = performance.now();
     leadPose(ch, s, b, { dt, g, sc: ch.spec.build ? ch.spec.build.height : 1, spd, aimW, guardW: s.guardW, dirA: s.dirA, intent: ch.moveIntent ?? (tm > 0.05 ? spd : 0) });
-    rootStates(b, s, sd, dk1, dk2, seat, ch.bend, dead, ch.bendSide);
-    if (MOCAP_FEET) leadFeet(ch, s, b, g, dt, (1 - dk2) * (1 - seat), MOCAP_IK);
-    for (let side = 0; side < 2; side++) legStates(b, s, side, dk2, seat);
+    rootStates(b, s, sd, dk1, dk2, seat * (1 - carW), ch.bend * (1 - carW), dead, ch.bendSide * (1 - carW));
+    if (MOCAP_FEET) leadFeet(ch, s, b, g, dt, (1 - dk2) * (1 - seat) * (1 - carW), MOCAP_IK);
+    for (let side = 0; side < 2; side++) legStates(b, s, side, dk2, seat * (1 - carW));
     s.moMs = (s.moMs || 0) + performance.now() - t0; s.moN = (s.moN || 0) + 1;   // (its cost, read by the CPU measurement)
+  }
+  if (carW > 0.001) {
+    sampleCarClip(carC, ch.carAnim.t || 0, _carPose);
+    applyCarPose(b, _carPose, carW, _q1);
   }
   // Bank and look into turns after the spine pitch has been set.
   if (mo) {
-    const free = dead || ch.jump || ch.bend || ch.reach ? 0 : (1 - seat) * (1 - aimW) * (1 - s.guardW);
+    const free = dead || ch.jump || ch.bend || ch.reach || carW > 0.01 ? 0 : (1 - seat) * (1 - aimW) * (1 - s.guardW);
     const bank = 0.78 * s.lean * free, anticipate = lead * free;
     addE(b.spine1, 0, 0, bank * 0.6);
     addE(b.spine2, 0, anticipate * 0.35, bank * 0.4);
@@ -513,12 +521,12 @@ export function animate(ch, dt) {
     ha.quaternion.copy(_ql).invert().multiply(_hq);
   }
   // ---- seated arms on the wheel ----------------------------------------------------------
-  if (seat > 0.001) {
+  if (seat > 0.001 && carW < 0.999) {
     for (let side = 0; side < 2; side++) {
       const sg = side ? -1 : 1, up = side ? b.upperarmR : b.upperarmL, fo = side ? b.forearmR : b.forearmL, ha = side ? b.handR : b.handL;
       _q2.copy(up.quaternion); _q3.copy(fo.quaternion);
       ik2(up, fo, ha, _p.set(sg * 0.17, 0.9, 0.42), _f.set(sg * 0.6, -1, -0.2).normalize(), 1);
-      const ww = seat * (ch.wheelW ?? 1);
+      const ww = seat * (1 - carW) * (ch.wheelW ?? 1);
       _qa.copy(up.quaternion); up.quaternion.copy(_q2).slerp(_qa, ww); _qa.copy(fo.quaternion); fo.quaternion.copy(_q3).slerp(_qa, ww);
       blendE(ha, -0.5, sg * 0.3, 0, ww);
     }
@@ -557,11 +565,13 @@ export function animate(ch, dt) {
   // ---- fingers (only the lead has finger bones): relaxed, round the pistol, the other hand supporting it, on the wheel ----
   if (ch.fingers) {
     s.gripW += ((holding && !dead ? 1 : 0) - s.gripW) * (1 - Math.exp(-dt * 9));
-    const F = ch.fingers, rcR = ch.reach && ch.reach.R ? Math.min(1, ch.reach.R.w || 0) : 0, rcL = ch.reach && ch.reach.L ? Math.min(1, ch.reach.L.w || 0) : 0, gr = Math.max(s.gripW * (1 - seat), rcR), su = !ch.oneHanded ? Math.max(gun ? aimW : 0, s.carryW) * (1 - seat) : 0, fi = s.guardW * (1 - seat), fiR = H.blade ? 0 : fi;
-    const curl = !holding && !dead && !ch.reach ? (0.18 + 0.49 * run) * (1 - seat) * (1 - s.handsW) : 0;
+    const F = ch.fingers, rcR = Math.max(ch.reach?.R?.w || 0, carW ? _carPose.grip[1] * carW : 0), rcL = Math.max(ch.reach?.L?.w || 0, carW ? _carPose.grip[0] * carW : 0);
+    const wheelFinger = carW ? Math.max(seat * (1 - carW), _carPose.wheelW * carW) : seat;
+    const gr = Math.max(s.gripW * (1 - seat), rcR), su = !ch.oneHanded ? Math.max(gun ? aimW : 0, s.carryW) * (1 - seat) : 0, fi = s.guardW * (1 - seat), fiR = H.blade ? 0 : fi;
+    const curl = !holding && !dead && !ch.reach && !carW ? (0.06 + 0.52 * run) * (1 - seat) * (1 - s.handsW) : 0;
     for (let i = 0; i < 15; i++) {
-      F.R[i].quaternion.copy(F.q.relaxed.R[i]).slerp(F.q.fist.R[i], curl); if (gr > 0.001) F.R[i].quaternion.slerp(F.q.grip.R[i], gr); if (fiR > 0.001) F.R[i].quaternion.slerp(F.q.fist.R[i], fiR); if (seat > 0.001) F.R[i].quaternion.slerp(F.q.wheel.R[i], seat);
-      F.L[i].quaternion.copy(F.q.relaxed.L[i]).slerp(F.q.fist.L[i], curl); if (su > 0.001) F.L[i].quaternion.slerp(F.q.support.L[i], su); if (rcL > 0.001) F.L[i].quaternion.slerp(F.q.grip.L[i], rcL); if (fi > 0.001) F.L[i].quaternion.slerp(F.q.fist.L[i], fi); if (seat > 0.001) F.L[i].quaternion.slerp(F.q.wheel.L[i], seat);
+      F.R[i].quaternion.copy(F.q.relaxed.R[i]).slerp(F.q.fist.R[i], curl); if (gr > 0.001) F.R[i].quaternion.slerp(F.q.grip.R[i], gr); if (fiR > 0.001) F.R[i].quaternion.slerp(F.q.fist.R[i], fiR); if (wheelFinger > 0.001) F.R[i].quaternion.slerp(F.q.wheel.R[i], wheelFinger);
+      F.L[i].quaternion.copy(F.q.relaxed.L[i]).slerp(F.q.fist.L[i], curl); if (su > 0.001) F.L[i].quaternion.slerp(F.q.support.L[i], su); if (rcL > 0.001) F.L[i].quaternion.slerp(F.q.grip.L[i], rcL); if (fi > 0.001) F.L[i].quaternion.slerp(F.q.fist.L[i], fi); if (wheelFinger > 0.001) F.L[i].quaternion.slerp(F.q.wheel.L[i], wheelFinger);
     }
   }
   // ---- somebody standing about (ch.pose): looking up at the screens, taking a photograph, sitting on a bench --------

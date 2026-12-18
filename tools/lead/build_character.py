@@ -58,6 +58,7 @@ if diff:
          f"(first: {diff[:5]}). Install tools/lead/cache/inputs/mpfb/add-on-mpfb-v{recipe['mpfb_version']}.zip in Blender.")
 
 from bl_ext.user_default.mpfb.services.humanservice import HumanService
+from bl_ext.user_default.mpfb.services.targetservice import TargetService
 
 # ---- character ------------------------------------------------------------------------------------------------------
 for o in list(bpy.data.objects):
@@ -65,6 +66,19 @@ for o in list(bpy.data.objects):
 
 base = HumanService.create_human(mask_helpers=True, detailed_helpers=True, extra_vertex_groups=True,
                                  feet_on_ground=True, scale=0.1, macro_detail_dict=recipe["macro"])
+targets_root = os.path.join(installed, "data", "targets")
+for rel_t, weight in recipe.get("targets", {}).items():
+    t_path = os.path.join(targets_root, rel_t)
+    if not os.path.isfile(t_path):
+        fail(f"MPFB target not found: {t_path}")
+    TargetService.load_target(base, t_path, weight=float(weight))
+if recipe.get("targets"):
+    dg_t = bpy.context.evaluated_depsgraph_get()
+    dg_t.update()
+    ev = base.evaluated_get(dg_t).to_mesh()
+    min_z = min((base.matrix_world @ v.co).z for v in ev.vertices)
+    base.evaluated_get(dg_t).to_mesh_clear()
+    base.location.z -= min_z
 HumanService.set_character_skin(asset(recipe["skin"]), base, skin_type="GAMEENGINE", material_instances=False)
 HumanService.add_builtin_rig(base, recipe["rig"], import_weights=True)
 rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")

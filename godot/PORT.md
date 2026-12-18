@@ -333,7 +333,7 @@ used (tools/godot-export/run.mjs OWNS).
 `pnpm godot:build` (about 5 s after a `godot --headless --path godot --import` that registers the class names and imports the
 textures; both are needed once after a fresh export) writes `godot/data/built/`: `meshes/<chunk>.res` (ArrayMesh, no material),
 `mm/<chunk>.res` (MultiMesh, instanced chunks and light halos), `inst/<chunk>.res` (facade instance data textures) and
-`cell_<id>.tscn` (one per level cell, root script `cell_root.gd`). `godot/data/shaders/.gdignore` stops the editor importing the
+a pair of scenes per cell, `base_<id>.tscn` and `cell_<id>.tscn`, both using `cell_root.gd`. `godot/data/shaders/.gdignore` stops the editor importing the
 exported GLSL as Godot shaders.
 
 - **Winding** reversed per triangle (three CCW front -> Godot CW). Positions / normals unchanged (same axes, world space).
@@ -347,10 +347,17 @@ exported GLSL as Godot shaders.
 - **Materials** at load, `WorldMaterials.get_material(id, render_order)`: rf -> `MaterialLibrary.get_material(rf.name, {color, object,
   double_sided})`; emissive -> `MaterialLibrary.emissive`; `shader` key -> `CustomMaterials.make()`, else a StandardMaterial3D from the
   descriptor. `renderOrder` -> `render_priority` (a duplicate of the material per order).
-- **LOD**: `CellRoot.update_lod(camera)` ports src/world/lod.js (distance to the cell rectangle, 24 m hysteresis; `detail` shown near,
-  `far` shown beyond; `ground` / `always` untouched). `CellStreamer` loads cells with threaded ResourceLoader nearest first.
-  Godot visibility ranges were not used: they measure to the node's AABB centre, which does not match the cell-rectangle rule
-  and would leave gaps between detail and the backdrop proxies.
+- **Streaming** keeps roads, distant façades, landmarks, signal heads and halos in the base scenes.
+  Each detail scene owns its local meshes and other lights. The builder assigns a building and its distant
+  façade to the same cell. Collision and traffic remain independent of visual residency.
+  Rebuild existing exports with `pnpm godot:build` after updating to this layout.
+- **Loading distances** use metres to the nearest point of the cell rectangle. At spawn the visible
+  neighbourhood is loaded synchronously. A spatial index finds cells within 155 m beyond their detail range
+  of either the camera or its projected position three seconds ahead (up to 180 m). Windowed gameplay requests
+  up to three threaded reads and attaches one scene per frame. Detail unloads 240 m beyond range.
+- **Transitions** retain the full original detail distance. Over the next 40 m, screen-space masks blend
+  building surfaces with distant façades. On a late read the façade stays up until the detail can fade in
+  over 350 ms. The loading margin is separate from the visual range.
 - **Lights**: one Omni/SpotLight3D per exported light (shadows off, distance fade from `35 + 2 * range` m, max 110), energy =
   intensity / PI x `TimeOfDay.light_gain(cat)` (signal -> street, screens -> billboards) x `CellRoot.light_scale` (0.35, `--lightscale`).
   Street lamps take the exported 3000 K colour blended toward the look's white (`TodLook` street_white / street_white_k). Billboard
@@ -540,6 +547,23 @@ back-to-back A/B differences of the "render, loader, engine" share, accurate to 
 | MetalFX temporal instead of FSR 1 + MSAA 2x | +0.5 to 1 ms | Graphics `upscaler`, `--upscaler` |
 | Weapon effects | only while firing; an explosion is ~150 sprites + 1 light for 0.6 s | Graphics `fx` (0 drops smoke columns, shock ring, casings) |
 | Rain streaks | 7000 GPU particles, only while raining | Graphics `rain` |
+
+## Testing world streaming
+
+Run `godot --path godot --resolution 1280x720 --script res://tools/stream_probe.gd -- --freecam` for a
+round trip down a major two-way street at 45 m/s. The probe checks the active mesh nodes, the readiness of
+detail before the blend zone, overlap, eviction and peak residency. It reports frame times separately from
+the stationary warmup. Use `--sync` after `--freecam` for a pinned comparison. Add `--headless --fixed-fps 60`
+before `--path` for a deterministic check without rendering. Inspect a rendered drive as well, since checking
+visibility flags cannot detect every visual artifact.
+
+The browser streams during ordinary play. `?stream=0` leaves all geometry attached for export or comparison.
+`?step=1&stream=1` enables controlled streaming checks. Inspect `window.__G.lod.stream.stats` for current
+residency and cache activity. Unique static buffers are saved losslessly in a per-tab private browser storage
+directory. The cache is disposable and abandoned sessions are removed on a later launch. If storage is
+unavailable, geometry still leaves the GPU but its typed arrays remain in memory. Browser startup still
+generates the full map. Both versions retain base scenery and simulation data, so these costs grow with
+map size. The synthetic test in `tools/test/stream.test.mjs` measures detail residency only.
 
 ## Street reflections and motion (2026-12-13)
 

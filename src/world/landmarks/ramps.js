@@ -114,7 +114,7 @@ function piers(G, W, ramp, line, others) {
     const ground = Math.min(...corners.map(([cx, cz]) => G.groundY(cx, cz))) - footing, under = y - deckDepth;
     turnedBox(W, 'concrete', x, z, ux, uz, capLength / 2, ramp.widthM / 2 + parapetT, under - capDepth, under);
     turnedBox(W, 'concrete', x, z, ux, uz, h, h, ground, under - capDepth);
-    G.collision.addBox({ minX: x - reach, maxX: x + reach, minZ: z - reach, maxZ: z + reach, y0: ground, y1: under, tag: 'barrier', ref: ramp });
+    G.collision.addBox({ minX: x - reach, maxX: x + reach, minZ: z - reach, maxZ: z + reach, y0: ground, y1: under, tag: 'barrier', ref: ramp, turned: { x, z, ux, uz, along: h, across: h } });
   }
 }
 const lowestY = (pts) => Math.min(...pts.map((p) => p[1]));
@@ -130,7 +130,7 @@ function deckCollision(G, ramp, line) {
         minX: Math.min(...c.map((p) => p[0])), maxX: Math.max(...c.map((p) => p[0])),
         minZ: Math.min(...c.map((p) => p[2])), maxZ: Math.max(...c.map((p) => p[2])),
         y0: Math.min(...c.map((p) => p[1])) - deckDepth, y1: Math.max(...c.map((p) => p[1])) + parapetH,
-        tag: 'barrier', ref: ramp,
+        tag: 'barrier', ref: ramp, coarse: 'deck',
       });
     }
   }
@@ -144,6 +144,7 @@ export function addElevatedRoadways(G, parent) {
     m.name = 'ramp_' + name;
     return [name, m];
   }));
+  G.decks = [];
   for (const set of roadways.sets) {
     const batch = new Batch(), W = worldFrame(batch), group = new THREE.Group();
     group.name = set.id;
@@ -153,6 +154,7 @@ export function addElevatedRoadways(G, parent) {
       deck(W, line.ramp, line);
       piers(G, W, line.ramp, line, everyDeck);
       deckCollision(G, line.ramp, line);
+      G.decks.push({ pts: line.pts, widthM: line.ramp.widthM, deckDepth: SHAPE.deckDepth, parapetH: SHAPE.parapetH, parapetT: SHAPE.parapetT });
     }
     buildMeshes(batch, (key) => ({ material: mats.get(key), cast: true, receive: true }), group, set.id);
     parent.add(group);

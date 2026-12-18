@@ -13,7 +13,10 @@ varying flat vec3 vGain;
 
 void vertex() { vGain = CUSTOM0.rgb; }
 
+#include "res://shaders/city_coverage.gdshaderinc"
+
 void fragment() {
+	if (city_hidden(FRAGCOORD.xy)) discard;
 	vec3 c = texture(map, vec2(UV.x, 1.0 - UV.y)).rgb;
 	ALBEDO = c;
 	ROUGHNESS = roughness_k;

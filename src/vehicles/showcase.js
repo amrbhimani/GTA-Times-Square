@@ -2,10 +2,11 @@
 //   The getaway sedan three-quarter front with its headlights on, a cruiser behind it with the
 //   light bar flashing, one of each other type in a row, and a short line of instanced parked cars.
 // Flags:  drive=1   run the scripted physics test (numbers appear in the shot tool's stats.state)
+//         handling=1  run the handling benchmark instead (same place)
 //         color=N   sedan paint colour 0..11        types=1  only the row      t=secs  light-bar phase
 import * as THREE from 'three';
 import { create } from './index.js';
-import { runDriveTest } from './drivetest.js';
+import { runDriveTest, runHandlingTest, runCollisionTest } from './drivetest.js';
 
 export async function showcase(G) {
   G.util.stage({ size: 120, sidewalk: true });
@@ -35,10 +36,12 @@ export async function showcase(G) {
     }
   }
   let test = null;
-  if (G.params.drive) test = runDriveTest(G, veh);
-  if (G.params.drive || G.params.dbg) {
+  if (G.params.handling) test = runHandlingTest(G, veh);
+  else if (G.params.collisions) test = runCollisionTest(G, veh);
+  else if (G.params.drive) test = runDriveTest(G, veh);
+  if (test || G.params.dbg) {
     const r = (n) => Math.round(n * 100) / 100;
-    G.game = { debugState: () => (G.params.dbg ? { lights: (G.render.lights || []).map((l) => [l.type, l.on, l.intensity, l.pos.toArray().map(r), l.dir.toArray().map(r)]), info: veh.types.map((t) => [t, veh.info(t)]), counts: veh.counts() } : test) };
+    G.game = { debugState: () => (G.params.dbg ? { lights: (G.render.lights || []).map((l) => [l.type, l.on, l.intensity, l.pos.toArray().map(r), l.dir.toArray().map(r)]), info: veh.types.map((t) => [t, veh.info(t)]), counts: veh.counts(), physics: veh.physics.stats() } : { ...test, physics: veh.physics.stats() }) };
   }
   G.shots.register('veh_front', { cam: [3.2, 1.3, 4.2], target: [0, 0.7, 0], fov: 45 });
   G.shots.register('veh_chase', { cam: [0, 2.2, -6], target: [0, 0.9, 3], fov: 55 });

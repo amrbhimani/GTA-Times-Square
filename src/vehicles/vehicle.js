@@ -14,7 +14,7 @@ function sstepRoad(speed) {
   return THREE.MathUtils.smoothstep(speed, 1, 9) * (1 - 0.7 * THREE.MathUtils.smoothstep(speed, 23, 50));
 }
 
-const _v = new THREE.Vector3(), _e = new THREE.Euler(), _steerAxis = new THREE.Vector3();
+const _v = new THREE.Vector3(), _e = new THREE.Euler(), _steerAxis = new THREE.Vector3(), _mat = new THREE.Matrix4();
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 let glareTex = null;
 function getGlareTex() {
@@ -33,8 +33,9 @@ export class Vehicle {
     this.crewed = false;   // officers are inside it (police.js keeps this): nobody else can get in
     this.group = new THREE.Group(); this.group.name = 'vehicle_' + s.type;
     this.pos = this.group.position; this.pos.set(o.x || 0, 0, o.z || 0);
-    this.pos.y = sys.groundY(this.pos.x, this.pos.z);
+    this.pos.y = o.y !== undefined ? o.y : sys.groundY(this.pos.x, this.pos.z);
     this.heading = o.heading || 0; this.speed = 0; this.vel = new THREE.Vector3();
+    this.quat = null; this.susp = null; this.overturned = false;
     this.dims = { length: s.L, width: s.W, height: s.H, wheelbase: s.wb };
     this.controls = { throttle: 0, brake: 0, steer: 0, handbrake: false };
     this.onHit = null; this.health = 100;
@@ -68,7 +69,18 @@ export class Vehicle {
   }
   updateBox() {
     if (!this.box) return;
-    const c = Math.abs(Math.cos(this.heading)), s = Math.abs(Math.sin(this.heading)), W2 = this.spec.W / 2, L2 = this.spec.L / 2;
+    const W2 = this.spec.W / 2, L2 = this.spec.L / 2;
+    if (this.quat) {
+      const H2 = this.spec.H / 2, e = _mat.makeRotationFromQuaternion(this.quat).elements;
+      const cx = this.pos.x + e[4] * H2, cy = this.pos.y + e[5] * H2, cz = this.pos.z + e[6] * H2;
+      const hx = Math.abs(e[0]) * W2 + Math.abs(e[4]) * H2 + Math.abs(e[8]) * L2;
+      const hy = Math.abs(e[1]) * W2 + Math.abs(e[5]) * H2 + Math.abs(e[9]) * L2;
+      const hz = Math.abs(e[2]) * W2 + Math.abs(e[6]) * H2 + Math.abs(e[10]) * L2;
+      this.box.minX = cx - hx; this.box.maxX = cx + hx; this.box.minZ = cz - hz; this.box.maxZ = cz + hz;
+      this.box.y0 = cy - hy; this.box.y1 = cy + hy;
+      return;
+    }
+    const c = Math.abs(Math.cos(this.heading)), s = Math.abs(Math.sin(this.heading));
     const hx = W2 * c + L2 * s, hz = W2 * s + L2 * c;
     this.box.minX = this.pos.x - hx; this.box.maxX = this.pos.x + hx; this.box.minZ = this.pos.z - hz; this.box.maxZ = this.pos.z + hz;
     this.box.y0 = this.pos.y; this.box.y1 = this.pos.y + this.spec.H;
@@ -82,7 +94,8 @@ export class Vehicle {
     this.lampMats = M.lampSet(); this.plateMat = M.plateLit();
     if (mdl.meshy) buildMeshy(this, mdl, M); else this.buildParts(mdl, M, s);
     const blob = new THREE.Mesh(sys.aoGeometry, M.ao); blob.scale.set(this.spec.W + 0.75, 1, this.spec.L + 0.75); blob.position.y = 0.012; blob.renderOrder = -5; this.group.add(blob);
-    if (this.spec.style === 'supercar') { const b2 = new THREE.Mesh(sys.aoGeometry, M.ao); b2.scale.set(this.spec.W + 0.12, 1, this.spec.L + 0.1); b2.position.y = 0.014; b2.renderOrder = -5; this.group.add(b2); }
+    this.aoBlobs = [blob];
+    if (this.spec.style === 'supercar') { const b2 = new THREE.Mesh(sys.aoGeometry, M.ao); b2.scale.set(this.spec.W + 0.12, 1, this.spec.L + 0.1); b2.position.y = 0.014; b2.renderOrder = -5; this.group.add(b2); this.aoBlobs.push(b2); }
     this.ownGlare = sys.G.render?.kind === 'baseline' || !sys.G.render?.addLight;
     // glare cards: a soft bloom where each lamp is, facing only the way the lamp faces
     const glare = (color) => new THREE.SpriteMaterial({ map: getGlareTex(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false });
@@ -166,6 +179,7 @@ export class Vehicle {
     if (this.built) this.applyLights(0);
   }
   toWorld(lx, ly, lz, out = new THREE.Vector3()) {
+    if (this.quat) return out.set(lx, ly, lz).applyQuaternion(this.quat).add(this.pos);
     const sh = Math.sin(this.heading), ch = Math.cos(this.heading);
     return out.set(this.pos.x + lx * ch + lz * sh, this.pos.y + ly, this.pos.z - lx * sh + lz * ch);
   }
@@ -223,6 +237,11 @@ export class Vehicle {
     this.health = Math.max(0, this.health - (amount || 0)); this.lastDamage = { amount, point: point ? point.clone?.() || point : null };
     if (this.built) { this.bobV -= Math.min(1.2, (amount || 0) * 0.05); }
   }
+  jolt(rollImp = 0, bobImp = 0) {
+    if (!this.built || this.overturned) return;
+    this.rollV = (this.rollV || 0) + rollImp;
+    this.bobV = (this.bobV || 0) + bobImp;
+  }
 
   // ---- per-frame visuals -------------------------------------------------------------------------
   applyLights(dt) {
@@ -276,12 +295,13 @@ export class Vehicle {
     const H = this.handles;
     if (H) {
       const A = this.sys.model(this.type).anchors, sh = Math.sin(this.heading), ch = Math.cos(this.heading);
-      for (let i = 0; i < 2; i++) { const h = H.spots[i]; if (!h) continue; h.on = L.head; if (L.head) { this.toWorld(A.head[i][0] * 0.9, A.head[i][1], A.head[i][2] + 0.05, h.pos); h.dir.set(sh, this.spec.beam ? this.spec.beam.pitch : -0.13, ch).normalize(); } }
+      const aimDir = (out, y, z) => (this.quat ? out.set(0, y, z).applyQuaternion(this.quat).normalize() : out.set(sh * z, y, ch * z).normalize());
+      for (let i = 0; i < 2; i++) { const h = H.spots[i]; if (!h) continue; h.on = L.head; if (L.head) { this.toWorld(A.head[i][0] * 0.9, A.head[i][1], A.head[i][2] + 0.05, h.pos); aimDir(h.dir, this.spec.beam ? this.spec.beam.pitch : -0.13, 1); } }
       if (H.bay) { H.bay.on = !day && (awake || L.head || L.park || greet); if (H.bay.on) this.toWorld(0, 0.98, -1.55, H.bay.pos); }
       for (let i = 0; i < 2; i++) { const h = H.parkHalo[i]; if (!h) continue; h.on = L.park && !L.head; if (h.on) this.toWorld(A.head[i][0], A.head[i][1] + 0.04, A.head[i][2], h.pos); }
-      if (H.tail) { H.tail.on = L.head || brake; H.tail.intensity = brake ? 45 : 7; this.toWorld(0, A.tail[0][1], A.zR - 0.12, H.tail.pos); H.tail.dir.set(-sh, -1.1, -ch).normalize(); }   // (wave 3, was 120 / 32: a tail lamp is a few candela, a faint red on the wet road; braking clearly more)
+      if (H.tail) { H.tail.on = L.head || brake; H.tail.intensity = brake ? 45 : 7; this.toWorld(0, A.tail[0][1], A.zR - 0.12, H.tail.pos); aimDir(H.tail.dir, -1.1, -1); }   // (wave 3, was 120 / 32: a tail lamp is a few candela, a faint red on the wet road; braking clearly more)
       for (let i = 0; i < 2; i++) { const h = H.tailHalo[i]; if (!h) continue; h.on = tailOn || brake; h.intensity = brake ? 60 : 7; this.toWorld(A.tail[i][0], A.tail[i][1], A.tail[i][2] - (this.meshy ? 0.45 : 0.03), h.pos); }   // (a Meshy car's tail lamps sit on its rear deck: the red glow is kept off its own white haunches)
-      if (H.rev) { H.rev.on = reverse; if (reverse) { this.toWorld(0, A.tail[0][1], A.zR - 0.15, H.rev.pos); H.rev.dir.set(-sh, -0.75, -ch).normalize(); } }
+      if (H.rev) { H.rev.on = reverse; if (reverse) { this.toWorld(0, A.tail[0][1], A.zR - 0.15, H.rev.pos); aimDir(H.rev.dir, -0.75, -1); } }
       if (H.cabin) { H.cabin.on = !!L.cabin; this.toWorld(0, 1.12, A.zBp, H.cabin.pos); }
       // the two sides' lights sit above the bar so they wash the road and the walls, not the roof
       if (H.red) { H.red.on = red; this.toWorld(0.45, A.bar[1] + 0.09, A.bar[2], H.red.pos); }
@@ -302,24 +322,30 @@ export class Vehicle {
   }
   // dt: frame time. Follows the ground (kerbs), leans the body, turns the wheels, runs the lamps.
   updateVisual(dt, cam) {
-    const sys = this.sys, s = this.spec, p = this.ph, g = this.group;
-    g.rotation.y = this.heading;
+    const sys = this.sys, s = this.spec, p = this.ph, g = this.group, sim = !!this.quat;
+    if (sim) g.quaternion.copy(this.quat); else g.rotation.set(0, this.heading, 0);
     if (!this.built) return;
-    const k = 1 - Math.exp(-dt * 16);
-    let sum = 0, bump = 0;
-    for (let i = 0; i < 4; i++) {
-      const w = this.wheels[i]; this.toWorld(w.x, 0, w.z, _v);
-      const gy = sys.groundY(_v.x, _v.z); if (Math.abs(gy - this.gy[i]) > 0.05 && dt > 0) bump += 1; this.gy[i] = gy; sum += gy;
+    if (this.aoBlobs) for (const b of this.aoBlobs) b.visible = !this.overturned;
+    let gp = 0, gr = 0;
+    if (!sim) {
+      const k = 1 - Math.exp(-dt * 16);
+      let sum = 0, bump = 0;
+      for (let i = 0; i < 4; i++) {
+        const w = this.wheels[i]; this.toWorld(w.x, 0, w.z, _v);
+        const gy = sys.groundY(_v.x, _v.z); if (Math.abs(gy - this.gy[i]) > 0.05 && dt > 0) bump += 1; this.gy[i] = gy; sum += gy;
+      }
+      const target = sum / 4;
+      if (bump && Math.abs(p.vx) > 0.5) { this.bobV += 0.9 * bump; p.vx *= 1 - 0.012 * bump; }
+      this.pos.y += (target - this.pos.y) * k;
+      gp = Math.atan2((this.gy[0] + this.gy[1] - this.gy[2] - this.gy[3]) / 2, s.wb);
+      gr = Math.atan2((this.gy[0] + this.gy[2] - this.gy[1] - this.gy[3]) / 2, s.W - s.tw);
     }
-    const target = sum / 4;
-    if (bump && Math.abs(p.vx) > 0.5) { this.bobV += 0.9 * bump; p.vx *= 1 - 0.012 * bump; }
-    this.pos.y += (target - this.pos.y) * k;
-    const gp = Math.atan2((this.gy[0] + this.gy[1] - this.gy[2] - this.gy[3]) / 2, s.wb), gr = Math.atan2((this.gy[0] + this.gy[2] - this.gy[1] - this.gy[3]) / 2, s.W - s.tw);
     // body: roll out of the corner, squat and dive, on springs that overshoot a little and settle (wave 13: weight).
     // How far it leans comes from the body's height (a tall car rolls more): at 1 g about 2 degrees for the supercar,
     // 3 for a saloon, 4 for an SUV; braking at 1 g dips the nose about 1.5 to 2.5 degrees.
     const rk = 0.0026 + 0.0058 * Math.max(0, s.H - 1.0), pk = 0.0026 + 0.0028 * Math.max(0, s.H - 1.0);
-    const rollT = Math.max(-0.085, Math.min(0.085, p.ay * rk)) + gr, pitchT = Math.max(-0.055, Math.min(0.055, -p.ax * pk)) - gp;
+    const lean = this.overturned ? 0 : 1;
+    const rollT = Math.max(-0.085, Math.min(0.085, p.ay * rk)) * lean + gr, pitchT = Math.max(-0.055, Math.min(0.055, -p.ax * pk)) * lean - gp;
     if (dt > 0) {
       const n = Math.ceil(dt / 0.02), h = dt / n;
       for (let i = 0; i < n; i++) {
@@ -345,7 +371,7 @@ export class Vehicle {
     if (this.ex.wing) { const up = this._braking && !this.controls.handbrake && p.vx > 12 ? 1 : 0; this.wingA = (this.wingA || 0) + (up - (this.wingA || 0)) * (1 - Math.exp(-dt * 7)); this.ex.wing.rotation.x = this.wingA * 0.5; }
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
-      w.pivot.position.y = w.r + (this.gy[i] - this.pos.y);
+      w.pivot.position.y = w.r + (this.susp ? this.susp[i] : this.gy[i] - this.pos.y);
       // Ackermann geometry. Inside wheels describe smaller circles. Integrate
       // each angle so neither unlocking nor dropping wheelspin resets the tread.
       const radiusRatio = Math.max(0.4, 1 - w.x * tanSteer / s.wb);
@@ -369,8 +395,12 @@ export class Vehicle {
       this.fxT = (this.fxT || 0) + dt;
       if (this.fxT > 0.05) {
         this.fxT = 0;
-        if (sp > 5 && fx.tireSpray) for (let i = 2; i < 4; i++) { const w = this.wheels[i]; fx.tireSpray(this.toWorld(w.x, 0.05, w.z - 0.3, _v), this.vel, Math.min(1, sp / 28) * (this.controls.handbrake ? 1.6 : 1)); }
-        if (this.health < 35 && fx.smoke) fx.smoke(this.toWorld(0, s.H * 0.62, s.L * 0.36, _v), { size: 0.6, dark: this.health < 15 });
+        if (sp > 5 && fx.tireSpray) for (let i = 2; i < 4; i++) {
+          if (sim && fx.streetEnabled && (this.overturned || !(p.rearContact & (1 << (i - 2))))) continue;
+          const w = this.wheels[i];
+          fx.tireSpray(this.toWorld(w.x, 0.05, w.z - 0.3, _v), this.vel, Math.min(1, sp / 28) * (this.controls.handbrake ? 1.6 : 1));
+        }
+        if (this.health < 35 && fx.smoke) fx.smoke(this.toWorld(0, s.H * 0.62, s.L * (fx.streetEnabled && s.style === 'supercar' ? -.31 : .36), _v), { size: 0.6, dark: this.health < 15 });
       }
     }
   }

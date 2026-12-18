@@ -1,8 +1,9 @@
 // fx: gunfire, impacts, sparks, smoke, wet-road spray and the "just after rain" weather.
-// Interface: docs/CONTRACT.md section 5. Three draw calls in total: simulated particles,
-// ambient weather (closed-form motion on the GPU), decals. Nothing is allocated per frame, every
-// random number comes from a seeded stream, and every function tolerates any input at any time.
+// Interface: docs/CONTRACT.md section 5. Continuous effects use the fixed-size
+// particle and ambient buffers. Nearby bursts can also use Effekseer.
 import * as THREE from 'three';
+import { makeAccents } from './effekseer.js';
+import { makeStreetFX } from './street.js';
 import { makeShared } from './shared.js';
 import { makeParticles, F, SHAPE, ORIENT } from './particles.js';
 import { makeAmbient } from './ambient.js';
@@ -118,12 +119,21 @@ export async function create(G, opts = {}) {
     f.h.pos.set(x, y, z); f.h.color.set(color); f.h.intensity = intensity; f.h.on = true; f.t = 0; f.life = life; f.peak = intensity;
   }
 
+  const enabled = G.params.vfx === '1' || G.params.vfx === 'lite' ||
+    (!G.testMode && G.params.vfx !== '0' && G.params.stream !== '0');
+  const accents = enabled && G.params.vfx !== 'lite' && G.render?.kind === 'full'
+    ? makeAccents(G, G.quality.name === 'low' ? 3 : 6) : null;
+  const street = enabled ? makeStreetFX(G,P,{
+    puff, spark, chip, droplet, ring, ground:(x,z)=>ground(x,z), noWall, flashLight, tooFar,
+  },accents) : null;
+
   // ---- gunfire --------------------------------------------------------------------------------
   function muzzleFlash(pos, dir) {
     if (!rd(pos, _p)) return; rdDir(dir, _d, 0, 0, 1);
     if (tooFar(_p.x, _p.y, _p.z, 160)) return;
     const x = _p.x, y = _p.y, z = _p.z, dx = _d.x, dy = _d.y, dz = _d.z;
     wallAt(x, z);
+    if (accents && !tooFar(x,y,z,32)) accents.burst(x+dx*.22,y+dy*.22,z+dz*.22,.045,G.time.frame);
     // 1100 bleached anything within a couple of metres (a car beside the shooter went pale for the frame, even at
     // midday where the sun runs at about 28); 140 still lights the shooter and nearby walls at night
     flashLight(x + dx * 0.35, y + dy * 0.35 + 0.05, z + dz * 0.35, 0xffb468, 140, 0.07);
@@ -173,7 +183,7 @@ export async function create(G, opts = {}) {
     }
     return false;
   }
-  function impact(pos, normal, surface) {
+  function impact(pos, normal, surface, accent = true) {
     if (!rd(pos, _p)) return; const n = rdDir(normal, _d, 0, 1, 0); noWall();
     const x = _p.x, y = _p.y, z = _p.z;
     if (isRepeat(x, y, z) || tooFar(x, y, z, 140)) return;
@@ -185,6 +195,7 @@ export async function create(G, opts = {}) {
     if (s === 'body') { bloodBurst(x, y, z, nx, ny, nz, fy); return; }
     if (s === 'water') { splashAt(x, y, z, 0.55, fy); return; }
     if (s === 'metal') {
+      if (accent && accents && !tooFar(x,y,z,38)) accents.burst(x+nx*.06,y+ny*.06,z+nz*.06,.063,G.time.frame);
       D.add(x, y, z, nx, ny, nz, 0.05 + 0.02 * rnd(), DECAL.METAL, 1, onMover(x, z) ? 0.5 : 40);
       flashLight(x + nx * 0.15, y + ny * 0.15, z + nz * 0.15, 0xffa050, 140, 0.09);
       o = P.add(x + nx * 0.02, y + ny * 0.02, z + nz * 0.02, 0, 0, 0, 0.05, 0.06, 0.11, 9, 6, 2.6, 1, SHAPE.STAR, ORIENT.FACE);
@@ -307,7 +318,8 @@ export async function create(G, opts = {}) {
       if (busy) continue;
       const dmg = 1 - Math.max(0, v.health) / 60, h = v.heading || 0, L = (v.dims && v.dims.length) || 4.6, H = (v.dims && v.dims.height) || 1.45;
       const n = Math.floor((3 + 19 * dmg) * dt + rnd());
-      const x = v.pos.x + Math.sin(h) * (L * 0.5 - 0.8), z = v.pos.z + Math.cos(h) * (L * 0.5 - 0.8), y = (v.pos.y || 0) + H * 0.62;
+      const {x,y,z} = street && v.toWorld ? v.toWorld(0,H*.62,L*(v.spec?.style==='supercar' ? -.31 : .34),_p)
+        : _p.set(v.pos.x + Math.sin(h)*(L*.5-.8), (v.pos.y || 0) + H*.62, v.pos.z + Math.cos(h)*(L*.5-.8));
       wallAt(x, z); const dark = v.health < 20, c = dark ? 0.06 : 0.5, vx = v.vel ? v.vel.x * 0.35 : 0, vz = v.vel ? v.vel.z * 0.35 : 0;
       for (let k = 0; k < n; k++) smokePuff(x, y, z, vx, 0, vz, c, c, c * 1.05, 0.55 + 0.6 * dmg, 1.3, 2.6 + 1.2 * dmg, dark ? 0.9 : 0.55 + 0.25 * dmg);
     }
@@ -344,6 +356,7 @@ export async function create(G, opts = {}) {
   let sprayAcc = 0, sheetAcc = 0;
   function sprayAt(x, y, z, vx, vz, amount, dt) {
     const speed = Math.hypot(vx, vz); if (speed < 2.5) return; noWall();
+    if (street && !G.params.show && (G.weather?.wet ?? 1)<.04 && puddleDepth(x,z)<.4) return;
     // A wet road throws visible spray from about 40 km/h, so the amount climbs early and then levels off.
     const k = Math.min(1, (speed - 2.5) / 20), kq = Math.min(1, (speed - 4) / 10), deep = puddleDepth(x, z), wet = (0.55 + 0.9 * deep) * Math.min(1, (G.mats?.uniforms?.uWetness?.value ?? 0.85) / 0.85) * (1 + 0.9 * (G.weather?.rain || 0));   // a drying road throws less, a road under rain more
     sprayAcc += (0.4 + 0.6 * Math.min(1, amount)) * (amount > 0 ? 1 : 0) * wet * (0.35 + 0.65 * kq) * 400 * dt;
@@ -399,7 +412,8 @@ export async function create(G, opts = {}) {
     if (!rd(pos, _p) || !rd(vel, _q)) return;
     if (tooFar(_p.x, _p.y, _p.z, 90)) return;
     const a = Number.isFinite(amount) ? Math.max(0, Math.min(2, amount)) : 1;
-    const gy = ground(_p.x, _p.z), y = Math.min(Math.max(_p.y - 0.02, gy), gy + 0.1);
+    const gy = ground(_p.x, _p.z);
+    const y = street && _p.y>gy+.5 ? _p.y-.05 : Math.min(Math.max(_p.y - 0.02, gy), gy + 0.1);
     // A caller that gives one point on a car's centreline gets both wheel tracks, unless that
     // car's wheels are already being sprayed for (then this call would only double it).
     const list = G.vehicles && G.vehicles.list;
@@ -466,8 +480,10 @@ export async function create(G, opts = {}) {
   }
 
   // ---- events ---------------------------------------------------------------------------------
+  const listeners = [];
+  const listen = (name, fn) => listeners.push(G.events.on(name, fn));
   if (G.events && G.events.on) {
-    G.events.on('footstep', (e) => {
+    listen('footstep', (e) => {
       if (!e || !e.wet || !rd(e.pos, _p) || tooFar(_p.x, _p.y, _p.z, 35)) return;
       // The event gives the middle of the body; put the splash under a foot, to one side and the other in turn.
       const fy = ground(_p.x, _p.z), a0 = rnd() * 6.283, x = _p.x + Math.cos(a0) * 0.13, z = _p.z + Math.sin(a0) * 0.13;
@@ -482,19 +498,27 @@ export async function create(G, opts = {}) {
       }
     });
     // The game may either call impact() or only emit the event; isRepeat() makes doing both harmless.
-    G.events.on('impact', (e) => { if (e) impact(e.pos, e.normal, e.surface); });
+    listen('impact', (e) => { if (e) impact(e.pos, e.normal, e.surface); });
     // Car against car or car against wall: sparks where the metal meets, glass and dust on a hard hit.
     let hitFrame = -1, hitsThisFrame = 0;
-    G.events.on('vehicle_hit', (e) => {
+    const pairs = [];
+    listen('vehicle_hit', (e) => {
       if (!e) return;
-      if (G.time.frame !== hitFrame) { hitFrame = G.time.frame; hitsThisFrame = 0; }
+      if (G.time.frame !== hitFrame) { hitFrame = G.time.frame; hitsThisFrame = 0; pairs.length = 0; }
+      if (street && e.other) {
+        for (let i=0;i<pairs.length;i+=2) if ((pairs[i]===e.vehicle && pairs[i+1]===e.other) ||
+          (pairs[i]===e.other && pairs[i+1]===e.vehicle)) return;
+        if (pairs.length<6) pairs.push(e.vehicle,e.other);
+      }
       if (++hitsThisFrame > 3) return;
       if (!rd(e.pos, _p) && !(e.vehicle && rd(e.vehicle.pos, _p))) return;
       const sp = Number.isFinite(e.speed) ? Math.abs(e.speed) : 3; if (sp < 1) return;
       const gy = ground(_p.x, _p.z); if (_p.y < gy + 0.3) _p.y = gy + 0.45;        // bumper height
       const x = _p.x, y = _p.y, z = _p.z; if (tooFar(x, y, z, 90)) return; wallAt(x, z);
       // the contact normal's sign is not specified, so throw the sparks up and to both sides of it
-      rdDir(e.normal, _d, 0, 1, 0); _d.multiplyScalar(0.25); _d.y = 1;
+      rdDir(e.normal, _d, 0, 1, 0);
+      street?.crash(e.vehicle,x,y,z,_d,sp);
+      _d.multiplyScalar(street ? .95 : .25); _d.y = 1;
       sparks(_p.set(x, y, z), _d, Math.min(34, 3 + sp * 2.4));
       if (sp > 5) {
         _d.set(0, 1, 0); basis(_d);
@@ -525,6 +549,11 @@ export async function create(G, opts = {}) {
     for (const m of G.props.stacks.manholes) SA.steamVent(m.x, m.y + 0.01, m.z, { strength: 0.5, radius: 0.26, puffs: 18, up: 0.45, floorY: m.y, alpha: 0.75 });
   }
 
+  if (street && wantAmbient) for (const stair of G.level.life?.subways ?? []) {
+    const y = ground(stair.x,stair.z);
+    SA.steamVent(stair.x,y+.06,stair.z,{ strength:.55, radius:.72, puffs:16, up:.66, floorY:y, alpha:.44 });
+  }
+
   // ---- rain (rain.js): streaks, road splashes, puddle rings, mist; the rainy look; splashes on roofs and pavements
   let rain = null;
   if (wantAmbient || G.params.rain) {
@@ -545,13 +574,14 @@ export async function create(G, opts = {}) {
     const list = G.vehicles && G.vehicles.list; if (!list) return;
     for (let i = 0; i < list.length; i++) {
       const v = list[i]; if (!v || v.parked || !v.pos || !(Math.abs(v.speed) > 6) || tooFar(v.pos.x, 0, v.pos.z, 70)) continue;
+      if (street && (v.overturned || (v.quat && !v.ph?.rearContact))) continue;
       if (sprayedNear(v.pos.x, v.pos.z, 4, 0) || sprayedNear(v.pos.x, v.pos.z, 4, 1)) continue;
       const h = v.heading || 0, sx = Math.sin(h), cz = Math.cos(h), wb = (v.dims && v.dims.wheelbase) || 2.7, w = ((v.dims && v.dims.width) || 1.8) * 0.42;
       const vx = v.vel ? v.vel.x : sx * v.speed, vz = v.vel ? v.vel.z : cz * v.speed;
       for (let side = -1; side <= 1; side += 2) {
         const x = v.pos.x - sx * wb * 0.5 + cz * w * side, z = v.pos.z - cz * wb * 0.5 - sx * w * side;
         const wet = G.mats && G.mats.puddleAt ? 0.5 + G.mats.puddleAt(x, z) : 0.7;
-        sprayAt(x, ground(x, z), z, vx, vz, wet * 0.85, dt);
+        sprayAt(x, street && v.quat ? v.pos.y : ground(x,z), z, vx, vz, wet * 0.85, dt);
       }
     }
   }
@@ -631,6 +661,7 @@ export async function create(G, opts = {}) {
     if (!o.airborne) scorch.add(x, gy, z, 3.2 * k);
     if (tooFar(x, y, z, 220)) return;
     noWall();
+    street?.blast(x,y,z,k,o.airborne);
     flashLight(x, y + 0.7, z, 0xffa550, 15000 * k, 0.34);
     let q = P.add(x, y + 0.4, z, 0, 0, 0, 0.1, 1.4 * k, 5.5 * k, 12, 8, 3.6, 1, SHAPE.DOT, ORIENT.FACE);
     if (q >= 0) { S[q + F.EMIS] = 1; S[q + F.ADD] = 1; S[q + F.AOUT] = 1; }
@@ -656,6 +687,7 @@ export async function create(G, opts = {}) {
   }
 
   function update(dt) {
+    if (enabled && dt <= 1e-6) return;
     if (!(dt > 0)) dt = 1 / 60; if (dt > 0.1) dt = 0.1;
     const t = G.time.t, w = shared.uniforms.uWind.value;
     w.set(0.3 + 0.12 * Math.sin(t * 0.07), 0, 0.13 + 0.09 * Math.sin(t * 0.05 + 1));
@@ -663,6 +695,8 @@ export async function create(G, opts = {}) {
       const f = flashes[i]; if (!f.h.on) continue;
       f.t += dt; if (f.t >= f.life) { f.h.on = false; f.h.intensity = 0; } else f.h.intensity = f.peak * (1 - f.t / f.life);
     }
+    street?.update(dt);
+    accents?.update(dt);
     autoSpray(dt); engineSmoke(dt); beams(dt); speedStreaks(dt); if (rain) rain.update(dt);
     shared.update();
     P.update(dt); A.update(); SA.update(); D.update(); scorch.update();
@@ -676,12 +710,14 @@ export async function create(G, opts = {}) {
     },
     muzzleFlash, tracer, impact, bloodPuff, sparks, tireSpray, splash, smoke, explosion, update,
     // extras beyond the contract (all optional for callers)
-    group, weather, rain,
+    group, weather, rain, accents, streetEnabled:enabled, scrape:street?.scrape,
+    dispose() { for (const off of listeners.splice(0)) off(); street?.dispose(); accents?.dispose(); },
     addSteamVent: (pos, o) => { if (rd(pos, _p)) A.steamVent(_p.x, _p.y, _p.z, o || {}); },
     addMist: (minX, maxX, minZ, maxZ, o) => A.mist(minX, maxX, minZ, maxZ, o || {}),
     addDrip: (pos, o) => { if (rd(pos, _p)) A.drip(_p.x, _p.y, _p.z, o || {}); },
     addDrizzle: (pos, o) => { if (rd(pos, _p)) A.drizzle(_p.x, _p.y, _p.z, o || {}); },
     setGround: (fn) => { if (typeof fn === 'function') ground = fn; },
-    stats: () => ({ particles: P.count, capacity: P.capacity, ambient: A.count, drawCalls: 3 }),
+    stats: () => ({ particles: P.count, capacity: P.capacity, ambient: A.count + SA.count, street:street?.stats,
+      effekseer:accents?.stats, visibleMeshes:group.children.filter(m => m.visible).length }),
   };
 }

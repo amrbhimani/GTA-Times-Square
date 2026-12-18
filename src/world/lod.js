@@ -6,42 +6,74 @@
 // split too but always drawn, so the frustum still culls them cell by cell.
 // A level without cells (downtown, Times Square on its own) gets none of this: every call is a no-op.
 import * as THREE from 'three';
+import { makeStreaming } from './stream.js';
+import { rectangleIndex } from '../core/rectangle_index.js';
 
 const HYST = 24;   // metres of hysteresis, so a camera standing on a cell's range does not flip it every frame
 
 export function makeLod(G) {
   const cells = (G.level.cells || []).map((c, i) => ({ ...c, i, near: true, dist: 0, objs: [] }));
   const on = cells.length > 1 && G.params.lod !== '0';
+  const nearby = rectangleIndex(cells, 128);
   const cellAt = (x, z) => {
-    for (const c of cells) if (x >= c.minX && x < c.maxX && z >= c.minZ && z < c.maxZ) return c.i;
+    for (const c of nearby(x,z)) if (x >= c.minX && x < c.maxX && z >= c.minZ && z < c.maxZ) return c.i;
     let best = 0, bd = Infinity;   // outside every cell: the nearest one
     for (const c of cells) { const d = Math.max(c.minX - x, x - c.maxX, 0) + Math.max(c.minZ - z, z - c.maxZ, 0); if (d < bd) { bd = d; best = c.i; } }
     return best;
   };
 
+  // Use the same centre for a complete building and its distant facade, including
+  // wedge-shaped lots where one edge follows a diagonal street.
+  function lotCell(lot) {
+    let {minX,maxX,diag} = lot;
+    if (diag) {
+      const mid = (diag.xN + diag.xS)/2;
+      if (diag.f === 'W') minX = mid;
+      else maxX = mid;
+    }
+    return cellAt((minX+maxX)/2, (lot.minZ+lot.maxZ)/2);
+  }
+
   // Split a merged mesh into one mesh per cell, by triangle centroid. Returns the new meshes (or [mesh] when the
   // whole mesh lies in one cell); the caller puts them where the original was.
   function splitGeometry(geo) {
     const pos = geo.attributes.position, idx = geo.index, nTri = (idx ? idx.count : pos.count) / 3;
-    const triCell = new Int16Array(nTri), counts = new Map();
+    // Chain triangle indices in encounter order per cell. Visit each triangle and each
+    // referenced vertex once per output, without scanning the whole city for every cell.
+    const next = new Int32Array(nTri), groups = new Map();
     for (let t = 0; t < nTri; t++) {
       const a = idx ? idx.getX(t * 3) : t * 3, b = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, c = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
       const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
-      const k = cellAt(x, z); triCell[t] = k; counts.set(k, (counts.get(k) || 0) + 1);
+      const k = cellAt(x, z);
+      let group = groups.get(k);
+      if (!group) {
+        group = { first:t, last:t, count:0 };
+        groups.set(k, group);
+      } else next[group.last] = t;
+      group.last = t;
+      group.count++;
     }
-    if (counts.size < 2) return [{ cell: counts.keys().next().value ?? 0, geo }];
-    const out = [], remap = new Int32Array(pos.count);
-    for (const [k, n] of counts) {
-      remap.fill(-1); let nv = 0;
-      const newIdx = new Uint32Array(n * 3); let w = 0;
-      for (let t = 0; t < nTri; t++) {
-        if (triCell[t] !== k) continue;
-        for (let j = 0; j < 3; j++) { const v = idx ? idx.getX(t * 3 + j) : t * 3 + j; if (remap[v] < 0) remap[v] = nv++; newIdx[w++] = remap[v]; }
+    if (groups.size < 2) return [{ cell: groups.keys().next().value ?? 0, geo }];
+    const out = [], remap = new Int32Array(pos.count).fill(-1);
+    for (const [k, group] of groups) {
+      const newIdx = new Uint32Array(group.count * 3);
+      const originals = new Uint32Array(Math.min(pos.count, newIdx.length));
+      let nv = 0, w = 0;
+      for (let t = group.first; w < newIdx.length; t = next[t]) {
+        for (let j = 0; j < 3; j++) {
+          const v = idx ? idx.getX(t * 3 + j) : t * 3 + j;
+          if (remap[v] < 0) { originals[nv] = v; remap[v] = nv++; }
+          newIdx[w++] = remap[v];
+        }
       }
+      for (let m = 0; m < nv; m++) remap[originals[m]] = -1;
       const g = new THREE.BufferGeometry();
       for (const name in geo.attributes) {
         const A = geo.attributes[name], s = A.itemSize, src = A.array, dst = new src.constructor(nv * s);
-        for (let v = 0; v < pos.count; v++) { const m = remap[v]; if (m < 0) continue; for (let q = 0; q < s; q++) dst[m * s + q] = src[v * s + q]; }
+        for (let m = 0; m < nv; m++) {
+          const v = originals[m];
+          for (let q = 0; q < s; q++) dst[m * s + q] = src[v * s + q];
+        }
         g.setAttribute(name, new THREE.BufferAttribute(dst, s, A.normalized));
       }
       g.setIndex(new THREE.BufferAttribute(nv > 65535 ? newIdx : Uint16Array.from(newIdx), 1));
@@ -79,6 +111,12 @@ export function makeLod(G) {
     for (const [k, list] of by) {
       const o = new THREE.InstancedMesh(im.geometry, im.material, list.length);
       list.forEach((i, j) => { im.getMatrixAt(i, m4); o.setMatrixAt(j, m4); if (im.instanceColor) { im.getColorAt(i, col); o.setColorAt(j, col); } });
+      if (im.userData.items) {
+        for (let j = 0; j < list.length; j++) {
+          const it = im.userData.items[list[j]];
+          if (it) { it._im = o; it._idx = j; }
+        }
+      }
       o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true;
       o.name = im.name + '@' + cells[k].id; o.castShadow = im.castShadow; o.receiveShadow = im.receiveShadow; o.renderOrder = im.renderOrder;
       o.layers.mask = im.layers.mask; o.frustumCulled = im.frustumCulled; o.userData = { ...im.userData };
@@ -108,22 +146,15 @@ export function makeLod(G) {
   }
 
   const cp = new THREE.Vector3();
-  // Once, before the first frame: draw every cell's detail into a 1-pixel target, so its buffers are on the GPU and its
-  // shaders compiled before the player first comes near it (otherwise the first sight of a street is a long frame).
-  let warmed = false;
-  function prewarm() {
-    warmed = true;
-    const R = G.renderer; if (!R) return;
-    const rt = new THREE.WebGLRenderTarget(1, 1), objs = [], prevRT = R.getRenderTarget();
-    for (const c of cells) for (const e of c.objs) { objs.push([e.obj, e.obj.visible, e.obj.frustumCulled]); e.obj.visible = true; e.obj.frustumCulled = false; }
-    try { R.setRenderTarget(rt); R.render(G.scene, G.camera); } catch (err) { console.warn('[lod] prewarm: ' + (err && err.message)); }
-    R.setRenderTarget(prevRT);
-    for (const [o, v, f] of objs) { o.visible = v; o.frustumCulled = f; }
-    rt.dispose();
-  }
+  // Exporters and deterministic captures need the complete scene graph.
+  const stream = G.params.stream === '1' || (!G.testMode && G.params.stream !== '0' && !G.params.only && !G.params.skip);
   function update() {
     if (!on) return;
-    if (!warmed && G.time?.frame > 1) prewarm();
+    if (stream && G.scene) {
+      api.stream ??= makeStreaming(G, cells);
+      api.stream.update(G.camera.position.x, G.camera.position.z, G.time?.realDt ?? 1/60);
+      return;
+    }
     cp.copy(G.camera.position);
     for (const c of cells) {
       const d = Math.hypot(Math.max(c.minX - cp.x, cp.x - c.maxX, 0), Math.max(c.minZ - cp.z, cp.z - c.maxZ, 0));
@@ -137,7 +168,7 @@ export function makeLod(G) {
     }
   }
   const api = {
-    on, cells, cellAt, split, splitInstanced, splitGroup, track, update,
+    on, cells, cellAt, lotCell, split, splitInstanced, splitGroup, track, update,
     // (for the checks) which cells are drawn in detail right now
     nearCells() { return cells.filter((c) => c.near).map((c) => c.id); },
   };

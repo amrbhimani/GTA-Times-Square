@@ -95,7 +95,7 @@ export function installCrash(sys) {
     jolt(v, k, _p, -sideOf(v)); if (e.other && e.other !== v) jolt(e.other, k * 0.9, _p, -sideOf(e.other));
     G.events.emit('camera_shake', { amount: k, vehicle: v, pos: _p.clone() });
     if (k > 0.25) {
-      G.fx?.impact?.(_p.clone(), (e.normal || new THREE.Vector3(0, 1, 0)).clone(), 'metal');
+      G.fx?.impact?.(_p.clone(), (e.normal || new THREE.Vector3(0, 1, 0)).clone(), 'metal', false); // vehicle_hit already supplies the burst
       G.fx?.sparks?.(_p.clone().add(new THREE.Vector3(0, 0.15, 0)), new THREE.Vector3(0, 1, 0), Math.round(16 + 30 * k));
       G.audio?.play?.('impact_metal', { pos: _p.clone(), gain: Math.min(1, 0.4 + 0.6 * k) });
     }

@@ -124,10 +124,9 @@ func setup(p_main: Node3D, p_level: Dictionary, p_tod: TimeOfDay, p_sys: Vehicle
 	var lights_json: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/lights.json"))
 	assert(lights_json is Array, "res://data/lights.json is missing or not an array")
 	lamps.setup(ctx.signals, lights_json, streamer.cells)
-	streamer.cell_loaded.connect(func(id: String) -> void:
-		lamps.add_cell(streamer.loaded[id] as CellRoot))
-	for id in streamer.loaded:
-		lamps.add_cell(streamer.loaded[id] as CellRoot)
+	# Lens meshes and their lights live in the permanent base, independent of detail reloads.
+	for base in streamer.bases.values():
+		lamps.add_cell(base as CellRoot)
 
 	fps_label = Label.new()
 	fps_label.position = Vector2(12, 8)

@@ -283,6 +283,7 @@ export function makeWeapons(G, world, p, char, actor, getRig) {
       if (v.parked) { const s = v.shove || (v.shove = { vx: 0, vz: 0, w: 0 }); s.vx += nx * 5 * k; s.vz += nz * 5 * k; s.w += (world.rng() - 0.5) * 1.6 * k; }
       else if (v.vel && v.ph) { v.vel.x += nx * 6 * k; v.vel.z += nz * 6 * k; const sh = Math.sin(v.heading), ch = Math.cos(v.heading); v.ph.vx = sh * v.vel.x + ch * v.vel.z; v.ph.vy = ch * v.vel.x - sh * v.vel.z; v.ph.r = (v.ph.r || 0) + (world.rng() - 0.5) * 2 * k; }
     }
+    G.breakables?.blast?.(pos, d.radius, 7);
     W.shake = Math.max(W.shake, clamp(1 - G.camera.position.distanceTo(pos) / 45, 0, 1));
     crime('explosion', pos); if (hurtPed) crime('assault', pos);
   }

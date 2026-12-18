@@ -35,28 +35,35 @@ export function initPhysics(v) {
   };
 }
 
-// One fixed step of the driving model.
-export function stepVehicle(v, h, sys) {
-  const p = v.ph, c = v.controls;
+const _f = { axB: 0, ayB: 0, rdot: 0, thr: 0, hb: false, sp: 0, dirx: 0, fDrive: 0 };
+
+// Steering, load transfer and tyre forces for one step, from the car's velocity in its own frame (p.vx forward,
+// p.vy to the left, p.r yaw rate). Both backends drive with this: stepVehicle below and jolt/drive.js.
+// front / rear: the share of each axle's wheels that are on the ground (0..1); the legacy model is always 1.
+// Returns a scratch object: accelerations in the car's frame and the yaw acceleration.
+export function driveForces(p, c, weatherGrip, h, front = 1, rear = 1) {
   let thr = clamp(+c.throttle || 0, -1, 1), brk = clamp(+c.brake || 0, 0, 1);
   const steerIn = clamp(+c.steer || 0, -1, 1), hb = !!c.handbrake;
-  const sp = Math.abs(p.vx);
+  const sp = Math.abs(p.vx), onRoad = (front + rear) / 2;
   // throttle against the direction of travel is braking first
   if (thr * p.vx < 0 && sp > 0.6) { brk = Math.max(brk, Math.abs(thr)); thr = 0; }
 
   // speed-sensitive steering with a finite rack rate
   // (up to a third more lock at town speeds, fading out by motorway speed; was 0.58 / (1 + v2/150))
-  const dmax = hb ? 0.58 / (1 + (sp * sp) / 300) : 0.6 / (1 + (sp * sp) / 150) * (1 + 0.35 * Math.exp(-((sp / 24) ** 2)));   // (on the handbrake the wheel may turn further at speed: the flick into a slide)
-  const target = steerIn * dmax, rate = (Math.abs(target) < Math.abs(p.steer) ? 4.2 : 2.8) * (0.45 + 0.55 / (1 + sp / 25));
+  // The player's car (c.analog) is arcade-sharp, as in GTA: it keeps much more lock at speed, turns the rack faster and
+  // (below) has extra cornering grip. Traffic and police drive as before.
+  const arc = c.analog ? 1 : 0;
+  const dmax = hb ? 0.58 / (1 + (sp * sp) / 300) : 0.6 / (1 + (sp * sp) / (arc ? 600 : 150)) * (1 + 0.35 * Math.exp(-((sp / 24) ** 2)));   // (on the handbrake the wheel may turn further at speed: the flick into a slide)
+  const target = steerIn * dmax, rate = (Math.abs(target) < Math.abs(p.steer) ? 4.2 : 2.8) * (0.45 + 0.55 / (1 + sp / 25)) * (1 + 0.9 * arc);
   p.steer += clamp(target - p.steer, -rate * h, rate * h);
   const cd = Math.cos(p.steer), sd = Math.sin(p.steer);
 
   // axle loads with longitudinal transfer
   const L = p.a + p.b, dF = clamp((p.m * p.ax * p.hcg) / L, -0.35 * p.m * G_ACC, 0.35 * p.m * G_ACC);
-  const fzf = (p.m * G_ACC * p.b) / L - dF, fzr = (p.m * G_ACC * p.a) / L + dF;
+  const fzf = ((p.m * G_ACC * p.b) / L - dF) * front, fzr = ((p.m * G_ACC * p.a) / L + dF) * rear;
   // a soaked road in the rain gives less grip (G.weather.grip: 1 dry, 0.85 fully wet; src/core/tod.js)
-  const wg = sys.G.weather?.grip ?? 1;
-  const muF = 1.16 * p.gripK * wg, muR = hb ? 0.4 * p.gripK * wg : 1.24 * p.gripK * wg;
+  const wg = weatherGrip;
+  const muF = 1.16 * p.gripK * wg, muR = hb ? (arc ? 0.7 : 0.4) * p.gripK * wg : 1.24 * p.gripK * wg;
 
   // longitudinal forces
   let fDrive = 0;
@@ -77,8 +84,8 @@ export function stepVehicle(v, h, sys) {
   // braking raised by a quarter; the handbrake now slows the car as well as loosening the rear: locked rear wheels drag
   // at the tyres' full friction and the front brakes take a share)
   let fBrakeF = Math.min(brk * p.m * 13.5 * p.brakeK * 0.64, muF * fzf * 1.22), fBrakeR = Math.min(brk * p.m * 13.5 * p.brakeK * 0.36, muR * fzr * 1.22);
-  if (hb) { fBrakeR = Math.max(fBrakeR, 0.95 * p.gripK * wg * fzr); fBrakeF = Math.max(fBrakeF, 0.3 * muF * fzf); }
-  const fRes = p.m * (0.22 + (thr === 0 ? 1.1 : 0) + p.cdA * p.vx * p.vx) ;   // (engine braking off the throttle: 0.55 -> 1.1 m/s2, polish round 4, so a car left to roll stops in a few seconds)
+  if (hb) { fBrakeR = Math.max(fBrakeR, (arc ? 0.5 : 0.95) * p.gripK * wg * fzr); fBrakeF = Math.max(fBrakeF, (arc ? 0.1 : 0.3) * muF * fzf); }
+  const fRes = p.m * ((0.22 + (thr === 0 ? 1.1 : 0)) * onRoad + p.cdA * p.vx * p.vx);   // (engine braking off the throttle: 0.55 -> 1.1 m/s2, polish round 4, so a car left to roll stops in a few seconds)
   let fx = fDrive - dirx * (fBrakeF + fBrakeR + fRes);
 
   // slip angles (valid forward and in reverse) and lateral tyre forces
@@ -95,6 +102,10 @@ export function stepVehicle(v, h, sys) {
   // corner pushes wide rather than swapping ends)
   const usedF = clamp(fBrakeF / Math.max(1, muF * fzf * 1.22), 0, 1);
   let fyf = -tyre(af, muF * fzf) * Math.sqrt(1 - 0.55 * usedF * usedF), fyr = -tyre(ar, muR * fzr) * Math.sqrt(1 - usedR * usedR * 0.8);
+  // arcade cornering grip for the player: up to 2.2 times the sideways force, faded in from walking pace (on top of the
+  // tyres, so acceleration and braking distances do not change)
+  const corner = 1 + (hb ? 0.4 : 1.2) * arc * clamp((sp - 4) / 14, 0, 1);
+  fyf *= corner; fyr *= corner;
   // at walking pace the tyres just hold the car
   const lowK = clamp(sp / 4, 0.25, 1);
   p.slipF = Math.abs(af) * lowK; p.slipR = Math.abs(ar) * lowK;
@@ -102,18 +113,32 @@ export function stepVehicle(v, h, sys) {
   const axB = (fx - fyf * sd) / p.m, ayB = (fyf * cd + fyr) / p.m;
   let rdot = (p.a * fyf * cd - p.b * fyr) / p.izz;
   // stability: yaw damping, stronger when the driver is not asking for a slide
-  rdot -= p.r * (hb ? 0.3 : 1.2);
+  rdot -= p.r * (hb ? (arc ? 1.1 : 0.3) : 1.2) * onRoad;
   // a slide nobody is asking for is eased back toward the way the car is going (body slip beyond 5 degrees)
-  if (!hb && sp > 3) { const beta = Math.atan2(p.vy, Math.max(Math.abs(p.vx), 3)), ex = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.09); rdot += 5 * ex * clamp(sp / 10, 0, 1) * Math.sign(p.vx || 1); }
-  p.vx += (axB + p.vy * p.r) * h;
-  p.vy += (ayB - p.vx * p.r) * h;
-  p.r += rdot * h;
-  if (!hb) p.vy -= p.vy * Math.min(1, 0.9 * h);
+  if (!hb && sp > 3) { const beta = Math.atan2(p.vy, Math.max(Math.abs(p.vx), 3)), ex = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.09); rdot += 5 * ex * clamp(sp / 10, 0, 1) * Math.sign(p.vx || 1) * onRoad; }
+  _f.axB = axB; _f.ayB = ayB; _f.rdot = rdot; _f.thr = thr; _f.hb = hb; _f.sp = sp; _f.dirx = dirx; _f.fDrive = fDrive;
+  return _f;
+}
+
+// What follows the integration of the velocities: the rear's self-straightening, the yaw limit, braking that must
+// stop the car, the hold at walking pace and the smoothed accelerations the body leans on.
+export function settleDrive(p, f, h, onRoad = 1) {
+  if (!f.hb) p.vy -= p.vy * Math.min(1, 0.9 * h) * onRoad;
   p.r = clamp(p.r, -2.6, 2.6);
   // braking must stop the car, never reverse it
-  if (dirx !== 0 && fDrive === 0 && p.vx * dirx < 0) p.vx = 0;
-  if (sp < 0.25 && thr === 0) { p.vx *= 1 - Math.min(1, 6 * h); p.vy *= 1 - Math.min(1, 10 * h); p.r *= 1 - Math.min(1, 10 * h); if (Math.abs(p.vx) < 0.03) p.vx = 0; }
-  p.ax += (axB - p.ax) * Math.min(1, 12 * h); p.ay += (ayB - p.ay) * Math.min(1, 12 * h);
+  if (f.dirx !== 0 && f.fDrive === 0 && p.vx * f.dirx < 0) p.vx = 0;
+  if (f.sp < 0.25 && f.thr === 0 && onRoad > 0) { p.vx *= 1 - Math.min(1, 6 * h); p.vy *= 1 - Math.min(1, 10 * h); p.r *= 1 - Math.min(1, 10 * h); if (Math.abs(p.vx) < 0.03) p.vx = 0; }
+  p.ax += (f.axB - p.ax) * Math.min(1, 12 * h); p.ay += (f.ayB - p.ay) * Math.min(1, 12 * h);
+}
+
+// One fixed step of the legacy model.
+export function stepVehicle(v, h, sys) {
+  const p = v.ph;
+  const f = driveForces(p, v.controls, sys.G.weather?.grip ?? 1, h);
+  p.vx += (f.axB + p.vy * p.r) * h;
+  p.vy += (f.ayB - p.vx * p.r) * h;
+  p.r += f.rdot * h;
+  settleDrive(p, f, h);
 
   // integrate pose
   v.heading += p.r * h;
@@ -163,12 +188,14 @@ export function stepVehicle(v, h, sys) {
   v.speed = p.vx; v.vel.set(sh * p.vx + ch * p.vy, 0, ch * p.vx - sh * p.vy);
 }
 
-function reportHit(v, sys, impact, nx, nz, x, z, other) {
+// A qualifying hit: cooldown, damage, the car's callback, the 'vehicle_hit' event and sparks. (nx, nz) points away
+// from what was hit; ny is only set by the Jolt backend, for a landing.
+export function reportHit(v, sys, impact, nx, nz, x, z, other, ny = 0, y = v.pos.y + 0.5) {
   const p = v.ph;
   if (impact < 1.2 || p.hitCool > 0) return;
   p.hitCool = 0.22; p.lastImpact = impact;
-  v.damage(impact * 1.5, _p.set(x, v.pos.y + 0.5, z));
-  _n.set(nx, 0, nz);
+  v.damage(impact * 1.5, _p.set(x, y, z));
+  _n.set(nx, ny, nz);
   if (v.onHit) { try { v.onHit({ speed: impact, normal: _n.clone(), other }); } catch (e) { console.error('[vehicles] onHit threw: ' + (e && e.stack || e)); } }
   sys.G.events.emit('vehicle_hit', { vehicle: v, speed: impact, other, pos: _p.clone(), normal: _n.clone() });
   if (impact > 3) sys.G.fx?.sparks?.(_p.clone(), _n.clone(), Math.min(24, Math.round(impact * 2)));

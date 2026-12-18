@@ -58,6 +58,8 @@ class Painter extends Control:
 				draw_rect(Rect2(p.minX, p.minZ, float(p.maxX) - float(p.minX), float(p.maxZ) - float(p.minZ)), Color(0.957, 0.945, 0.918, 0.30))
 			var park: Dictionary = R.park
 			draw_rect(Rect2(park.minX, park.minZ, float(park.maxX) - float(park.minX), float(park.maxZ) - float(park.minZ)), Color(0.957, 0.945, 0.918, 0.16))
+		for p: Dictionary in L.get("parks", []):
+			draw_rect(Rect2(p.minX, p.minZ, float(p.maxX) - float(p.minX), float(p.maxZ) - float(p.minZ)), Color("#45604e"))
 		var alley := Color(0.957, 0.945, 0.918, 0.18)
 		for a: Dictionary in L.get("alleys", []):
 			draw_line(Vector2(a.c, a.from), Vector2(a.c, a.to), alley, float(a.half) * 2.0)

@@ -94,6 +94,7 @@ export async function create(G) {
   // (a lawn bed: its top is a quad whose texture coordinates are its world position, 3 m to a tile)
   const lawnBed = (x0, x1, z0, z1) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, segments(x1 - x0), segments(z1 - z0)); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, H + 0.05, (z0 + z1) / 2); const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 3, p.getZ(i) / 3); add('@lawn', g); box('soil_planter', x0, x1, H - 0.02, H + 0.045, z0, z1); };
   const paint = G.mats.get('road_paint_white');
+  for (const p of G.level.parks ?? []) lawnBed(p.minX, p.maxX, p.minZ, p.maxZ);
   const pz0 = park.minZ + 4, pz1 = park.maxZ - 4, gw = park.paths.greenway, lw = park.paths.lawn, es = park.paths.esplanade;
   box('asphalt_wet', gw.x0, gw.x1, H - 0.02, H + 0.012, pz0, pz1);
   box('@paint', (gw.x0 + gw.x1) / 2 - 0.06, (gw.x0 + gw.x1) / 2 + 0.06, H + 0.012, H + 0.016, pz0, pz1);

@@ -37,7 +37,7 @@ export function makeCollision(groundY = null) {
   const circles = []; // { x, z, r, y0, y1, tag, ref }
   const targets = []; // { tag, ref, shape: () => ({ x, z, r, y0, y1 }) | null }
   const moving = [];  // the boxes tagged 'vehicle'
-  let seq = 0, stamp = 0, grid = null;   // grid: Map cell -> [solid], rebuilt after any add or remove
+  let seq = 0, stamp = 0, revision = 0, grid = null;   // grid: Map cell -> [solid], rebuilt after any add or remove
   const cand = [];
   // the moving boxes go into a coarser grid of their own, rebuilt once a frame (tick()); a box may have moved a
   // frame's worth since, so their queries are widened by MPAD
@@ -102,17 +102,21 @@ export function makeCollision(groundY = null) {
 
   const api = {
     boxes, circles, targets,
+    get revision() { return revision; },
     // tag: 'building' | 'barrier' | 'prop' | 'pole' | ... ; ref: anything you want back from a hit.
-    addBox(b) { const o = { y0: 0, y1: 100, tag: 'building', ref: null, ...b, _id: seq++, _box: true }; boxes.push(o); if (o.tag === 'vehicle') { moving.push(o); mFrame = -1; } else grid = null; return o; },
+    addBox(b) { const o = { y0: 0, y1: 100, tag: 'building', ref: null, ...b, _id: seq++, _box: true }; boxes.push(o); if (o.tag === 'vehicle') { moving.push(o); mFrame = -1; } else { grid = null; revision++; } return o; },
     // once a frame (src/main.js): the moving boxes are re-filed
     tick() { frameNo++; },
-    addCircle(c) { const o = { y0: 0, y1: 4, tag: 'pole', ref: null, ...c, _id: seq++ }; circles.push(o); grid = null; return o; },
+    addCircle(c) { const o = { y0: 0, y1: 4, tag: 'pole', ref: null, ...c, _id: seq++ }; circles.push(o); grid = null; revision++; return o; },
     addTarget(t) { targets.push(t); return t; },
     removeTarget(t) { const i = targets.indexOf(t); if (i >= 0) targets.splice(i, 1); },
     remove(o) {
-      let i = boxes.indexOf(o); if (i >= 0) boxes.splice(i, 1);
-      i = circles.indexOf(o); if (i >= 0) circles.splice(i, 1);
-      i = moving.indexOf(o); if (i >= 0) { moving.splice(i, 1); mFrame = -1; } else grid = null;
+      let i = boxes.indexOf(o), removed = false;
+      if (i >= 0) { boxes.splice(i, 1); removed = true; }
+      i = circles.indexOf(o);
+      if (i >= 0) { circles.splice(i, 1); removed = true; }
+      i = moving.indexOf(o);
+      if (i >= 0) { moving.splice(i, 1); mFrame = -1; } else if (removed) { grid = null; revision++; }
     },
     // The static solids (and moving boxes) whose footprint may reach within r of (x, z), in the order they were added.
     // The array is reused by the next query: copy it to keep it.

@@ -222,7 +222,7 @@ async function main() {
         const order = name === 'characters' ? WORLD_ORDER.length * 10 : i * 10;
         if (mod && mod.update) G.onUpdate((dt) => mod.update(dt), order, name);
         if (params.bench) console.log(`[boot] ${name} ${(performance.now() - t0).toFixed(0)} ms`);
-      } catch (e) { console.error(`[boot] module ${name} failed: ` + (e && e.stack || e)); }
+      } catch (e) { if (e && e.fatal) throw e; console.error(`[boot] module ${name} failed: ` + (e && e.stack || e)); }
     }
   }
 

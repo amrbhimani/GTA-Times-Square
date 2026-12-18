@@ -90,11 +90,8 @@ func _ready() -> void:
 	var sp: Dictionary = level["spawn"]["player"]
 	streamer.focus = Vector3(float(sp["x"]), 1.0, float(sp["z"]))
 	streamer.setup(self, manifest["cells"], tod)
-	if sync_load:
-		var tl := Time.get_ticks_msec()
-		streamer.load_all_blocking()
-		print("[main] cells loaded synchronously in %d ms" % (Time.get_ticks_msec() - tl))
-	streamer.all_loaded.connect(func(): print("[main] all cells loaded after %d ms" % (Time.get_ticks_msec() - t0)))
+	streamer.all_loaded.connect(func(): print("[main] initial neighbourhood ready after %d ms" % (Time.get_ticks_msec() - t0)))
+	streamer.prime(sync_load)
 
 	# The game starts with a 60 fps limit, adjustable in the pause menu.
 	# The benchmarks (--fly, --bot --perf=...) measure headroom, so they run uncapped.

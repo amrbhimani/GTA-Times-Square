@@ -244,6 +244,18 @@ export const FRAG = /* glsl */`
       vec2 p = abs(q); float d = max(p.x * 1.0 + p.y * 0.55, p.y);
       a = 1.0 - smoothstep(0.7, 0.95, d);
       c *= mix(1.0, 0.25 + 2.2 * tw * tw, vExtra.z);
+    } else if (shape > 5.5) {
+      // A coherent stem opens into turbulent ribbons, disappearing into
+      // individually simulated droplets near the top of the jet.
+      float h = vUv.y;
+      vec2 coord = vec2(q.x * 0.9 + seed, h * 1.45 - uTime * 3.6);
+      float n = texture2D(uNoise, coord).r;
+      float fine = texture2D(uNoise, coord * vec2(3.4, 2.1)).g;
+      float width = 0.26 + h * (0.4 + n * 0.6);
+      float d = abs(q.x + (n - 0.5) * h * 0.4) / width;
+      a = (1.0 - smoothstep(0.42, 1.0, d)) * (1.0 - smoothstep(0.62, 1.0, h));
+      a *= clamp(0.58 + fine - h * 0.45, 0.0, 1.0);
+      c *= 0.44 + n * 0.77 + 0.78 * smoothstep(0.54, 0.78, fine);
     } else {
       // A shaft of light in damp air, seen from the side: the lamp is at the q.y = -1 end, the
       // shaft widens and thins toward the other, and the mist drifting through it is uneven.

@@ -165,7 +165,10 @@ vec2 rain_impact(vec2 coord, float clock) {
 	return delta / max(0.001, radius) * sin(wave) * (1.0 - age) * (1.0 - age);
 }
 
+#include "res://shaders/city_coverage.gdshaderinc"
+
 void fragment() {
+	if (city_hidden(FRAGCOORD.xy)) discard;
 	vec3 wp = vWp;
 	vec3 ng = normalize(vWn);
 #ifdef RF_DOUBLE

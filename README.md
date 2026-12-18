@@ -46,6 +46,25 @@ Run `node --test tools/test/world_geometry.test.mjs` for the taxi round trip, su
 checks and a 24-view Midtown culling comparison. The comparison counts submitted boxes
 and batches, without measuring GPU time.
 
+## Browser effects
+
+[Preview the taxi crash, hydrant and explosion](http://127.0.0.1:5173/?show=fx&demo=street&vfx=1&q=low&planar=0&look=night)
+on the local dev server. The preview scripts the collision and explosion. In play, Jolt contacts
+drive scrapes and broken hydrants, tyre slip and road wetness control smoke and spray, and
+vehicle damage adds leaks and fire. These visuals leave handling, damage and explosion rules unchanged.
+
+Normal browser play loads Effekseer locally for close gunfire, metal hits, crashes and blasts.
+The existing particle pool handles sustained effects and stays active if the runtime fails to load.
+Low quality limits concurrent Effekseer bursts to three and hydrant jets to two. Other tiers allow
+six bursts and four jets. In play the water loses pressure and stops after 24 seconds.
+
+- `?vfx=lite` keeps the new particle effects and skips the Effekseer download.
+- `?vfx=0` selects the original effects. Showcases, fixed-step captures and `stream=0` default to this mode.
+- `?vfx=1` explicitly enables the new effects in those modes. Use `window.__G.fx.stats()` for counters.
+
+Run `node --test --test-concurrency=1 tools/test/fx.test.mjs tools/test/jolt_physics.test.mjs`
+to check emission, limits, fallback, cleanup and the hydrant collision.
+
 ## Browser pedestrian navigation
 
 Midtown pedestrians choose destinations on a sidewalk graph connecting Times Square,
@@ -71,6 +90,36 @@ the authored routes unless explicitly enabled with `walknav=1`. Inspect
 `window.__G.game.world.peds.walking?.stats` during play. Run
 `node --test tools/test/walking.test.mjs` for routing, crowd and foot pursuit checks.
 
+## Browser vehicle physics
+
+Ordinary browser play simulates vehicles with [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js)
+(single-threaded WebAssembly, loaded lazily when needed). It shares the tuned tyre, steering,
+wet-grip and handbrake model with the legacy backend while simulating rigid-body impacts,
+off-centre corner clips, rollovers, parked-car settling, traffic handoffs, breakable street
+furniture and lampposts (with momentum thresholds by weight and anchorage, from traffic cones
+and benches up to heavy planters, streetlamps and bollards), and 32-metre static collision
+patches (including diagonal building facades, angled piers and elevated deck slabs with parapets).
+
+- **Backend switch and rollback:** Ordinary play defaults to Jolt and falls back to the legacy
+  model with a console diagnostic if WebAssembly startup fails. Append `?physics=legacy` to
+  force the legacy backend (Jolt is never loaded). Fixed-step tests, showcases and deterministic
+  captures stay on legacy unless explicitly started with `?physics=jolt`, which fails visibly if
+  Jolt cannot load.
+- **Overturned recovery:** Press **R** (or **X** on a controller) when an overturned car comes
+  to rest to set it back on its wheels. Officers dismount and continue on foot if their cruiser
+  rolls over.
+- **Diagnostics and tests:** Inspect `window.__G.vehicles.physics.stats()` or
+  `window.__G.game.debugState().physics` for the requested and active backend, load errors,
+  step time, body/patch counts, handoffs and WASM memory. Run
+  `node --test tools/test/jolt_physics.test.mjs` for unit checks, or open
+  `?show=vehicles&handling=1&step=1&physics=jolt` and
+  `?show=vehicles&collisions=1&step=1&physics=jolt` for the browser handling and collision suites.
+- **Known limits:** None of the nine Port Authority Bus Terminal ramps connect down to street
+  level in the map data (all sit 8.5 to 19.5 m above grade), so driving underneath them works in
+  normal play, while driving on top of a deck requires spawning a car at deck height. Under
+  subpath hosting (`vite build --base=/subpath/`), Jolt's JS and `.wasm` assets resolve under
+  the subpath, though some unrelated static assets (such as sky HDRs) still fetch from `/assets/`.
+
 ## Graphics
 
 Both versions start on High. For the sharpest browser image, open the game with `?q=ultra`. On a high-density display this starts at native resolution with four sun shadow cascades and a sharper wet-road mirror. The automatic resolution controller can lower resolution under load. To pin the output, use `?q=ultra&pr=2` on a 2× display.
@@ -86,7 +135,7 @@ For the desktop version with the [Godot data built](godot/PORT.md), run `godot -
 | Space | Jump | Handbrake |
 | F | Get in a car | Get out |
 | Mouse | Look, left click to fire, right click to aim | Look around |
-| R | Reload | |
+| R | Reload | Right an overturned car |
 | Q (hold) | Weapon wheel | |
 | 1–8 | Fists, knife, pistol, rocket launcher, shotgun, rifle, sniper, grenades | |
 | V | First or third person | |

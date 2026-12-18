@@ -10,12 +10,11 @@ fetch ──► citydata/raw/      raw API responses and GeoTIFF windows, gzippe
 build ──► citydata/build/    normalized tiles in the game frame (with a terrain grid each) + a per-region report
 validate                     data-quality gates and a cross-check against the current level
 preview ► citydata/build/preview/<region>.png and <region>-terrain.png
-generate ► public/assets/, src/data/roadways/   game content from tiles that pass validation: the terrain asset
-                             and the elevated roadways asset
+generate ► public/assets/world/terrain/, src/data/roadways/, src/data/generated/
 ```
 
 `generate` reads only `citydata/build/tiles`, and refuses a region that fails validation. Nothing downstream
-may call the city's APIs. More of the level (streets, lots, buildings) is to be generated from the tiles the same way.
+may call the city's APIs. The authored grid in `src/data/districts/midtown_grid.js` anchors the cross-check and the playable extension.
 
 ## Commands
 
@@ -263,9 +262,38 @@ that ground is open under the ramps. The street module paves the footprints they
 (`level.yards`), so there is ground to stand on under the decks.
 
 Midtown West has one set, `port_authority_ramps`: nine CSCL records (five ramps and the four short connectors that end them at Ninth Avenue's centre line), 538 m, over Ninth Avenue south of
-W 41st Street. Their decks stand 1.5 to 14.6 m above the datum and at least 8.6 m above the street. Because
-`city:generate` reads the level for its cross-checks and the level imports this file, the file has to exist before
-the stage can run: on a checkout without it, restore it from git first.
+W 41st Street. Their decks stand 1.5 to 14.6 m above the datum and at least 8.6 m above the street. The generator imports only the authored grid, so it can rebuild missing assets.
+
+## Extending the playable grid
+
+The `gridExtension` entry in `regions.json` connects the north edge of the original grid to
+surveyed cross streets. The shipped `midtown_west` region runs through W 50th. To grow the same strip,
+move `bounds.minZ` north (more negative), leaving at least 36 m past the outermost junction for closures.
+Keep the calibration fixed. Run `pnpm city --region midtown_west`, review the preview and the generated
+`skipped` records, then run `pnpm test` and the Godot refresh commands above. When all overlapping
+tiles have already been cached, the fetch stage can be omitted. Check the exported road corridors with
+`godot --headless --path godot --script res://tools/extension_probe.gd`. For street views use
+`pnpm godot:shot -- --shot w49 --tod midday --out shots/w49.png` or any generated street ID.
+
+The output in `src/data/generated/midtown_west.json` has schema version 1. It replaces the old
+perimeter above W 48th. It never rewrites the authored block IDs south of that seam.
+The street renderer derives intersections, pavement, ramps, crossings, signals and lamps from these
+rows and blocks. The building and props modules create the corresponding collision shapes.
+
+- `lib/streets.mjs` indexes survey features by tile and builds a directed graph from CSCL endpoints
+  with level codes. The underlying tiles retain the original lines, footprints and per-segment attributes.
+  A grid row uses the median centre, roadway width and lane counts, and sidewalk widths measured at
+  segment midpoints. W 49th runs west, W 50th east. The short two-way bridge segment on W 49th shares
+  the corridor direction in gameplay. The existing avenues continue on their authored alignments.
+- `lib/grid.mjs` clips surveyed footprints against buildable blocks and fits non-overlapping rectangles.
+  The facade kit requires at least 5 m per side and quantizes storeys. Taller buildings can use a tower.
+  Source IDs, measured heights and rejected footprints remain available for review. Street trees use
+  census points with grate, corner and pole clearance. A named playground is represented by open lawn.
+- Cell boundaries follow street centres. A larger import creates additional cells automatically.
+  The current adapter supports continuous numbered cross streets on the north edge. Irregular streets
+  such as Broadway, grade-separated routes and nonrectangular lots need additional render and navigation
+  support. A Manhattan-wide build also needs bounded streaming of nearby detail and separate skyline
+  geometry. The current runtimes still retain the complete world.
 
 ## Adding a region
 

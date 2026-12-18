@@ -1,12 +1,9 @@
 class_name CellRoot
 extends Node3D
-## Root of a built cell scene (data/built/cell_<id>.tscn, written by tools/build_world.gd).
-## On ready it assigns materials (WorldMaterials, by the `mat` meta of each chunk node), and from then on:
-##  - update_lod(cam) shows `detail` chunks while the camera is within their range of the cell rectangle and `far` chunks
-##    otherwise, with the 24 m hysteresis of src/world/lod.js (replaces the JS lod.js; `ground` / `always` are never touched)
-##  - set_tod(tod) scales the lights and halos by the time-of-day category gains (light_gain(cat), energy = intensity / PI)
+## Both the permanent base and the streamable detail use this root.
+## The streamer drives their coverage together, including when a read is late.
 
-const HYST := 24.0
+const FADE_M := 40.0
 ## Global multiplier on every placed light. 0.35 matches the JS look: the JS lights are pooled (the nearest few dozen) and
 ## shadowed, ours are all on and unshadowed, so at 1.0 they spill through walls and over-light the road (tuning knob, --lightscale).
 static var light_scale: float = 0.35
@@ -14,11 +11,12 @@ static var light_scale: float = 0.35
 var cell_id: String = ""
 var rect: Rect2 = Rect2()
 var cell_range: float = 150.0
-var _entries: Array = []          # {node, mode, range, near}
+var _entries: Array = []
 var _lights: Array = []           # Light3D nodes
 var _halo_cats: Array = []
 var _tod: TimeOfDay
-var near: bool = true
+var _last_distance := INF
+var _last_ready := -1.0
 
 func _ready() -> void:
 	var c: Dictionary = get_meta("cell", {})
@@ -56,7 +54,12 @@ func _setup_chunk(g: GeometryInstance3D) -> void:
 		ScreenLights.register_chunk(g)
 	var lod: String = String(g.get_meta("lod", "always"))
 	if lod == "detail" or lod == "far":
-		_entries.append({"node": g, "mode": lod, "range": float(g.get_meta("range", cell_range)), "near": null})
+		var shader_id := String(g.get_meta("shader", ""))
+		var dither := mat is ShaderMaterial and (mat.has_meta("rf_variant") or shader_id in [
+			"backdrop_facade", "bld_window_card", "bld_interior", "bld_sign"
+		])
+		_entries.append({"node":g, "far":lod == "far", "range":float(g.get_meta("range", cell_range)),
+			"dither":dither, "last":-1.0})
 
 ## Distance from a point to the cell rectangle on the XZ plane (what lod.js uses).
 func distance_to(p: Vector3) -> float:
@@ -64,16 +67,25 @@ func distance_to(p: Vector3) -> float:
 	var dz := maxf(maxf(rect.position.y - p.z, p.z - rect.end.y), 0.0)
 	return sqrt(dx * dx + dz * dz)
 
-func update_lod(cam: Vector3, force: bool = false) -> void:
-	var d := distance_to(cam)
-	near = d < cell_range + (HYST if near else 0.0)
+func update_lod(distance: float, ready_fraction: float) -> void:
+	if _last_ready == ready_fraction and _last_distance == distance:
+		return
+	_last_distance = distance
+	_last_ready = ready_fraction
 	for e in _entries:
-		var was: Variant = e["near"]
-		var n: bool = d < float(e["range"]) + (HYST if was == true else 0.0)
-		if not force and was != null and n == was:
+		var r: float = e.range
+		var blend := minf(ready_fraction, 1.0 - smoothstep(r, r + FADE_M, distance))
+		if blend == e.last:
 			continue
-		e["near"] = n
-		(e["node"] as Node3D).visible = (not n) if e["mode"] == "far" else n
+		e.last = blend
+		var g: GeometryInstance3D = e.node
+		g.visible = blend < 1.0 if e.far else blend > 0.0
+		if not g.visible:
+			continue
+		if e.dither:
+			g.set_instance_shader_parameter("city_coverage", 1.0 + blend if e.far else blend)
+		else:
+			g.transparency = blend if e.far else 1.0 - blend
 
 func set_tod(tod: TimeOfDay) -> void:
 	if _tod != null and _tod.changed.is_connected(_on_tod):

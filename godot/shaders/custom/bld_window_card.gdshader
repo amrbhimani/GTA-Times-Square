@@ -132,7 +132,10 @@ void windowCard(out vec3 alb, out vec3 em, out float rough, out float metal) {
 	alb = mix(alb, vec3(0.05, 0.05, 0.055), bar); em = mix(em, em * 0.04, bar); rough = mix(rough, 0.55, bar); metal = mix(metal, 0.0, bar);
 }
 
+#include "res://shaders/city_coverage.gdshaderinc"
+
 void fragment() {
+	if (city_hidden(FRAGCOORD.xy)) discard;
 	vec3 alb; vec3 em; float rough; float metal;
 	windowCard(alb, em, rough, metal);
 	ALBEDO = alb * mix(1.0, env_k, metal);   // (the mirror's tint carries the env intensity; the room is emission)

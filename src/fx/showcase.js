@@ -66,6 +66,11 @@ export async function showcase(G) {
   fx.addMist(-6, 6, WZ + 0.2, -16.3, { density: 0.22, floorY: SW });
   fx.addMist(-8, 8, -15.5, -10, { density: 0.05, floorY: 0, alpha: 0.05 });
 
+  if (G.params.demo === 'street') {
+    const { streetPreview } = await import('./street-preview.js');
+    return streetPreview(G,fx);
+  }
+
   // ---- stand-ins: a pistol, a figure, a car -----------------------------------------------------
   const MUZ = new THREE.Vector3(2.2, 1.5, -12.75);
   box(0.03, 0.035, 0.2, M('metal_dark'), 2.2, 1.5, -12.64);

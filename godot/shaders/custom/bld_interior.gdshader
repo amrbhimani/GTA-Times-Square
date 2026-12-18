@@ -16,7 +16,10 @@ void vertex() {
 	vIntW = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+#include "res://shaders/city_coverage.gdshaderinc"
+
 void fragment() {
+	if (city_hidden(FRAGCOORD.xy)) discard;
 	vec3 e = texture(map, vec2(UV.x, 1.0 - UV.y)).rgb;
 	float pool = 0.74 + 0.33 * cos(vIntW.x * 2.618) + 0.33 * cos(vIntW.z * 2.618);
 	float lum = max(vGain.r, max(vGain.g, vGain.b));

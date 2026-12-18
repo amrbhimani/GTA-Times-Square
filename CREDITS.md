@@ -1,10 +1,22 @@
 # Credits
 
+## Browser effects
+
+Nearby bursts use [EffekseerForWebGL](https://github.com/effekseer/EffekseerForWebGL/tree/accb827e32e60d3986fe9924237ebe81d98b55f0)
+by the Effekseer Project. The browser build includes the JavaScript and WebAssembly runtime,
+the sample effect `Blow1.efkefc`, its `Texture/Particle01.png` and the [MIT licence](public/vendor/effekseer/LICENSE).
+
 ## Browser navigation
 
 Pedestrian routing uses [Recast Navigation and Detour](https://github.com/recastnavigation/recastnavigation)
 through [recast-navigation-js](https://github.com/isaac-mason/recast-navigation-js) by Isaac Mason.
 The [MIT licence](public/licenses/recast-navigation.txt) ships with the browser build.
+
+## Browser vehicle physics
+
+Vehicle contacts and rigid bodies use [Jolt Physics](https://github.com/jrouwe/JoltPhysics) by Jorrit Rouwe,
+through [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js) (`jolt-physics` 1.1.2, single-threaded WebAssembly).
+The [MIT licence](public/licenses/jolt-physics.txt) ships with the browser build.
 
 ## Port Authority intersection
 
@@ -109,7 +121,7 @@ The original asset inventory lists the source and licence for each item. The Por
 
 Poly Haven: https://polyhaven.com/license · ambientCG: https://docs.ambientcg.com/license/
 
-**Software:** three.js (MIT), Vite (MIT), Socket.IO (MIT), node-qrcode (MIT).
+**Software:** three.js (MIT), Vite (MIT), Jolt Physics (MIT), Socket.IO (MIT), node-qrcode (MIT).
 
 **Motion capture (the lead's idle, walk, jog, run, starts, stops, turns and jumps):** the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/), official ASF/AMC files from http://mocap.cs.cmu.edu/subjects/, retargeted to the game's skeleton into `src/characters/mocap/clips.json` (344 KB). The runs' arm carriage and the jumps' arms and chest lean are modified at bake time (`tools/mocap/lib/upper.mjs`; tools/mocap/README.md, "Arms and trunk"). The loops, starts, stops and jumps are baked by `tools/mocap` (`pnpm mocap:bake`) from files pinned by SHA-256 in `tools/mocap/lock.json`; the idle and the turns come from the original bake, kept in `tools/mocap/legacy/clips.json`. The trials were chosen with the help of a set of BVH conversions of the same database (by Bruce Hahne); the game reads CMU's own files, not the conversions. Not public domain. Terms as stated on the site (read 19 Nov 2026): "This dataset of motions is free for all uses." "This data is free for use in research projects. You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form." FAQ: "The motion capture data may be copied, modified, or redistributed without permission." Acknowledgement the site asks for: *The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.*
 

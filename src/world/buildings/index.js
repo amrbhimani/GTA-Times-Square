@@ -11,6 +11,7 @@ import { makeExtras } from './extras.js';
 import { makeAtlases } from './signs.js';
 import { createBillboards } from '../billboards/index.js';
 import { createLandmarks } from '../landmarks/index.js';
+import { rectangleIndex } from '../../core/rectangle_index.js';
 import { followSun } from '../sunshadow.js';
 
 const FACES = ['S', 'E', 'N', 'W'];
@@ -19,8 +20,6 @@ export async function create(G) {
   const group = new THREE.Group(); group.name = 'buildings';
   const level = G.level, uniforms = { uTime: { value: 0 }, uLit: { value: new THREE.Vector2(1, 1) } };
   G.tod?.on((p) => uniforms.uLit.value.set(p.glow.windows, p.glow.windowsOn), 'building windows');
-  // One batch for the whole level: the lots ring the camera, so splitting them buys no culling and doubles the draw calls.
-  const bCore = new Batch();
   const atl = makeAtlases(G);
   const state = { lights: [], steamVents: [], ac: [], store: null, doors: [], stats: {}, lots: [] };
 
@@ -31,36 +30,77 @@ export async function create(G) {
     const b = level.bounds; if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) return 'edge';
     const s = G.surfaceAt(x, z); return s === 'lot' ? 'party' : s === 'alley' ? 'alley' : 'street';
   }
+  const nearbyLots = rectangleIndex(level.lots, 40);
+  const builtByBlock = new Map();
   function neighbourHeight(lot, f) {
     let x = (lot.minX + lot.maxX) / 2, z = (lot.minZ + lot.maxZ) / 2;
     if (f === 'N') z = lot.minZ - 1.2; else if (f === 'S') z = lot.maxZ + 1.2; else if (f === 'W') x = lot.minX - 1.2; else x = lot.maxX + 1.2;
-    let h = 0; for (const l of level.lots) if (l !== lot && x >= l.minX && x <= l.maxX && z >= l.minZ && z <= l.maxZ) h = Math.max(h, l.height);
+    let h = 0; for (const l of nearbyLots(x,z)) if (l !== lot && x >= l.minX && x <= l.maxX && z >= l.minZ && z <= l.maxZ) h = Math.max(h, l.height);
     return h;
   }
 
+  // ---- materials -----------------------------------------------------------------------------
+  const cardMat = makeCardMaterial(uniforms);
+  G.tod?.on((p) => { cardMat.envMapIntensity = p.glassSky ?? 1; }, 'window glass');
+  const special = atl.materials;
+  function resolve(key) {
+    if (key === '@card') return { material: cardMat, attrs: ['c1', 'c2', 'c3'], cast: true };
+    if (key.startsWith('@em:')) { const q = key.split(':'); return G.mats.emissive ? { material: G.mats.emissive(Number(q[1]), Number(q[2])), cast: false } : null; }
+    if (key[0] === '@') { const s = special[key]; return s ? { material: s.material, cast: !!s.cast, colors: !!s.colors, order: s.order || 0 } : null; }
+    const [name, color] = key.split('|');
+    const m = color ? G.mats.get(name, { color: Number(color) }) : G.mats.get(name);
+    const noCast = /^(glass|emissive|chrome|tile_|plastic_|aluminium|wood_painted|wood_dark|alley_)/.test(name);
+    return { material: m, cast: !noCast, order: name.startsWith('glass') ? 2 : 0 };
+  }
+
+  // Build whole lots in their proxy's cell. Flush the raw arrays after its last
+  // lot, preserving the original order for neighbours, collision and lights.
+  const batches = new Map(), remaining = new Map();
+  const owner = lot => G.lod?.on ? G.lod.lotCell(lot) : 0;
+  let triangles = 0;
+  function flush(i, batch) {
+    triangles += batch.tris();
+    // Keep the full-float scene for the unstreamed export/comparison path.
+    for (const mesh of buildMeshes(batch, resolve, group, 'all', G.params.stream !== '0')) {
+      if (i) mesh.name += '@' + G.lod.cells[i].id;
+      G.lod?.track(mesh, i, 'detail');
+    }
+    batch.map.clear();
+  }
+  for (const lot of level.lots) {
+    if (lot.custom) continue;
+    const i = owner(lot);
+    remaining.set(i, (remaining.get(i) || 0) + 1);
+  }
   const advertCandidates = [];
   for (const lot of level.lots) {
     if (lot.custom) continue;                     // built by src/world/landmarks (a one-off, not a facade from the kit)
-    const B = new Batch(bCore.map, lot.grade, G.gradeY), W0 = worldFrame(B);
+    const cell = owner(lot);
+    if (!batches.has(cell)) batches.set(cell, new Batch());
+    const batch = batches.get(cell);
+    const B = new Batch(batch.map, lot.grade, G.gradeY), W0 = worldFrame(B);
     const lod = lot.outer || (G.params.wslod && lot.district === 'west_side') ? 1 : 0;
     const r = G.rng.fork('bld_' + lot.id + '_' + lot.seed);
     const S0 = STYLES[lot.style] || STYLES.brick_commercial, S1 = level.variety ? varyStyle(S0, G.rng.fork('vary_' + lot.id + '_' + lot.seed)) : S0;
     // (lot.litK: a lot may have fewer windows lit than its style, as the west side does toward the river)
     const S = lot.litK && lot.litK !== 1 ? { ...S1, litP: S1.litP * lot.litK } : S1;
     const P = lotParams(lot, S, r);
+    if (!builtByBlock.has(lot.block)) builtByBlock.set(lot.block, []);
+    const neighbours = builtByBlock.get(lot.block);
     if (level.variety) {
       // never the wall its neighbour already has: pick again from the archetype's own, then fall back to a tint of it
       const touch = (o) => o.block === lot.block && (((Math.abs(o.maxX - lot.minX) < 0.1 || Math.abs(lot.maxX - o.minX) < 0.1) && Math.min(o.maxZ, lot.maxZ) - Math.max(o.minZ, lot.minZ) > 1)
         || ((Math.abs(o.maxZ - lot.minZ) < 0.1 || Math.abs(lot.maxZ - o.minZ) < 0.1) && Math.min(o.maxX, lot.maxX) - Math.max(o.minX, lot.minX) > 1));
-      const taken = new Set(state.lots.filter(touch).map((o) => o.wall)), rv = G.rng.fork('wall_' + lot.id), key = S.curtain ? 'spandrel' : 'wall';
+      const taken = new Set(neighbours.filter(touch).map((o) => o.wall)), rv = G.rng.fork('wall_' + lot.id), key = S.curtain ? 'spandrel' : 'wall';
       const cur = () => (S.curtain ? S.spandrel || 'glass_dark' : P.wall);
       for (let i = 0; i < 8 && taken.has(cur()) && !S.curtain; i++) P.wall = rv.pick(S.walls);
       if (taken.has(cur())) { const tint = cur().split('|')[0] + '|' + rv.pick(['0x8f8676', '0x6f6a62', '0xa5957d', '0x7d6a5a', '0x5c6470', '0x9a8f86']); if (S.curtain) S.spandrel = tint.replace(/\|.*/, '|' + rv.pick(['0x243a4e', '0x3a3326', '0x2a4038', '0x33303c'])); else P.wall = tint; }
       // nor its window grid
-      for (const o of state.lots.filter(touch)) if (Math.abs(o.bayW - P.bayW) < 0.16 && Math.abs(o.winH - (S.winH || 0)) < 0.08) P.bayW += 0.42;
+      for (const o of neighbours.filter(touch)) if (Math.abs(o.bayW - P.bayW) < 0.16 && Math.abs(o.winH - (S.winH || 0)) < 0.08) P.bayW += 0.42;
       void key;
     }
     state.lots.push({ id: lot.id, block: lot.block, style: lot.style, wall: S.curtain ? S.spandrel || 'glass_dark' : P.wall, trim: P.trim, bayW: +P.bayW.toFixed(2), winH: +(S.winH || 0).toFixed(2), divX: S.divX, minX: lot.minX, maxX: lot.maxX, minZ: lot.minZ, maxZ: lot.maxZ, signs: !!lot.signs });
+    neighbours.push(state.lots.at(-1));
     const ctx = { G, B, r, lot, S, P, lod, atl, state, ac: state.ac, uniforms };
     const kinds = {}; for (const f of FACES) kinds[f] = classify(lot, f);
     // main face: the first listed front that really is on a street, else any street face
@@ -116,26 +156,12 @@ export async function create(G) {
         G.collision.addBox(box);
       }
     } else G.collision.addBox({ minX: lot.minX, maxX: lot.maxX, minZ: lot.minZ, maxZ: lot.maxZ, y0: lot.footing ?? 0, y1: B.grade + lot.height, tag: 'building', ref: lot });
+    remaining.set(cell, remaining.get(cell) - 1);
+    if (remaining.get(cell) === 0) flush(cell, batch);
   }
-  makeExtras({ G, B: bCore, r: G.rng.fork('bld_advert'), atl, state }).wallAdvert(advertCandidates);
-
-  // ---- materials -----------------------------------------------------------------------------
-  const cardMat = makeCardMaterial(uniforms);
-  G.tod?.on((p) => { cardMat.envMapIntensity = p.glassSky ?? 1; }, 'window glass');
-  const special = atl.materials;
-  function resolve(key) {
-    if (key === '@card') return { material: cardMat, attrs: ['c1', 'c2', 'c3'], cast: true };
-    if (key.startsWith('@em:')) { const q = key.split(':'); return G.mats.emissive ? { material: G.mats.emissive(Number(q[1]), Number(q[2])), cast: false } : null; }
-    if (key[0] === '@') { const s = special[key]; return s ? { material: s.material, cast: !!s.cast, colors: !!s.colors, order: s.order || 0 } : null; }
-    const [name, color] = key.split('|');
-    const m = color ? G.mats.get(name, { color: Number(color) }) : G.mats.get(name);
-    const noCast = /^(glass|emissive|chrome|tile_|plastic_|aluminium|wood_painted|wood_dark|alley_)/.test(name);
-    return { material: m, cast: !noCast, order: name.startsWith('glass') ? 2 : 0 };
-  }
-  // Keep full precision for the unstreamed export and comparison path.
-  buildMeshes(bCore, resolve, group, 'all', G.params.stream !== '0');
-  // a city cut into cells (src/world/lod.js): the modelled buildings of a far cell give way to the backdrop's boxes
-  G.lod?.splitGroup(group, () => 'detail');
+  // The selected wall frames still point at their original cell's cleared map.
+  makeExtras({ G, r: G.rng.fork('bld_advert'), atl, state }).wallAdvert(advertCandidates);
+  for (const [i,batch] of batches) if (batch.map.size) flush(i, batch);
   const meshes = group.children.filter((o) => o.isMesh && !o.isInstancedMesh);
 
   // ---- instanced window AC units ---------------------------------------------------------------
@@ -161,7 +187,7 @@ export async function create(G) {
   if (level.lots.some((l) => l.custom) || level.redSteps) G.world.landmarks = await part('landmarks', () => createLandmarks(G));
   if (level.lots.some((l) => l.signs)) G.world.billboards = await part('billboards', () => createBillboards(G));
   for (const g of [group, G.world.landmarks?.group, G.world.billboards?.group]) followSun(G, g);
-  const tris = bCore.tris() + state.ac.length * 12;
+  const tris = triangles + state.ac.length * 12;
   const api = {
     group, meshes, lots: state.lots, lights: state.lights, steamVents: state.steamVents, doors: state.doors, adverts: state.advert || [],
     store: state.store || { door: new THREE.Vector3(level.store.door.x, G.gradeY(level.store.door.x, level.store.door.z) + level.curbH, level.store.door.z), inside: new THREE.Vector3(level.store.door.x, G.gradeY(level.store.door.x, level.store.door.z) + level.curbH, level.store.door.z - 4) },

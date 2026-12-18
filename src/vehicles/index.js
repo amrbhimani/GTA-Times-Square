@@ -17,6 +17,9 @@ import { installCrash } from './crash.js';
 import { loadMeshy, meshyModel, meshySpec, meshyLod, MESHY_CARS } from './meshy.js';
 import { loadAuthored, authoredCars, authoredSize } from './authored.js';
 
+// Default physics backend for ordinary browser play; captures, showcases and tests (G.testMode)
+// stay 'legacy' unless ?physics=jolt is set, and ?physics=legacy always rolls back without loading Jolt.
+const DEFAULT_PLAY_BACKEND = 'jolt';
 const buildCar = (spec, lvl) => (spec.style === 'supercar' ? (spec.v2 ? buildSupercarV2 : buildSupercar)(spec, lvl) : buildPlain(spec, lvl));
 // ?car=v2 drives the wave 4/5 rebuild of the supercar instead of the design the level ships with (kept, not lost)
 const SUPERCAR_V1 = SPECS.supercar;
@@ -140,6 +143,34 @@ export async function create(G, opts = {}) {
     },
   };
 
+  // ---- physics backend selection (?physics=jolt|legacy) -----------------------------------------
+  const rawPhys = G.params?.physics;
+  const explicitPhys = rawPhys === 'jolt' || rawPhys === 'legacy';
+  if (rawPhys && !explicitPhys) console.warn('[vehicles] unknown physics "' + rawPhys + '", using default');
+  const requested = explicitPhys ? rawPhys : (G.testMode ? 'legacy' : DEFAULT_PLAY_BACKEND);
+  let active = 'legacy', backend = null, loadError = null, legacySteps = 0, lastStepMs = 0;
+  if (requested === 'jolt') {
+    try {
+      const [{ loadJolt }, { createJoltBackend }] = await Promise.all([
+        import('./jolt/load.js'),
+        import('./jolt/index.js'),
+      ]);
+      const J = await loadJolt();
+      backend = createJoltBackend(J, sys);
+      active = 'jolt';
+    } catch (e) {
+      loadError = String(e && e.message || e);
+      if (explicitPhys) {
+        const err = new Error('Jolt physics failed to start: ' + loadError);
+        err.fatal = true;
+        err.cause = e;
+        throw err;
+      }
+      console.error('[vehicles] Jolt failed to start, falling back to legacy physics: ' + (e && e.stack || e));
+      active = 'legacy';
+    }
+  }
+
   function makeInst(geomInfo, cap, hi) {
     const geometry = geomInfo.geometry.clone();
     geometry.setAttribute('aColor', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3));
@@ -163,7 +194,7 @@ export async function create(G, opts = {}) {
     if (!ao.mesh) return;
     let k = 0; const sc = new THREE.Vector3(), ps = new THREE.Vector3();
     for (const b of batches.values()) for (const v of b.cars) {
-      parkedRotation(v); sc.set(v.spec.W + 0.75, 1, v.spec.L + 0.75); ps.set(v.pos.x, v.pos.y + 0.012, v.pos.z);
+      parkedRotation(v, false); sc.set(v.spec.W + 0.75, 1, v.spec.L + 0.75); ps.set(v.pos.x, v.pos.y + 0.012, v.pos.z);
       ao.mesh.setMatrixAt(k++, _m.compose(ps, _q, sc));
       // a car this low sits in its own shadow: a second, tighter pool right under the body
       if (v.spec.style === 'supercar') { sc.set(v.spec.W + 0.12, 1, v.spec.L + 0.1); ps.y += 0.002; ao.mesh.setMatrixAt(k++, _m.compose(ps, _q, sc)); }
@@ -175,7 +206,9 @@ export async function create(G, opts = {}) {
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _tilt = new THREE.Euler(), _c = new THREE.Color();
   // Batched cars have no live wheel suspension. Sample the grade in the car's
   // forward and right directions when rebuilding its instance and contact shadow.
-  function parkedRotation(v) {
+  // Tipped parked cars from Jolt keep their pose in v.quat.
+  function parkedRotation(v, usePose = true) {
+    if (usePose && v.quat) { _q.copy(v.quat); return; }
     const { x, z } = v.pos, s = Math.sin(v.heading), c = Math.cos(v.heading);
     const pitch = Math.atan2(G.gradeY(x - s, z - c) - G.gradeY(x + s, z + c), 2);
     const roll = Math.atan2(G.gradeY(x + c, z - s) - G.gradeY(x - c, z + s), 2);
@@ -236,25 +269,32 @@ export async function create(G, opts = {}) {
   }
   function remove(v) {
     const i = list.indexOf(v); if (i < 0) return;
-    list.splice(i, 1); sys.batchRemove(v); v.dispose();
+    list.splice(i, 1); backend?.release(v); sys.batchRemove(v); v.dispose();
   }
 
   const probe = createProbe(G, mats, list);
   let acc = 0;
   function update(dt) {
+    const tPhys = performance.now();
     acc += Math.min(dt, 0.1);
     let steps = 0;
     while (acc >= H_STEP - 1e-9 && steps < 16) {
       acc -= H_STEP; steps++;
-      for (let i = 0; i < list.length; i++) if (!list[i]._parked) stepVehicle(list[i], H_STEP, sys);
-      for (let i = 0; i < list.length; i++) { if (list[i]._parked) continue; for (let j = i + 1; j < list.length; j++) if (!list[j]._parked) collidePair(list[i], list[j], sys); }
+      if (backend) {
+        backend.step(H_STEP);
+      } else {
+        legacySteps++;
+        for (let i = 0; i < list.length; i++) if (!list[i]._parked) stepVehicle(list[i], H_STEP, sys);
+        for (let i = 0; i < list.length; i++) { if (list[i]._parked) continue; for (let j = i + 1; j < list.length; j++) if (!list[j]._parked) collidePair(list[i], list[j], sys); }
+      }
     }
+    lastStepMs = performance.now() - tPhys;
     const cam = G.camera;
     if (!sys.crash) sys.crash = installCrash(sys);   // (crash feedback: shake, rock, flicker, scuffs; see crash.js)
     sys.crash.update(dt);
     for (let i = 0; i < list.length; i++) {
       const v = list[i];
-      if (v._parked && v.shove) { // a shoved parked car slides to rest
+      if (!backend && v._parked && v.shove) { // a shoved parked car slides to rest (legacy only; Jolt shoves its body)
         const s = v.shove, sp = Math.hypot(s.vx, s.vz);
         v.pos.x += s.vx * dt; v.pos.z += s.vz * dt; v.heading += s.w * dt;
         const f = Math.max(0, 1 - (7 * dt) / Math.max(sp, 0.2)); s.vx *= f; s.vz *= f; s.w *= Math.max(0, 1 - 6 * dt);
@@ -282,6 +322,13 @@ export async function create(G, opts = {}) {
 
   const api = {
     types: TYPES.concat([...meshy.keys()]), list, spawn, remove, update,
+    physics: {
+      requested, active, error: loadError,
+      right: (v) => (backend ? backend.right(v) : false),
+      onDeck: (v) => (backend ? backend.onDeck(v) : false),
+      stats: () => ({ requested, active, error: loadError, stepMs: +lastStepMs.toFixed(3), ...(backend ? backend.stats() : { steps: legacySteps }) }),
+    },
+    dispose() { backend?.dispose(); backend = null; },
     // extras beyond the contract
     colors: COLORS, specs: SPECS, probe, cull: true,   // cull: leave parked cars the camera cannot see out of the instanced draws
     // triangles the parked-car batches submit this frame (instances drawn x triangles per instance)

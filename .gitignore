@@ -22,3 +22,7 @@ godot/assets/
 # Godot benchmark/screenshot captures and Kofi v2 build outputs (regenerable, large)
 godot/shots/
 /tools/kofi_v2/build/
+
+# Local Blender bytecode and temporary Godot screenshot exports
+__pycache__/
+/godot/private/tmp/claude-*/

@@ -291,6 +291,6 @@ export function clutterLate(ctx, env) {
     const lr = rng.fork('crate' + lot.id); if (!lr.chance(0.6)) continue;
     const out = f === 'S' ? 1 : -1, wz = f === 'S' ? lot.maxZ : lot.minZ, x = lr.chance(0.5) ? lot.minX + lr.range(0.9, 1.5) : lot.maxX - lr.range(0.9, 1.5), z = wz + out * 0.4;
     if (!clear(x, z, 0.75)) continue;
-    ctx.place(lr.pick(stacks), x, CH, z, out > 0 ? 0 : PI); ctx.box(x, z, 1.0, 0.45, 0, CH, CH + 0.9); ctx.occupy(x, z, 0.7);
+    ctx.breakable('crate', lr.pick(stacks), x, CH, z, out > 0 ? 0 : PI, { w: 1.0, d: 0.45, h: 0.9 }); ctx.occupy(x, z, 0.7);
   }
 }

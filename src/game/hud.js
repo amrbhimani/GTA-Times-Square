@@ -30,6 +30,8 @@ function drawMap(G) {
   for (const s of L.streets) { g.lineWidth = s.half * 2; g.beginPath(); if (s.axis === 'z') { g.moveTo(s.c, z0); g.lineTo(s.c, B.minZ); g.moveTo(s.c, B.maxZ); g.lineTo(s.c, z1); } else if (s.to >= B.maxX - 1) { g.moveTo(B.maxX, s.c); g.lineTo(x1, s.c); } g.stroke(); }
   const bw = L.broadway; if (bw) { g.lineWidth = 16; g.beginPath(); g.moveTo(bw.mid(-400), -400); g.lineTo(bw.mid(400), 400); g.stroke(); }
   if (R) { g.fillStyle = 'rgba(244,241,234,.30)'; for (const p of R.piers) g.fillRect(p.minX, p.minZ, p.maxX - p.minX, p.maxZ - p.minZ); g.fillStyle = 'rgba(244,241,234,.16)'; g.fillRect(R.park.minX, R.park.minZ, R.park.maxX - R.park.minX, R.park.maxZ - R.park.minZ); }
+  g.fillStyle = '#45604e';
+  for (const p of L.parks ?? []) g.fillRect(p.minX, p.minZ, p.maxX - p.minX, p.maxZ - p.minZ);
   g.strokeStyle = 'rgba(244,241,234,.18)';
   for (const a of L.alleys || []) { g.lineWidth = a.half * 2; g.beginPath(); g.moveTo(a.c, a.from); g.lineTo(a.c, a.to); g.stroke(); }
   g.fillStyle = L.brand ? '#44484a' : 'rgba(7,8,11,.9)'; g.strokeStyle = L.brand ? '#292d2f' : 'rgba(244,241,234,.1)'; g.lineWidth = 0.6;
@@ -225,7 +227,7 @@ export function makeHud(G) {
     onStart(fn) { el.title.addEventListener('click', fn); },
     objective(text) { el.objTxt.textContent = text || ''; show(el.obj, !!text && shown); },
     wanted(lv, evading, sub) { level = lv; el.stars.forEach((s, i) => s.classList.toggle('on', i < lv)); el.heat.classList.toggle('evading', !!evading && lv > 0); el.heatSub.textContent = sub || ''; show(el.heat, shown && lv > 0); },
-    stat(main, small) { const h = main + (small ? `<small>${small}</small>` : ''); if (h !== api._stat) { api._stat = h; el.stat.innerHTML = h; } inCar = small === 'km/h'; root.classList.toggle('in-car', inCar); },   // (in-car: only vertical.css reads it)
+    stat(main, small) { const h = main + (small ? `<small>${small}</small>` : ''); if (h !== api._stat) { api._stat = h; el.stat.innerHTML = h; } inCar = small === 'mph'; root.classList.toggle('in-car', inCar); },   // (in-car: only vertical.css reads it)
     // what is in the hands (blank in a car), with its outline drawn from the model
     weapon(name, icon) { if (name !== api._wpn) { api._wpn = name; el.wpn.textContent = name || ''; } armed = !!name && !/^fists$/i.test(name); if (icon !== api._ico) { api._ico = icon; if (icon) el.ico.src = icon; el.ico.style.display = icon ? 'block' : 'none'; } },
     scope(v) { el.scope.style.opacity = v ? 1 : 0; el.scope.style.display = v ? 'block' : 'none'; },                                                   // the sniper's sight: a dark surround and a reticle

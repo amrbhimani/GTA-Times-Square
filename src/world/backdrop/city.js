@@ -554,7 +554,7 @@ export function buildCity(G) {
       if (l.custom) continue;
       let x0 = l.minX, x1 = l.maxX; const dg = l.diag;
       if (dg) { const a = (dg.xN + dg.xS) / 2; if (dg.f === 'W') x0 = a; else x1 = a; }
-      const k = G.lod.cellAt((x0 + x1) / 2, (l.minZ + l.maxZ) / 2), r = pr.fork(l.id), f = fam(l.style || '');
+      const k = G.lod.lotCell(l), r = pr.fork(l.id), f = fam(l.style || '');
       const col = lin(r.pick(f === 'glass' ? WALLS.glass : f === 'concrete' ? WALLS.concrete : f === 'stone' ? WALLS.stone : WALLS.brick));
       const b = { x: (x0 + x1) / 2, y: 0, z: (l.minZ + l.maxZ) / 2, sx: x1 - x0, sy: l.height, sz: l.maxZ - l.minZ, yaw: 0, col, style: f === 'glass' ? 2 : f === 'concrete' ? 1 : 0,
         seed: r() * 97 + 1, fH: 3.5, bW: f === 'glass' ? 2.2 : f === 'concrete' ? 3.8 : r.range(2.6, 3.4), lit: r.range(0.18, 0.32) * (l.litK || 1), gH: 4.6, taper: 1, shadowH: 30 };

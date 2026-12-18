@@ -12,7 +12,7 @@ export const F = {
   SPOW: 38, AOUT: 39, GLINT: 40, WOB: 41,
 };
 const STRIDE = 42, OUT = 24;
-export const SHAPE = { PUFF: 0, DOT: 1, STAR: 2, RING: 3, CHIP: 4, BEAM: 5 };
+export const SHAPE = { PUFF: 0, DOT: 1, STAR: 2, RING: 3, CHIP: 4, BEAM: 5, JET: 6 };
 export const ORIENT = { FACE: 0, STRETCH: 1, PLANE: 2 };
 
 const VERT = /* glsl */`
@@ -23,7 +23,7 @@ const VERT = /* glsl */`
     float orient = floor(iMisc.x / 8.0 + 0.01); float shape = iMisc.x - orient * 8.0;
     vec2 q = position.xy; float thin;
     vec3 wp = fxQuad(iPosSize.xyz, iPosSize.w, iAxis.xyz, iAxis.w, orient, q, thin);
-    if (shape > 4.5) {                                    // a shaft of light: gone when looked at end-on, and at a distance
+    if (shape > 4.5 && shape < 5.5) {                                    // a shaft of light: gone when looked at end-on, and at a distance
       vec3 tc = cameraPosition - iPosSize.xyz; float dc = length(tc);
       thin = (1.0 - smoothstep(0.78, 0.97, abs(dot(normalize(iAxis.xyz), tc / dc)))) * (1.0 - smoothstep(45.0, 70.0, dc));
     }

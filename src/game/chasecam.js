@@ -45,15 +45,16 @@ export function makeChaseCam() {
     const L = v.dims?.length ?? 4.6, H = v.dims?.height ?? 1.45;
     return { dist: 1.95 + 0.9 * L, h: H + 0.92, look: 0.35 + 0.62 * H, pivot: 0.8 * H, ahead: 0.55 * L };
   };
-  function targets(v, g, sS, aS) {
+  function targets(v, g, sS, aS, xfer) {
     const k = speedEase(sS), lag = clamp(aS * CHASE.accelLag, -CHASE.brakeIn, CHASE.lagMax), brk = clamp(-aS / 9, 0, 1);
-    return { dist: g.dist + CHASE.distGain * k + lag, fov: CHASE.fov + CHASE.fovGain * k, h: CHASE.hGain * k - CHASE.brakeDip * brk, brk };
+    const xf = xfer ? 1 : 0;
+    return { dist: g.dist + CHASE.distGain * k + lag - 0.85 * xf, fov: CHASE.fov + CHASE.fovGain * k, h: CHASE.hGain * k - CHASE.brakeDip * brk - 0.18 * xf, brk };
   }
   const out = { yaw: 0, dist: 0, camY: 0, fov: 57, pivotY: 1, lx: 0, ly: 0, lz: 0, sx: 0, sy: 0, sz: 0, orbit: 0, pitch: 0 };
 
   // put every spring at rest on its target (entering a car, a restart, a staged shot)
   function reset(v, camYaw) {
-    const g = geo(v), s = Math.abs(v.speed || 0), t = targets(v, g, s, 0);
+    const g = geo(v), s = Math.abs(v.speed || 0), t = targets(v, g, s, 0, false);
     Object.assign(st, { on: true, v, sS: s, aS: 0, lastSp: v.speed || 0, lastHead: v.heading, rS: 0,
       yaw: camYaw ?? v.heading, yawV: 0, dist: t.dist, distV: 0, fov: t.fov, fovV: 0, hOff: t.h, hOffV: 0, brk: 0, brkV: 0,
       camY: v.pos.y, camYV: 0, lead: 0, leadV: 0, orbitV: 0, idle: 9, t: 0 });
@@ -72,11 +73,16 @@ export function makeChaseCam() {
       const r = angleDelta(st.lastHead, v.heading) / dt; st.lastHead = v.heading;
       st.rS += (clamp(r, -3, 3) - st.rS) * (1 - Math.exp(-dt / 0.15));
     }
-    const t = targets(v, g, st.sS, xfer ? 0 : st.aS);
+    const t = targets(v, g, st.sS, xfer ? 0 : st.aS, xfer);
 
-    // the boom's heading: behind the car, leaning toward the way it is really going in a slide (forward only)
+    // the boom's heading: behind the car, leaning toward the way it is really going in a slide (forward only),
+    // and angled subtly toward the entry door while boarding so the character stays clearly framed
     let want = v.heading;
-    if (spd > 4 && v.vel) { const vy = Math.atan2(v.vel.x, v.vel.z), slip = angleDelta(v.heading, vy); if (Math.abs(slip) < 1.4) want += clamp(slip, -0.6, 0.6) * 0.55; }
+    if (xfer && p?.xfer?.sg) {
+      const X = p.xfer;
+      const bias = X.phase === 'shift' ? 0 : X.sg * 0.24 * (X.kind === 'enter' && X.t > 1.8 ? clamp(1 - (X.t - 1.8) / 0.6, 0, 1) : 1);
+      want += bias;
+    } else if (spd > 4 && v.vel) { const vy = Math.atan2(v.vel.x, v.vel.z), slip = angleDelta(v.heading, vy); if (Math.abs(slip) < 1.4) want += clamp(slip, -0.6, 0.6) * 0.55; }
     // (stiffer at a crawl, where turns are tight: a U-turn keeps the car nearly square in the picture)
     spring('yaw', st.yaw + angleDelta(st.yaw, want), xfer ? CHASE.wYawXfer : CHASE.wYaw + 3 * (1 - sstep(5, 20, s)), 1, dt);
 

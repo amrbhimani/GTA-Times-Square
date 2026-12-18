@@ -7,7 +7,8 @@ extends SceneTree
 ## Writes res://data/built/:
 ##   meshes/<chunk>.res        ArrayMesh (one surface, no material; materials are assigned at load by WorldMaterials)
 ##   mm/<chunk>.res            MultiMesh of an instanced chunk;  inst/<chunk>.res = RGBA32F ImageTexture of the spill-over instance data
-##   cell_<id>.tscn            one scene per level cell (script cell_root.gd): chunk nodes, lights, halos
+##   cell_<id>.tscn            streamable detail and local lights
+##   base_<id>.tscn            ground, distant facades, always-visible objects, signal lamps and halos
 ##
 ## Conventions (also in PORT.md "Custom attribute mapping"):
 ##  - positions / normals are copied as is (the export is world space, same axes as Godot); triangle winding is reversed
@@ -48,6 +49,7 @@ var _manifest: Dictionary
 var _materials: Dictionary
 var _cells: Array
 var _opts: Dictionary = {}
+var _failed := false
 var _stats := {"chunks": 0, "tris": 0, "verts": 0, "lights": 0, "halos": 0, "mm": 0}
 
 func _initialize() -> void:
@@ -84,37 +86,50 @@ func _initialize() -> void:
 		done += 1
 	print("[build] cells=%d chunks=%d tris=%d verts=%d multimesh=%d lights=%d halos=%d in %.1fs" % [
 		done, _stats.chunks, _stats.tris, _stats.verts, _stats.mm, _stats.lights, _stats.halos, (Time.get_ticks_msec() - t0) / 1000.0])
-	quit(0)
+	quit(1 if _failed else 0)
 
 # ---------------------------------------------------------------------------------------------------------
 func _build_cell(cell: Dictionary, chunks: Array, lights: Array, limit: int) -> void:
 	var t0 := Time.get_ticks_msec()
-	var root := Node3D.new()
-	root.name = "Cell_" + String(cell["id"])
-	root.set_script(load(CELL_ROOT))
-	root.set_meta("cell", cell)
+	var base := _root(cell, "Base_")
+	var detail := _root(cell, "Cell_")
 	var n := 0
 	for ch in chunks:
 		if n >= limit:
 			break
-		n += 1
 		var node := _build_chunk(ch, cell)
 		if node == null:
-			continue
+			push_error("[build] cannot build " + String(ch["id"]))
+			_failed = true
+			return
+		var root := detail if ch["lod"] == "detail" else base
 		root.add_child(node)
 		node.owner = root
-	_build_lights(root, cell, lights)
+		n += 1
+	# SignalLamps owns references to lens meshes and glows. Keep them together for
+	# the lifetime of the world. Halo cards are visible well beyond light fade-out.
+	_build_lights(base, cell, lights, true)
+	_build_lights(detail, cell, lights, false)
+	_save_cell(base, OUT + "base_%s.tscn" % cell["id"])
+	_save_cell(detail, OUT + "cell_%s.tscn" % cell["id"])
+	print("[build] cell %s: %d chunks, %d lights in %.1fs" % [cell["id"], n, lights.size(), (Time.get_ticks_msec() - t0) / 1000.0])
+
+func _root(cell: Dictionary, prefix: String) -> Node3D:
+	var root := Node3D.new()
+	root.name = prefix + String(cell["id"])
+	root.set_script(load(CELL_ROOT))
+	root.set_meta("cell", cell)
+	return root
+
+func _save_cell(root: Node3D, path: String) -> void:
 	var packed := PackedScene.new()
 	var err := packed.pack(root)
-	if err != OK:
-		push_error("[build] pack failed for " + String(cell["id"]))
-	else:
-		var path := OUT + "cell_%s.tscn" % cell["id"]
+	if err == OK:
 		err = ResourceSaver.save(packed, path)
-		if err != OK:
-			push_error("[build] save failed " + path)
 	root.free()
-	print("[build] cell %s: %d chunks, %d lights in %.1fs" % [cell["id"], n, lights.size(), (Time.get_ticks_msec() - t0) / 1000.0])
+	if err != OK:
+		push_error("[build] failed to save " + path)
+		_failed = true
 
 func _cell_at(x: float, z: float) -> int:
 	var best := 0
@@ -363,7 +378,7 @@ func _floats_to_colors(f: PackedFloat32Array) -> PackedColorArray:
 # ---------------------------------------------------------------------------------------------------------
 # lights and halos
 # ---------------------------------------------------------------------------------------------------------
-func _build_lights(root: Node3D, cell: Dictionary, lights: Array) -> void:
+func _build_lights(root: Node3D, cell: Dictionary, lights: Array, base: bool) -> void:
 	var holder := Node3D.new()
 	holder.name = "Lights"
 	root.add_child(holder)
@@ -373,10 +388,12 @@ func _build_lights(root: Node3D, cell: Dictionary, lights: Array) -> void:
 		var cat: String = l["cat"]
 		var inten: float = float(l["intensity"])
 		var col: Array = l["color"]
-		if bool(l.get("halo", false)) and bool(l.get("on", true)):
+		if base and bool(l.get("halo", false)) and bool(l.get("on", true)):
 			if not halos.has(cat):
 				halos[cat] = []
 			halos[cat].append(l)
+		if base != (cat == "signal"):
+			continue
 		if bool(l.get("haloOnly", false)) or not bool(l.get("on", true)) or inten <= 0.0:
 			continue
 		var p: Array = l["pos"]

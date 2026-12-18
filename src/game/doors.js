@@ -20,16 +20,14 @@
 import * as THREE from 'three';
 import { clamp, damp, angleDelta } from '../core/util.js';
 import { plantFoot } from '../characters/mocap/lead.js';
+import { CAR_CLIPS, CAR_REF, makeCarPose, sampleCarClip } from '../characters/mocap/car.js';
 
 export const DOOR_OPEN = 1.12;                       // radians, fully open
 const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
 const mix = (a, b, t) => a + (b - a) * t;
-// seconds from the hand reaching for the handle (getting in) / for the pull (getting out)
-// (wave 12: the legs go over the sill one at a time, the near one first, so each phase is longer than before)
-const IN = { turn: 0.22, reach: 0.4, open: 0.92, pocket: 1.22, leg1: 1.6, sit: 2.1, leg2: 2.55, slide: 0.55, close: 0.42, tail: 0.08 };
-const OUT = { slide: 0.5, open0: 0.12, open: 0.52, leg1: 0.93, stand: 1.5, leg2: 1.9, back: 2.25, close: 0.5, tail: 0.08 };
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+const _dp = makeCarPose();
 
 export function makeDoors(G, world, p, char, hooks) {
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), circ = { x: 0, z: 0 };
@@ -93,8 +91,17 @@ export function makeDoors(G, world, p, char, hooks) {
   }
 
   // ---- what the body is told ------------------------------------------------------------------------
-  function clearPose() { char.seatT = null; char.bend = 0; char.bendSide = 0; char.wheelW = 1; char.stowed = false; reach.L.w = reach.R.w = 0; char.reach = null; foot.L.w = foot.R.w = 0; char.feetT = null; }
+  function clearPose() { char.carAnim = null; char.seatT = null; char.bend = 0; char.bendSide = 0; char.wheelW = 1; char.stowed = false; reach.L.w = reach.R.w = 0; char.reach = null; foot.L.w = foot.R.w = 0; char.feetT = null; }
   function setReach(hand, w, pt) { const r = reach[hand]; r.w = w; if (pt) { r.x = pt.x; r.y = pt.y; r.z = pt.z; } char.reach = reach; }
+  // Map reference car coordinates (CAR_REF) to any vehicle's actual door/seat dimensions
+  function mapRoot(v, sg, up, rx, rz) {
+    const g = geom(v), aX = g.W2 + (up ? 0.26 : 0.38);
+    if (sg && rx * sg >= CAR_REF.seatX) {
+      const u = (rx * sg - CAR_REF.seatX) / (CAR_REF.W2 + 0.38 - CAR_REF.seatX);
+      return [sg * (g.seat[0] + u * (aX - g.seat[0])), g.seat[2] + (rz - CAR_REF.seatZ) * (g.len / 1.07)];
+    }
+    return [(rx / CAR_REF.seatX) * g.seat[0], g.seat[2] + (rz - CAR_REF.seatZ) * (g.len / 1.07)];
+  }
   // Put him at a point of the car's frame, facing `yaw` off the car's heading, `seat` of the way into the seat.
   function place(X, q, yaw, seat, dt) {
     const v = X.v; v.toWorld(q[0], 0, q[1], tmp);
@@ -112,8 +119,11 @@ export function makeDoors(G, world, p, char, hooks) {
   function enter(v) {
     if (p.xfer || !p.alive || !p.enabled || p.mode !== 'foot') return false;
     if (!v.doorInfo) { hooks.seat(v); return true; }   // (a stand-in vehicle with no doors: straight in, as before)
+    // Prefer the door on the side the player is approaching from (passenger side enters passenger door & shifts to driver seat)
+    const [lx] = toLocal(v, p.pos.x, p.pos.z);
+    const order = lx >= 0 ? ['L', 'R'] : ['R', 'L'];
     let side = null, way = null;
-    for (const s of ['L', 'R']) { if (!usable(v, s)) continue; const w = route(v, s); if (w) { side = s; way = w; break; } }
+    for (const s of order) { if (!usable(v, s)) continue; const w = route(v, s); if (w) { side = s; way = w; break; } }
     if (!side) { world.hud.toast('No room to open a door'); return false; }
     const fpWas = p.fp; if (fpWas) p.setFirstPerson(false);
     p.aiming = false; p.weapons.scoped = false; world.hud.scope?.(false); char.group.visible = true;
@@ -135,12 +145,12 @@ export function makeDoors(G, world, p, char, hooks) {
     if (MOVE_KEYS.some((k) => I.pressed(k)) || I.padHit?.('LStick') || Math.hypot(v.pos.x - X.at.x, v.pos.z - X.at.z) > 0.6 || Math.abs(v.speed) > 2.5 || X.age > 7) { cancel(); return; }
     const last = X.wi === X.way.length - 1, q = X.way[X.wi]; v.toWorld(q[0], 0, q[1], tmp);
     const dx = tmp.x - p.pos.x, dz = tmp.z - p.pos.z, d = Math.hypot(dx, dz);
-    if (d < (last ? 0.07 : 0.4)) {
+    if (d < (last ? 0.08 : 0.4)) {
       if (!last) { X.wi++; X.best = 1e9; return; }
       X.phase = 'door'; X.t = 0; X.from = toLocal(v, p.pos.x, p.pos.z); X.yaw0 = angleDelta(v.heading, char.heading);
       if (v.isTraffic) { v.driver = p; X.jacked = true; }   // somebody else's car: it stops being traffic the moment he has the handle
       else if (v.isPolice) v.driver = p;                    // a police car: police.js lets go of it the moment he has the handle
-      X.door0 = v.doorAngle?.(side) || 0;                   // (a door left open, as officers leave theirs, opens on from there)
+      X.door0 = v.doorAngle?.(X.side) || 0;                 // (a door left open, as officers leave theirs, opens on from there)
       return;
     }
     if (d < X.best - 0.03) { X.best = d; X.stuck = 0; } else if ((X.stuck += dt) > 0.8) { cancel(); return; }
@@ -151,7 +161,8 @@ export function makeDoors(G, world, p, char, hooks) {
     p.pos.x += (dx / d) * stepLen; p.pos.z += (dz / d) * stepLen;
     circ.x = p.pos.x; circ.z = p.pos.z; G.collision.resolveCircle(circ, 0.3, { y: p.pos.y, height: 1.8 }); p.pos.x = circ.x; p.pos.z = circ.z;
     p.pos.y = damp(p.pos.y, G.groundY(p.pos.x, p.pos.z), 18, dt);
-    char.heading += angleDelta(char.heading, last && d < 0.9 ? v.heading : p.moveHeading) * Math.min(1, dt * 10);
+    const targetYaw = last && d < 0.7 ? v.heading - X.sg * 0.42 : p.moveHeading;
+    char.heading += angleDelta(char.heading, targetYaw) * Math.min(1, dt * 10);
     const rel = angleDelta(char.heading, p.moveHeading);
     char.setMotion({ speed: p.speed * Math.cos(rel), strafe: p.speed * Math.sin(rel), aiming: false, pitch: p.pitch });
     p.stepAcc += p.speed * dt; if (p.stepAcc > (p.speed > 5 ? 1.15 : 0.72)) { p.stepAcc = 0; G.events.emit('footstep', { pos: p.pos, wet: true, run: p.speed > 5 }); }
@@ -217,67 +228,94 @@ export function makeDoors(G, world, p, char, hooks) {
   const _fa = new THREE.Vector3(), _fb = new THREE.Vector3(), _fc = new THREE.Vector3();
 
   function doorIn(X, dt) {
-    const v = X.v, sg = X.sg, side = X.side, P = pts(v, sg), t = (X.t += dt), hand = sg > 0 ? 'R' : 'L', inner = sg > 0 ? 'L' : 'R';
-    const nearLeg = sg > 0 ? 'R' : 'L', farLeg = sg > 0 ? 'L' : 'R', up = v.doorInfo.hinge === 'up', I = IN;
-    if (t < I.reach && (MOVE_KEYS.some((k) => G.input.pressed(k)) || G.input.padHit?.('LStick'))) { cancel(); return; }
-    const T2 = I.leg2 + (side === 'R' ? I.slide : 0), end = Math.max(T2, I.leg2 + I.close) + I.tail;
-    // the door: opened by the hand on its handle, pulled shut from inside once he is in
-    // (an upward door is taken by its pull as he lowers himself in and comes down with him to where the far leg still
-    // passes under it, then shut once that leg is in; a side door is pulled shut from the seat)
-    const ang = t < I.leg1 ? mix(X.door0 || 0, DOOR_OPEN, ease(seg(t, I.reach, I.open)))
-      : up && t < I.leg2 - 0.05 ? DOOR_OPEN - (DOOR_OPEN - 0.8) * ease(seg(t, I.leg1 + 0.1, I.sit - 0.05))
-      : t < I.leg2 - 0.05 ? DOOR_OPEN : (up ? 0.8 : DOOR_OPEN) * (1 - ease(seg(t, I.leg2 - 0.05, I.leg2 - 0.05 + I.close)));
+    const v = X.v, sg = X.sg, side = X.side, t = (X.t += dt);
+    const hand = sg > 0 ? 'R' : 'L', inner = sg > 0 ? 'L' : 'R';
+    const hIdx = sg > 0 ? 1 : 0, iIdx = 1 - hIdx;
+    const up = v.doorInfo.hinge === 'up';
+    if (t < 0.36 && (MOVE_KEYS.some((k) => G.input.pressed(k)) || G.input.padHit?.('LStick'))) { cancel(); return; }
+
+    const clip = CAR_CLIPS['car_enter_' + side];
+    sampleCarClip(clip, t, _dp);
+
+    // Door angle follows the Blender curve (upward doors open slightly narrower as he ducks in)
+    const dMax = up && t > 1.0 && t < 1.92 ? 0.85 * DOOR_OPEN : DOOR_OPEN;
+    const ang = t < 1.92 ? Math.max(X.door0 || 0, _dp.door * dMax) : _dp.door * dMax;
     drop(v, side); v.setDoor(side, ang);
-    if (!X.snd && t >= I.reach) { X.snd = 1; G.audio?.play('car_door_open', { pos: v.pos }); }
-    if (X.snd === 1 && t >= I.leg2 - 0.05 + I.close) { X.snd = 2; G.audio?.play('car_door_close', { pos: v.pos }); }
-    if (X.jacked && !X.out && t >= I.open) { X.out = true; hooks.jacked(v, side); }
-    // the body: to the handle (A), out of the door's way (A2: a side-hinged door swings through where he stood), to the
-    // opening (B) turned a little in; the near leg over the sill into the footwell; down into the seat and in under the
-    // roof (the root to the seat, C); the other leg in; facing ahead
-    const A2 = up ? [P.A[0] + sg * 0.02, P.A[1] + 0.06] : P.A2, Bq = [sg * (P.g.W2 + 0.22), P.B[1] - 0.02], yB = -sg * 0.3, E = [P.C[0] + sg * 0.38, P.C[1] + 0.12];   // (E: the seat's front outer edge's outer edge, where he sits first while the far leg is still out)
-    let q, yaw = 0, seat = 0, bend = 0;
-    // the feet: from the moment he is at the handle they are his to place (where they stand, exactly; bending to the
-    // handle does not move them): a side door sends him a step back out of its swing, then two steps into the opening
-    if (!X.s0) { X.s0 = ankleOf(nearLeg, new THREE.Vector3()); X.s1 = ankleOf(farLeg, new THREE.Vector3()); X.a0 = up ? X.s0 : stance(v, A2, -sg * 0.2, false, new THREE.Vector3()); X.a1 = up ? X.s1 : stance(v, A2, -sg * 0.2, true, new THREE.Vector3()); X.b0 = stance(v, Bq, yB, false, new THREE.Vector3()); X.b1 = stance(v, Bq, yB, true, new THREE.Vector3()); }
-    if (t < I.open) {
-      const s0 = ease(seg(t, 0, I.turn));
-      q = lerp2(lerp2(X.from, P.A, s0), A2, ease(seg(t, up ? I.reach + 0.1 : I.reach - 0.05, I.open - 0.1))); yaw = X.yaw0 * (1 - s0) - sg * 0.2 * s0;
-      if (X.bendH == null) { v.doorPoint(side, 'handle', tmp2); X.bendH = clamp(0.75 + (0.6 - (tmp2.y - G.groundY(tmp2.x, tmp2.z))) * 5, 0.3, 1.1); }   // (lower handles, deeper)
-      bend = X.bendH * ease(seg(t, 0.0, I.reach - 0.12)) * (1 - ease(seg(t, I.reach + 0.15, I.open)));   // (bent to a handle at hip height)
-      if (X.s0) { const w = ease(seg(t, 0, 0.1)), k = seg(t, up ? I.reach + 0.1 : I.reach - 0.05, I.open); setFoot(farLeg, w, stepTo(foot[farLeg], X.s1, X.a1, seg(k, 0.05, 0.5), _fc), 0); setFoot(nearLeg, w, stepTo(foot[nearLeg], X.s0, X.a0, seg(k, 0.5, 0.95), _fc), 0); }
-    } else if (t < I.pocket) {
-      const u = ease(seg(t, I.open, I.pocket)); q = lerp2(A2, Bq, u); yaw = -sg * 0.2 + (yB + sg * 0.2) * u;
-      // two steps into the opening, the near foot first, each set down where it will stand
-      const k = seg(t, I.open, I.pocket);
-      setFoot(nearLeg, 1, stepTo(foot[nearLeg], X.a0, X.b0, seg(k, 0.05, 0.5), _fc), 0); setFoot(farLeg, 1, stepTo(foot[farLeg], X.a1, X.b1, seg(k, 0.5, 0.95), _fc), 0);
-    } else if (t < I.leg1) {
-      q = Bq; yaw = yB; bend = 0.15 * ease(seg(t, I.pocket, I.leg1));
-    } else if (t < I.sit) {
-      const u = seg(t, I.leg1, I.sit); q = lerp2(Bq, E, ease(u)); yaw = yB * (1 - 0.5 * ease(u)); seat = ease(seg(u, 0.05, 1)); bend = 0.15 + 0.3 * Math.sin(Math.PI * Math.min(1, u * 1.1));
-    } else {
-      const u = seg(t, I.sit, I.leg2); q = lerp2(E, P.C, ease(seg(u, 0.2, 1))); yaw = yB * 0.5 * (1 - ease(u)); seat = 1;
-      if (side === 'R') q = lerp2(q, P.D, ease(seg(t, I.leg2, T2)));   // across to the driver's seat
+
+    if (!X.snd && t >= 0.34) { X.snd = 1; G.audio?.play('car_door_open', { pos: v.pos }); }
+    if (X.jacked && !X.out && t >= 0.85) { X.out = true; hooks.jacked(v, side); }
+    if (!X.joltSeat && t >= 1.62) { X.joltSeat = true; v.jolt?.(sg * 0.18, -0.14); }
+    if (X.snd === 1 && t >= 2.38) { X.snd = 2; G.audio?.play('car_door_close', { pos: v.pos }); v.jolt?.(-sg * 0.12, -0.06); }
+
+    // Map Blender clip root from CAR_REF to this vehicle, smoothly blending from X.from/X.yaw0 at entry
+    const s0 = ease(seg(t, 0, 0.20));
+    const qClip = mapRoot(v, sg, up, _dp.root[0], _dp.root[2]);
+    const q = lerp2(X.from, qClip, s0);
+    const yaw = X.yaw0 + angleDelta(X.yaw0, _dp.root[3]) * s0;
+    place(X, q, yaw, _dp.seatW, dt);
+
+    char.carAnim = { clip: clip.name, t, w: ease(seg(t, 0, 0.16)) };
+    char.wheelW = _dp.wheelW;
+
+    // Layer per-car footwell IK so shoes settle on the actual floorpan across sedans, pickups, and supercars
+    const nearSide = sg > 0 ? 'R' : 'L', farSide = sg > 0 ? 'L' : 'R';
+    if (_dp.feet[hIdx] === 2) {
+      seatedAnkle(v, sg, true, _fb);
+      setFoot(nearSide, ease(seg(t, 1.56, 1.72)), _fb, 0, 1);
+    } else foot[nearSide].w = 0;
+    if (_dp.feet[iIdx] === 2) {
+      seatedAnkle(v, sg, false, _fb);
+      setFoot(farSide, ease(seg(t, 1.92, 2.08)), _fb, 0, 1);
+    } else foot[farSide].w = 0;
+
+    // Layer per-car hand IK onto the actual door handle & inner pull
+    const rwHandle = _dp.reach[hIdx] * (up ? 1 - ease(seg(ang, 0.22, 0.5)) : 1);
+    setReach(hand, rwHandle, v.doorPoint(side, 'handle', tmp2));
+    v.doorPoint(side, 'pull', tmp2);
+    char.bones['upperarm' + inner].getWorldPosition(_fa);
+    const reachable = clamp((0.64 * (char.spec?.build?.height ?? 1) - _fa.distanceTo(tmp2)) / 0.1 + 0.5, 0, 1);
+    setReach(inner, _dp.reach[iIdx] * (0.35 + 0.65 * reachable), tmp2);
+
+    if (t >= clip.dur) {
+      v.setDoor(side, 0);
+      if (side === 'R') {
+        // Entered passenger seat: now shift across center console into the driver's seat
+        X.phase = 'shift'; X.t = 0; X.joltShift = false;
+        reach.L.w = reach.R.w = 0; foot.L.w = foot.R.w = 0;
+      } else {
+        p.xfer = null; p.xferCool = G.time.t + 0.45; clearPose();
+        hooks.seat(v); p.camEase = 0.6; if (X.fpWas) p.fp = true;
+      }
     }
-    place(X, q, yaw, seat, dt); char.bend = bend; char.bendSide = up ? sg * 0.35 * ease(seg(t, I.sit - 0.2, I.sit + 0.1)) * (1 - ease(seg(t, I.leg2 + 0.1, I.leg2 + I.close))) : 0;   // (seated, he leans to the upward door he holds)
-    char.wheelW = side === 'R' ? ease(seg(t, I.leg2 + I.slide * 0.5, T2)) : ease(seg(t, I.leg2 - 0.1, I.leg2 + 0.2));
-    // the legs: the near foot from where it stands, over the sill, into the footwell; the far foot stays planted until
-    // he sits, then follows it in; both handed to the seated pose at the end
-    if (t >= I.pocket + 0.05) {
-      const sill = sillTop(v, sg);
-      if (!X.f0) { X.f0 = X.b0 || ankleOf(nearLeg, new THREE.Vector3()); X.f1 = X.b1 || ankleOf(farLeg, new THREE.Vector3()); }
-      const fade = 1;   // (seated, the feet stay on the footwell floor: kept there while he drives, see update)
-      seatedAnkle(v, sg, true, _fb); const k0 = seg(t, I.pocket + 0.05, I.leg1 + 0.1); overSill(v, foot[nearLeg], X.f0, _fb, k0, sill, sg, _fc); setFoot(nearLeg, fade, _fc, sg * 0.25 * (1 - seg(t, I.sit, I.leg2)), ease(seg(k0, 0, 0.3)));
-      seatedAnkle(v, sg, false, _fb); const k1 = seg(t, I.sit - 0.05, I.leg2 - 0.05); overSill(v, foot[farLeg], X.f1, _fb, k1, sill, sg, _fc); setFoot(farLeg, fade, _fc, 0, ease(seg(k1, 0, 0.3)));
+  }
+
+  function shiftIn(X, dt) {
+    const v = X.v, t = (X.t += dt);
+    const clip = CAR_CLIPS.car_shift_R_to_L;
+    sampleCarClip(clip, t, _dp);
+    v.setDoor('R', 0);
+
+    if (!X.joltShift && t >= 0.64) { X.joltShift = true; v.jolt?.(0.11, -0.07); }
+
+    const q = mapRoot(v, 0, false, _dp.root[0], _dp.root[2]);
+    place(X, q, _dp.root[3], 1, dt);
+    char.carAnim = { clip: clip.name, t, w: 1 };
+    char.wheelW = _dp.wheelW;
+    reach.L.w = reach.R.w = 0;
+
+    if (_dp.feet[0] === 2) {
+      seatedAnkle(v, 1, false, _fb);
+      setFoot('L', ease(seg(t, 0.48, 0.62)), _fb, 0, 1);
+    } else foot.L.w = 0;
+    if (_dp.feet[1] === 2) {
+      seatedAnkle(v, 1, true, _fb);
+      setFoot('R', ease(seg(t, 0.70, 0.84)), _fb, 0, 1);
+    } else foot.R.w = 0;
+
+    if (t >= clip.dur) {
+      p.xfer = null; p.xferCool = G.time.t + 0.45; clearPose();
+      hooks.seat(v); p.camEase = 0.6; if (X.fpWas) p.fp = true;
     }
-    // the hands: the handle while the door starts to open (an upward door leaves the hand as it rises past reach),
-    // then from the seat the pull inside it to bring it shut
-    const a = v.doorAngle(side);
-    setReach(hand, ease(seg(t, 0.1, I.reach - 0.08)) * (1 - ease(up ? seg(a, 0.22, 0.5) : seg(a, 0.45, 0.8))) * (t < I.open ? 1 : 0), v.doorPoint(side, 'handle', tmp2));
-    const t0 = up ? I.leg1 - 0.05 : I.leg2 - 0.3, t1 = up ? I.leg1 + 0.2 : I.leg2 - 0.05;
-    v.doorPoint(side, 'pull', tmp2); char.bones['upperarm' + inner].getWorldPosition(_fa);
-    const reachable = clamp((0.62 * (char.spec?.build?.height ?? 1) - _fa.distanceTo(tmp2)) / 0.1 + 0.5, 0, 1);   // (the hand takes the door's pull only once it is within an arm's length: until then it goes toward it)
-    setReach(inner, t > t0 ? ease(seg(t, t0, t1)) * (0.35 + 0.65 * reachable) * (1 - ease(seg(t, I.leg2 + I.close - 0.15, I.leg2 + I.close + 0.05))) : 0, tmp2);
-    if (t >= end) { p.xfer = null; p.xferCool = G.time.t + 0.45; clearPose(); v.setDoor(side, 0); hooks.seat(v); p.camEase = 0.6; if (X.fpWas) p.fp = true; }
   }
 
   // ---- getting out ----------------------------------------------------------------------------------
@@ -286,62 +324,71 @@ export function makeDoors(G, world, p, char, hooks) {
     if (!v.doorInfo) { hooks.unseat(v, true); return true; }
     const side = usable(v, 'L') ? 'L' : usable(v, 'R') ? 'R' : null;
     if (!side) { world.hud.toast('No room to open a door'); return false; }
-    p.xfer = { kind: 'exit', v, side, sg: side === 'L' ? 1 : -1, phase: 'door', t: 0, fpWas: p.fp, age: 0, snd: 0 };
+    p.xfer = { kind: 'exit', v, side, sg: side === 'L' ? 1 : -1, phase: side === 'R' ? 'shift_out' : 'door', t: 0, fpWas: p.fp, age: 0, snd: 0 };
     world.hud.prompt('', null);
     return true;
   }
   function doorOut(X, dt) {
-    const v = X.v, sg = X.sg, side = X.side, P = pts(v, sg), hand = sg > 0 ? 'R' : 'L', inner = sg > 0 ? 'L' : 'R', sl = side === 'R' ? OUT.slide : 0, c = v.controls, O = OUT;
-    const nearLeg = sg > 0 ? 'R' : 'L', farLeg = sg > 0 ? 'L' : 'R', up = v.doorInfo.hinge === 'up';
-    let t = X.t + dt;
+    const v = X.v, sg = X.sg, side = X.side, up = v.doorInfo.hinge === 'up';
+    const c = v.controls;
     if (p.mode === 'car') {
       c.throttle = 0; c.steer = 0; c.brake = 1; c.handbrake = true;
-      if (t - sl >= O.open && Math.abs(v.speed) > 0.3) t = sl + O.open - 1e-3;      // he does not step out of a car that is still rolling
+      if (Math.abs(v.speed) > 0.3) return;   // wait for the car to finish rolling before shifting/opening the door
     }
-    X.t = t; const u = t - sl;                                                           // (time since he turned to the door he is using)
-    const ang = u < O.back ? DOOR_OPEN * ease(seg(u, O.open0, O.open)) : DOOR_OPEN * (1 - ease(seg(u, O.back, O.back + O.close)));
-    drop(v, side); v.setDoor(side, ang);
-    if (!X.snd && u >= O.open0) { X.snd = 1; G.audio?.play('car_door_open', { pos: v.pos }); }
-    if (X.snd === 1 && u >= O.back + O.close) { X.snd = 2; G.audio?.play('car_door_close', { pos: v.pos }); }
-    if (p.mode === 'car' && u >= O.open) { hooks.unseat(v, false); char.stowed = true; if (X.fpWas) p.setFirstPerson(false); p.camEase = 0.6; }   // out of the seat: he is on foot from here
-    // turned to the door, the far leg out over the sill to the ground; up out of the seat over it, ducking under the
-    // roof (the root from the seat C to B); the near leg out beside it; a step back (A2), and the door pushed shut
-    const yB = sg * 0.35, E = [P.C[0] + sg * 0.25, P.C[1]];
-    // where the feet go down: the far one just outside the sill ahead of the seat, the near one beside it (to his right
-    // getting out of a left door); he stands up over the two (Bq)
-    if (!X.g1) { const sc = char.spec?.build?.height ?? 1, h = v.heading + yB; X.g1 = v.toWorld(sg * (P.g.W2 + 0.3), 0, P.C[1] + 0.3, new THREE.Vector3()); X.g1.y = G.groundY(X.g1.x, X.g1.z) + 0.085 * sc; X.g1.h = h + sg * 0.1;
-      X.g2 = X.g1.clone(); X.g2.x -= sg * 0.21 * sc * Math.cos(h); X.g2.z += sg * 0.21 * sc * Math.sin(h); X.g2.y = G.groundY(X.g2.x, X.g2.z) + 0.085 * sc; X.g2.h = h - sg * 0.1;
-      const m = toLocal(v, (X.g1.x + X.g2.x) / 2, (X.g1.z + X.g2.z) / 2); X.Bq = [m[0] - 0.04 * Math.sin(yB), m[1] - 0.04 * Math.cos(yB)]; }
-    const Bq = X.Bq;
-    // (an upward door is shut by its handle, high and forward once it is open: he steps back to stand under it)
-    if (up && !X.A2 && v.doorAngle(side) > DOOR_OPEN * 0.95) { const hl = toLocal(v, ...(() => { v.doorPoint(side, 'handle', tmp2); return [tmp2.x, tmp2.z]; })()); X.A2 = [sg * (P.g.W2 + 0.32), hl[1] - 0.12]; }
-    const A2 = up ? X.A2 || [sg * (P.g.W2 + 0.45), P.C[1] - 0.25] : P.A2;
-    let q, yaw = 0, seat = 1, bend = 0;
-    if (u < O.open) { q = side === 'R' ? lerp2(P.D, P.C, ease(seg(t, 0, O.slide))) : P.C; yaw = yB * 0.4 * ease(seg(u, O.open0, O.open)); }
-    else if (u < O.leg1) { q = lerp2(P.C, E, ease(seg(u, O.open, O.leg1))); yaw = yB * (0.4 + 0.3 * ease(seg(u, O.open, O.leg1))); }
-    else if (u < O.stand) { const k = seg(u, O.leg1, O.stand); q = lerp2(E, Bq, ease(k)); seat = 1 - ease(seg(k, 0.1, 1)); yaw = yB * (0.7 + 0.3 * ease(k)); bend = 0.45 * Math.sin(Math.PI * Math.min(1, k * 1.15)); }
-    else if (u < O.leg2) { q = Bq; seat = 0; yaw = yB; bend = 0.12 * (1 - seg(u, O.stand, O.leg2)); }
-    else if (u < O.back) { const k = ease(seg(u, O.leg2, O.back)); q = lerp2(Bq, A2, k); yaw = yB * (1 - k) - sg * 0.3 * k; seat = 0; }
-    else { q = A2; seat = 0; yaw = -sg * 0.3; bend = 0.85 * ease(seg(u, O.back, O.back + O.close * 0.7)); }   // (following the handle down)
-    if (p.mode === 'car') { v.toWorld(q[0], 0, q[1], tmp); p.pos.set(tmp.x, v.pos.y + seatDy(v), tmp.z); char.heading = v.heading + yaw; char.seatT = 1; }
-    else place(X, q, yaw, seat, dt);
-    char.bend = bend; char.wheelW = side === 'R' ? 1 - ease(seg(t, 0, O.slide * 0.5)) : 1 - ease(seg(u, 0, 0.12));
-    // the legs: from the seated pose, over the sill to where they will stand (beside each other under him at B)
-    if (u < O.back + O.close + O.tail + 1) {
-      const sill = sillTop(v, sg);
-      if (!X.f0) { X.f0 = seatedAnkle(v, sg, false, new THREE.Vector3()); X.f1 = seatedAnkle(v, sg, true, new THREE.Vector3()); X.b0 = X.g1; X.b1 = X.g2; }
-      if (u >= O.leg2 && !X.a0) { X.a0 = stance(v, A2, -sg * 0.3, true, new THREE.Vector3()); X.a1 = stance(v, A2, -sg * 0.3, false, new THREE.Vector3()); }
-      // the far leg out to where it will stand, the near one after it; then a step back with each, the far foot first
-      const fade = 1;   // (held to the end, then handed to the standing clip's foot holding where they stand: see below)
-      if (u < O.leg2) { const k0 = seg(u, O.open - 0.05, O.leg1 + 0.05), k1 = seg(u, O.stand - 0.1, O.leg2); overSill(v, foot[farLeg], seatedAnkle(v, sg, false, X.f0), X.b0, k0, sill, sg, _fc); setFoot(farLeg, 1, _fc, 0, 1 - ease(seg(u, O.leg1, O.stand))); overSill(v, foot[nearLeg], seatedAnkle(v, sg, true, X.f1), X.b1, k1, sill, sg, _fc); setFoot(nearLeg, 1, _fc, 0, 1 - ease(seg(k1, 0.6, 1))); }
-      else { const k = seg(u, O.leg2, O.back); setFoot(farLeg, fade, stepTo(foot[farLeg], X.b0, X.a0, seg(k, 0.0, 0.5), _fc), 0); setFoot(nearLeg, fade, stepTo(foot[nearLeg], X.b1, X.a1, seg(k, 0.45, 0.95), _fc), 0); }
-    } else { foot.L.w = foot.R.w = 0; }
-    // the hands: the pull inside the door as he pushes it open, then (standing) a hand on the door to swing it shut
-    const a = v.doorAngle(side);
-    setReach(inner, u < O.open + 0.1 ? ease(seg(u, 0, 0.14)) * (1 - ease(up ? seg(a, 0.25, 0.55) : seg(a, 0.45, 0.8))) : 0, v.doorPoint(side, 'pull', tmp2));
-    setReach(hand, u > O.back - 0.3 ? ease(seg(u, O.back - 0.3, O.back - 0.02)) * (1 - ease(seg(u, O.back + 0.22, O.back + O.close))) : 0, v.doorPoint(side, up ? 'handle' : 'edge', tmp2).setY(tmp2.y + (up ? 0 : 0.12)));
-    if (u >= O.back + O.close + O.tail) {
-      if (char.anim && X.a0) { const sc = char.spec?.build?.height ?? 1; for (const [lg, P2] of [[farLeg, X.a0], [nearLeg, X.a1]]) plantFoot(char.anim, lg === 'L' ? 0 : 1, P2.x, P2.z, P2.h ?? v.heading, sc); }   // (the standing clip's foot holding takes them where they stand)
+    if (X.phase === 'shift_out') {
+      const t = (X.t += dt), clip = CAR_CLIPS.car_shift_R_to_L;
+      const sampleT = Math.max(0, clip.dur - t);
+      sampleCarClip(clip, sampleT, _dp);
+      const q = mapRoot(v, 0, false, _dp.root[0], _dp.root[2]);
+      v.toWorld(q[0], 0, q[1], tmp);
+      p.pos.set(tmp.x, v.pos.y + seatDy(v), tmp.z);
+      char.heading = v.heading + _dp.root[3];
+      char.seatT = 1;
+      char.carAnim = { clip: clip.name, t: sampleT, w: 1 };
+      reach.L.w = reach.R.w = 0; foot.L.w = foot.R.w = 0;
+      if (t >= clip.dur) { X.phase = 'door'; X.t = 0; }
+      return;
+    }
+
+    const t = (X.t += dt), clip = CAR_CLIPS['car_exit_' + side];
+    sampleCarClip(clip, t, _dp);
+
+    const hand = sg > 0 ? 'R' : 'L', inner = sg > 0 ? 'L' : 'R';
+    const hIdx = sg > 0 ? 1 : 0, iIdx = 1 - hIdx;
+
+    drop(v, side); v.setDoor(side, _dp.door * DOOR_OPEN);
+    if (!X.snd && t >= 0.08) { X.snd = 1; G.audio?.play('car_door_open', { pos: v.pos }); }
+    if (!X.joltOut && t >= 0.85) { X.joltOut = true; v.jolt?.(-sg * 0.12, 0.08); }
+    if (X.snd === 1 && t >= 2.08) { X.snd = 2; G.audio?.play('car_door_close', { pos: v.pos }); v.jolt?.(-sg * 0.10, -0.05); }
+    if (p.mode === 'car' && t >= 0.50) { hooks.unseat(v, false); char.stowed = true; if (X.fpWas) p.setFirstPerson(false); p.camEase = 0.6; }
+
+    const q = mapRoot(v, sg, up, _dp.root[0], _dp.root[2]);
+    if (p.mode === 'car') {
+      v.toWorld(q[0], 0, q[1], tmp);
+      p.pos.set(tmp.x, v.pos.y + seatDy(v), tmp.z);
+      char.heading = v.heading + _dp.root[3];
+      char.seatT = _dp.seatW;
+    } else {
+      place(X, q, _dp.root[3], _dp.seatW, dt);
+    }
+
+    // Fade gently back into idle stance in the final 0.18s
+    const wOut = 1 - ease(seg(t, clip.dur - 0.18, clip.dur));
+    char.carAnim = { clip: clip.name, t, w: wOut };
+    char.wheelW = _dp.wheelW;
+
+    // Layer per-car pull/edge hand IK
+    setReach(inner, _dp.reach[iIdx] * wOut, v.doorPoint(side, 'pull', tmp2));
+    setReach(hand, _dp.reach[hIdx] * wOut, v.doorPoint(side, up ? 'handle' : 'edge', tmp2).setY(tmp2.y + (up ? 0 : 0.12)));
+
+    if (t >= clip.dur) {
+      if (char.anim) {
+        const sc = char.spec?.build?.height ?? 1;
+        for (const [lg, idx] of [['L', 0], ['R', 1]]) {
+          char.bones['foot' + lg].getWorldPosition(_fa);
+          plantFoot(char.anim, idx, _fa.x, _fa.z, char.heading, sc);
+        }
+      }
       p.xfer = null; p.xferCool = G.time.t + 0.45; clearPose(); v.setDoor(side, 0); p.moveHeading = char.heading;
       if (X.fpWas) p.setFirstPerson(true);
     }
@@ -363,7 +410,11 @@ export function makeDoors(G, world, p, char, hooks) {
         if (X.kind === 'enter' && (char.seatT || 0) >= 0.5 && p.alive) { p.xfer = null; clearPose(); hooks.seat(X.v); swing(X.v, X.side, 0); } else cancel();
         return;
       }
-      if (X.kind === 'enter') { if (X.phase === 'walk') walk(X, dt); else doorIn(X, dt); } else doorOut(X, dt);
+      if (X.kind === 'enter') {
+        if (X.phase === 'walk') walk(X, dt);
+        else if (X.phase === 'shift') shiftIn(X, dt);
+        else doorIn(X, dt);
+      } else doorOut(X, dt);
     },
   };
 }

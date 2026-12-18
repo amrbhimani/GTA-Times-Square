@@ -143,7 +143,10 @@ vec3 officeColour(float t) {
 	return t < 0.34 ? vec3(0.84, 0.92, 1.0) : t < 0.64 ? vec3(1.0, 0.93, 0.80) : t < 0.92 ? vec3(1.0, 0.77, 0.50) : vec3(0.74, 1.0, 0.88);
 }
 
+#include "res://shaders/city_coverage.gdshaderinc"
+
 void fragment() {
+	if (city_hidden(FRAGCOORD.xy)) discard;
 	vec3 camPos = INV_VIEW_MATRIX[3].xyz;
 	vec3 toCam = camPos - vW; float d = length(toCam); vec3 V = toCam / d;
 	vec3 N = normalize(vN);

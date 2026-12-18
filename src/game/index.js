@@ -144,7 +144,7 @@ export async function create(G) {
       const sub = wanted.level === 0 ? '' : wanted.seen ? 'Police have eyes on you' : wanted.evading ? 'Out of sight' : '';
       hud.wanted(wanted.level, wanted.evading && !wanted.seen, sub);
       hud.health(player.health / 100);
-      if (player.mode === 'car') { hud.stat(String(Math.round(Math.abs(player.vehicle.speed) * 3.6)), 'km/h'); hud.weapon('', null); } else { const a = player.weapons.ammoText(), w = player.weapons.cur; hud.stat(a[0], a[1]); hud.weapon(w.name, w.id === 'fists' ? null : world.wheel.icons[w.id]); }
+      if (player.mode === 'car') { hud.stat(String(Math.round(Math.abs(player.vehicle.speed) * 2.23694)), 'mph'); hud.weapon('', null); } else { const a = player.weapons.ammoText(), w = player.weapons.cur; hud.stat(a[0], a[1]); hud.weapon(w.name, w.id === 'fists' ? null : world.wheel.icons[w.id]); }
       if (G.time.frame % 3 === 0) {
         const blips = police.units.filter((u) => u.state !== 'leave').map((u) => ({ x: u.v.pos.x, z: u.v.pos.z, kind: 'police' }));
         const mp = mission.markedPos(); if (mp) blips.push({ x: mp.x, z: mp.z, kind: 'target' });
@@ -170,6 +170,7 @@ export async function create(G) {
         cops: police.units.map((u) => ({ x: +u.v.pos.x.toFixed(1), z: +u.v.pos.z.toFixed(1), speed: +u.v.speed.toFixed(1), state: u.state })),
         traffic: world.traffic.cars.map((v) => ({ x: +v.pos.x.toFixed(1), z: +v.pos.z.toFixed(1) })),
         officers: police.officers.length, peds: peds.peds.filter((p) => p.alive).length,
+        physics: G.vehicles.physics?.stats?.() || null,
         placeholders: { vehicles: !!G.vehicles.isPlaceholder, characters: !!G.characters.isPlaceholder },
       };
     },

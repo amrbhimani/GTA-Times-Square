@@ -136,6 +136,7 @@ export function buildTreePits(ctx) {
     ctx.treePits.push({ x, y: G.gradeY(x, z) + H, z, size: SIZE, hole: HOLE });
     ctx.taken.push({ x, z, r: 0.8 });
   };
+  for (const { x, z } of level.surveyedTrees ?? []) pit(x, z);
   for (const s of level.streets) {
     if (level.trees === false || !(s.major || s.id === 'fourth' || s.id === 'alder' || s.id === 'cask')) continue;
     const gap = s.major ? 14.5 : 21;

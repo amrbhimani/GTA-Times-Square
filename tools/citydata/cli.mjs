@@ -7,7 +7,7 @@
 //   pnpm city:build    --region <id>                    normalize the cached data into tiles + region report
 //   pnpm city:validate --region <id>                    data-quality gates (exit 1 on failure)
 //   pnpm city:preview  --region <id>                    plan-view PNG of the region
-//   pnpm city:generate --region <id>                    game content from the validated tiles (the terrain and elevated-roadways assets)
+//   pnpm city:generate --region <id>                    game content from the validated tiles (terrain, playable grid and elevated roadways)
 //   pnpm city          --region <id>                    fetch + build + validate + preview + generate
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +22,7 @@ import { validateRegion } from './lib/validate.mjs';
 import { regionSvg, terrainSvg, lidarSvg, renderPng } from './lib/preview.mjs';
 import { terrainLayers, TERRAIN_INPUTS, HALO, checkTerrainFrame } from './lib/terrain.mjs';
 import { terrainAsset } from './lib/generate.mjs';
+import { gridExtension } from './lib/grid.mjs';
 import { roadwaysAsset } from './lib/roadways.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -61,9 +62,17 @@ function regionOf(regions, frame) {
 }
 
 async function legacyLevel() {
-  const { level } = await import(path.join(ROOT, 'src/data/city.js'));
+  const { FRAME, streets } = await import('../../src/data/districts/midtown_grid.js');
   const nameOf = (id) => AVENUE_NAMES[id] ?? (/^w(\d+)$/.test(id) ? streetName(id.slice(1)) : null);
-  return { AVE: level.grid.AVE, ST: level.grid.ST, bounds: level.bounds, streets: level.streets, nameOf };
+  return { AVE: FRAME.AVE, ST: FRAME.ST, bounds: FRAME.BOUND, streets, nameOf };
+}
+
+async function playableGrid(region, tiles, frameDef) {
+  if (region.gridExtension.base !== 'midtown_grid') throw new Error('Unknown base grid for '+region.id);
+  const { streets: base } = await import('../../src/data/districts/midtown_grid.js');
+  const grid = gridExtension({ region, tiles, frameDef, frameHash:frameHash(frameDef), base });
+  console.log('grid: '+['streets','blocks','lots','trees','green','cells','skipped'].map(k=>k+' '+grid[k].length).join(', '));
+  return grid;
 }
 
 /**
@@ -176,7 +185,10 @@ const commands = {
     for (const k of known) console.log(`  known difference: ${k}`);
     for (const n of notes) console.log(`  note: ${n}`);
     if (failures.length) { console.error(`\nFAILED (${failures.length}):\n${failures.map((f) => `  - ${f}`).join('\n')}`); process.exitCode = 1; }
-    else console.log('all checks passed');
+    else {
+      if (region.gridExtension) await playableGrid(region, tiles, frameDef);
+      console.log('all checks passed');
+    }
   },
 
   async preview() {
@@ -210,7 +222,13 @@ const commands = {
     const hash = frameHash(frameDef);
     const { failures } = validateRegion({ tiles, frameHash: hash, legacy, knownDifferences: region.knownDifferences, terrain: true, lidar: !!registry.rasters?.lidar });
     if (failures.length) throw new Error(`generate: ${region.id} fails ${failures.length} validation check(s); run "pnpm city:validate --region ${region.id}" and fix them first`);
+    const grid = region.gridExtension ? await playableGrid(region, tiles, frameDef) : null;
     const { header, bin, checked } = terrainAsset({ region, tiles, frameDef, frameHash: hash });
+    if (grid) {
+      const file = path.join(ROOT, 'src/data/generated', region.id+'.json');
+      writeFileAtomic(file, stableStringify(grid, 2)+'\n');
+      console.log('wrote '+rel(file));
+    }
     fs.mkdirSync(P.terrainAssets, { recursive: true });
     const binFile = path.join(P.terrainAssets, header.bin), headerFile = path.join(P.terrainAssets, `${region.id}.json`);
     writeFileAtomic(binFile, bin);

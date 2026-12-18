@@ -70,10 +70,14 @@ export async function create(G) {
     }
     return null;
   }
-  const add = (side, face, t, inset, r, parts, heading, col) => {
+  const add = (side, face, t, inset, r, parts, heading, col, kind = null) => {
     const p = spot(side, face, t, inset, r); if (!p) return null;
-    ctx.place(parts, p[0], CH, p[1], heading); ctx.occupy(p[0], p[1], r);
-    if (col) { if (col.r) ctx.circle(p[0], p[1], col.r, CH, CH + col.h); else ctx.box(p[0], p[1], col.w, col.d, heading, CH, CH + col.h); }
+    if (kind) ctx.breakable(kind, parts, p[0], CH, p[1], heading, col);
+    else {
+      ctx.place(parts, p[0], CH, p[1], heading);
+      if (col) { if (col.r) ctx.circle(p[0], p[1], col.r, CH, CH + col.h); else ctx.box(p[0], p[1], col.w, col.d, heading, CH, CH + col.h); }
+    }
+    ctx.occupy(p[0], p[1], r);
     return p;
   };
   const P = {
@@ -143,8 +147,14 @@ export async function create(G) {
   const mer = sides.filter((s) => s.s.major);
   let treeN = 0;
   const pits = Array.isArray(G.street?.treePits) ? G.street.treePits.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z) && treeOk(p.x, p.z)) : null;
-  if (L.trees === false) { /* a level without street trees */ } else if (pits && pits.length) {
-    for (const p of pits) { if (!ctx.free(p.x, p.z, 0.6, 0)) continue; const side = mer.find((s) => Math.sign(p.z - s.s.c) === s.sg) || mer[0]; addTree(ctx, rng.fork('tree' + treeN), treeN++, p.x, yAt(p.x, p.z), p.z, side.toRoad, Math.abs(p.z - side.kerb), false); ctx.occupy(p.x, p.z, 0.8); }
+  if (L.trees === false && !pits?.length) { /* a level without street trees */ } else if (pits && pits.length) {
+    for (const p of pits) {
+      if (!ctx.free(p.x, p.z, 0.6, 0)) continue;
+      const distance = side => Math.abs((side.s.axis === 'x' ? p.z : p.x) - side.kerb);
+      const side = sides.reduce((a,b) => distance(a) < distance(b) ? a : b);
+      addTree(ctx, rng.fork('tree' + treeN), treeN++, p.x, yAt(p.x, p.z), p.z, side.toRoad, distance(side), false);
+      ctx.occupy(p.x, p.z, 0.8);
+    }
   } else {
     for (const side of mer) for (const face of side.faces) for (let t = face[0] + 5.5 + (side.sg > 0 ? 4 : 0); t < face[1] - 4; t += 14) {
       const p = spot(side, face, t, 1.0, 0.8); if (!p) continue;
@@ -166,8 +176,8 @@ export async function create(G) {
     }
     for (let z = PK.minZ + 20; z < PK.maxZ - 14; z += r.range(15, 22)) {
       if (!free(z)) continue;
-      const x = es.x1 - 0.55; ctx.place(P.bench, x, CH, z, -PI / 2); ctx.box(x, z, 1.85, 0.62, -PI / 2, CH, CH + 0.9); ctx.occupy(x, z, 1.0);
-      if (r.chance(0.3)) { const bx = es.x1 - 0.5, bzz = z + 1.8; ctx.place(P.bin, bx, CH, bzz, r() * 6); ctx.circle(bx, bzz, 0.3, CH, CH + 1.1); ctx.occupy(bx, bzz, 0.4); }
+      const x = es.x1 - 0.55; ctx.breakable('bench', P.bench, x, CH, z, -PI / 2, { w: 1.85, d: 0.62, h: 0.9 }); ctx.occupy(x, z, 1.0);
+      if (r.chance(0.3)) { const bx = es.x1 - 0.5, bzz = z + 1.8; ctx.breakable('bin', P.bin, bx, CH, bzz, r() * 6, { r: 0.3, h: 1.1 }); ctx.occupy(bx, bzz, 0.4); }
     }
   }
 
@@ -177,35 +187,47 @@ export async function create(G) {
     const r = rng.fork('face' + side.key + face[0]), len = face[1] - face[0], major = !!side.s.major, fr = side.faceRoad, fs = fr + PI, along = fr + PI / 2;
     const core = Math.abs((face[0] + face[1]) / 2) < 95;
     faceN++;
-    if (faceN % 2 === 0) add(side, face, face[0] + 8 + r.range(0, 3), 0.55, 0.3, P.hydrant, fr + r.range(-0.3, 0.3), { r: 0.17, h: 0.8 });
-    if (major || r.chance(0.6)) add(side, face, face[0] + 2.6, 0.75, 0.42, P.bin, r() * 6, { r: 0.3, h: 1.1 });
-    if (major) add(side, face, face[1] - 2.8, 0.75, 0.42, P.bin, r() * 6, { r: 0.3, h: 1.1 });
-    if (r.chance(major ? 0.75 : 0.35)) add(side, face, face[1] - 5.2, 0.9, 0.7, P.cabinet, fs, { w: 0.9, d: 0.56, h: 1.45 });
+    if (faceN % 2 === 0) add(side, face, face[0] + 8 + r.range(0, 3), 0.55, 0.3, P.hydrant, fr + r.range(-0.3, 0.3), { r: 0.17, h: 0.8 }, 'hydrant');
+    if (major || r.chance(0.6)) add(side, face, face[0] + 2.6, 0.75, 0.42, P.bin, r() * 6, { r: 0.3, h: 1.1 }, 'bin');
+    if (major) add(side, face, face[1] - 2.8, 0.75, 0.42, P.bin, r() * 6, { r: 0.3, h: 1.1 }, 'bin');
+    if (r.chance(major ? 0.75 : 0.35)) add(side, face, face[1] - 5.2, 0.9, 0.7, P.cabinet, fs, { w: 0.9, d: 0.56, h: 1.45 }, 'cabinet');
     if (major || (core && r.chance(0.5))) { // a huddle of paper boxes
       const n = r.int(2, 3), t = face[0] + 5 + r.range(0, 1);
-      for (let i = 0; i < n; i++) add(side, face, t + i * 0.58, 0.8 + r.range(-0.04, 0.04), 0.27, r.pick(P.papers), fs + r.range(-0.06, 0.06), { w: 0.5, d: 0.44, h: 1.2 });
+      for (let i = 0; i < n; i++) add(side, face, t + i * 0.58, 0.8 + r.range(-0.04, 0.04), 0.27, r.pick(P.papers), fs + r.range(-0.06, 0.06), { w: 0.5, d: 0.44, h: 1.2 }, 'papers');
     }
     if (side.s.parking && side.s.parking.length && !side.s.noParking) {
-      if (major && core) { for (let t = face[0] + 7.5; t < face[1] - 6; t += 6.6) add(side, face, t, 0.45, 0.12, P.meter, fs, { r: 0.05, h: 1.4 }); }
-      else add(side, face, face[0] + len * 0.5 + r.range(-4, 4), 0.7, 0.4, P.pay, fs, { w: 0.42, d: 0.32, h: 1.45 });
+      if (major && core) { for (let t = face[0] + 7.5; t < face[1] - 6; t += 6.6) add(side, face, t, 0.45, 0.12, P.meter, fs, { r: 0.05, h: 1.4 }, 'meter'); }
+      else add(side, face, face[0] + len * 0.5 + r.range(-4, 4), 0.7, 0.4, P.pay, fs, { w: 0.42, d: 0.32, h: 1.45 }, 'pay');
     }
-    if (major || r.chance(0.4)) { const n = major ? 2 : 1; for (let i = 0; i < n; i++) add(side, face, face[0] + len * (n === 2 ? 0.3 + i * 0.4 : 0.6) + r.range(-2, 2), 0.95, 0.95, P.bench, fs, { w: 1.85, d: 0.62, h: 0.9 }); }
+    if (major || r.chance(0.4)) { const n = major ? 2 : 1; for (let i = 0; i < n; i++) add(side, face, face[0] + len * (n === 2 ? 0.3 + i * 0.4 : 0.6) + r.range(-2, 2), 0.95, 0.95, P.bench, fs, { w: 1.85, d: 0.62, h: 0.9 }, 'bench'); }
     if (r.chance(major ? 0.7 : 0.4)) { // bike racks with a locked bike or two
       const t = face[0] + len * r.range(0.15, 0.85), n = r.int(2, 3);
       for (let i = 0; i < n; i++) {
-        const p = add(side, face, t + i * 1.15, 0.85, 0.45, P.rack, along, { w: 0.8, d: 0.08, h: 0.85 });
-        if (p && r.chance(0.42)) { const o = r.pick([-1, 1]) * 0.12, dx = side.s.axis === 'x' ? 0 : o, dz = side.s.axis === 'x' ? o : 0; ctx.placeM(r.pick(P.bikes), xf(p[0] + dx, CH, p[1] + dz, 0, along + (r.chance(0.5) ? PI / 2 : -PI / 2), 0.09 * Math.sign(o) * (side.s.axis === 'x' ? 1 : -1))); }
+        const hasBike = r.chance(0.42);
+        if (!hasBike) { add(side, face, t + i * 1.15, 0.85, 0.45, P.rack, along, { w: 0.8, d: 0.08, h: 0.85 }, 'rack'); continue; }
+        const p = spot(side, face, t + i * 1.15, 0.85, 0.45);
+        if (p) {
+          const bi = r.int(0, P.bikes.length - 1), sg = r.pick([-1, 1]), flip = r.chance(0.5) ? 1 : -1;
+          const bParts = cached(`rack_b_${bi}_${sg}_${flip}`, () => {
+            const C = new ctx.PartsClass();
+            C.sub(P.rack);
+            C.sub(P.bikes[bi], xf(0, 0, sg * 0.12, 0, flip * PI / 2, 0.09 * sg));
+            return C;
+          });
+          ctx.breakable('rack', bParts, p[0], CH, p[1], along, { w: 0.8, d: 0.08, h: 0.85 });
+          ctx.occupy(p[0], p[1], 0.45);
+        }
       }
     }
-    if (major) for (const f of [0.5, 0.52]) { const p = add(side, face, face[0] + len * f + (f > 0.5 ? 1.75 : 0), 0.85, 0.8, r.pick(P.planters), fr, { w: 1.5, d: 0.62, h: 0.6 }); if (p) ctx.leafDrift(r, p[0], CH, p[1], 6, 1.4, 1.0); }
+    if (major) for (const f of [0.5, 0.52]) { const p = add(side, face, face[0] + len * f + (f > 0.5 ? 1.75 : 0), 0.85, 0.8, r.pick(P.planters), fr, { w: 1.5, d: 0.62, h: 0.6 }, 'planter'); if (p) ctx.leafDrift(r, p[0], CH, p[1], 6, 1.4, 1.0); }
   }
 
   // ---- one-offs ---------------------------------------------------------------------------------
-  if (downtown) { const side = sides.find((s) => s.key === 'meridian-1'), face = side.faces.find((f) => f[0] === 10) || side.faces[2]; add(side, face, 13.2, 0.8, 0.4, P.post, side.faceRoad + PI, { w: 0.56, d: 0.54, h: 1.25 }); }
-  if (downtown) { const side = sides.find((s) => s.key === 'cask-1'), face = side.faces[1]; if (face) add(side, face, face[1] - 9, 0.8, 0.4, P.post, side.faceRoad + PI, { w: 0.56, d: 0.54, h: 1.25 }); }
+  if (downtown) { const side = sides.find((s) => s.key === 'meridian-1'), face = side.faces.find((f) => f[0] === 10) || side.faces[2]; add(side, face, 13.2, 0.8, 0.4, P.post, side.faceRoad + PI, { w: 0.56, d: 0.54, h: 1.25 }, 'post'); }
+  if (downtown) { const side = sides.find((s) => s.key === 'cask-1'), face = side.faces[1]; if (face) add(side, face, face[1] - 9, 0.8, 0.4, P.post, side.faceRoad + PI, { w: 0.56, d: 0.54, h: 1.25 }, 'post'); }
   // by the store door: bundled papers against the wall, a sandwich board out of the doorway
   if (downtown) { ctx.place(P.news[0], door.x + 1.55, CH, door.z + 0.34, 0.15); ctx.place(P.news[1], door.x + 2.05, CH, door.z + 0.3, -0.2); }
-  if (downtown) ctx.place(P.aframes[0], door.x - 2.9, CH, door.z + 1.25, PI / 2 + 0.2); if (downtown) ctx.circle(door.x - 2.9, door.z + 1.25, 0.3, CH, CH + 1);   // (clear of the bus shelter: 2.5 m to walk past both)
+  if (downtown) ctx.breakable('aframe', P.aframes[0], door.x - 2.9, CH, door.z + 1.25, PI / 2 + 0.2, { r: 0.3, h: 1 });   // (clear of the bus shelter: 2.5 m to walk past both)
 
   // ---- bollards on the corners -----------------------------------------------------------------
   for (const it of L.intersections) for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const [a, b] of [[1.15, 1.15], [0.62, 2.75], [2.75, 0.62]]) {
@@ -213,7 +235,7 @@ export async function create(G) {
     let ok = true; for (let i = 0; i < path.length - 1; i++) if (segDist(x, z, path[i], path[i + 1]) < 0.75) ok = false;
     for (let i = 0; i < avoid.length; i += 2) if (Math.hypot(x - avoid[i], z - avoid[i + 1]) < 0.7) ok = false;
     if (!ok) continue;
-    ctx.place(P.bollard, x, CH, z, 0); ctx.circle(x, z, 0.09, CH, CH + 0.9);
+    ctx.breakable('bollard', P.bollard, x, CH, z, 0, { r: 0.09, h: 0.9 });
   }
 
   // ---- outside the shops: cafe barriers and sandwich boards ------------------------------------
@@ -226,14 +248,14 @@ export async function create(G) {
       const z = wz + out * 1.95; let ok = true;
       for (const dx of [-2.1, 0, 2.1]) if (!clear(cx + dx, z, 0.9)) ok = false;
       if (ok) {
-        for (const dx of [-1.05, 1.05]) { ctx.place(P.cafe, cx + dx + 1.2, CH, z, out > 0 ? 0 : PI); ctx.box(cx + dx + 1.2, z, 2.0, 0.1, 0, CH, CH + 0.95); ctx.occupy(cx + dx + 1.2, z, 1.0); }
-        ctx.place(P.cafe, cx - 0.85, CH, z - out * 0.95, PI / 2); ctx.box(cx - 0.85, z - out * 0.95, 0.1, 2.0, 0, CH, CH + 0.95);
-        ctx.place(r.pick(P.planters), cx + 3.4, CH, wz + out * 0.5, out > 0 ? 0 : PI); ctx.box(cx + 3.4, wz + out * 0.5, 1.5, 0.62, 0, CH, CH + 0.6);
+        for (const dx of [-1.05, 1.05]) { ctx.breakable('cafe', P.cafe, cx + dx + 1.2, CH, z, out > 0 ? 0 : PI, { w: 2.0, d: 0.1, h: 0.95 }); ctx.occupy(cx + dx + 1.2, z, 1.0); }
+        ctx.breakable('cafe', P.cafe, cx - 0.85, CH, z - out * 0.95, PI / 2, { w: 2.0, d: 0.1, h: 0.95 });
+        ctx.breakable('planter', r.pick(P.planters), cx + 3.4, CH, wz + out * 0.5, out > 0 ? 0 : PI, { w: 1.5, d: 0.62, h: 0.6 });
       }
     } else if (r.chance(0.55)) {
       // (on the west side's 4 m pavements the board stands closer to the shop, so 2.5 m stay clear beside the kerb furniture)
       const x = cx + r.pick([-1, 1]) * r.range(1.8, 2.6), z = wz + out * r.range(0.8, 1.2) * (lot.district === 'west_side' ? 0.62 : 1);
-      if (clear(x, z, 2.9)) { ctx.place(r.pick(P.aframes), x, CH, z, PI / 2 + r.range(-0.4, 0.4)); ctx.circle(x, z, 0.3, CH, CH + 1); ctx.occupy(x, z, 0.5); }
+      if (clear(x, z, 2.9)) { ctx.breakable('aframe', r.pick(P.aframes), x, CH, z, PI / 2 + r.range(-0.4, 0.4), { r: 0.3, h: 1 }); ctx.occupy(x, z, 0.5); }
     }
   }
 
@@ -251,7 +273,7 @@ export async function create(G) {
     if (r.chance(0.35)) { // a cone someone left where the gutter floods
       const t = face[0] + r.range(6, face[1] - face[0] - 6), [x, z] = side.at(t, -r.range(0.3, 0.7));
       const wet = G.mats?.puddleAt ? G.mats.puddleAt(x, z) : 0;
-      if (wet > 0.15 || r.chance(0.5)) ctx.place(P.cone, x, 0, z, r() * 6);
+      if (wet > 0.15 || r.chance(0.5)) ctx.breakable('cone', P.cone, x, 0, z, r() * 6);
     }
   }
 

@@ -199,12 +199,16 @@ export function makeTraffic(G, world) {
     if (v.group) { v.group.visible = true; v.group.traverse((o) => { if (o.isMesh && o.userData.trafficCast) o.castShadow = true; }); }
   }
   // Struck by something: hand the car to the driving physics with the velocity it was given, brakes on.
-  function crash(t) {
+  // handedOver: Jolt already converted the car to dynamic and solved the hit, so keep its velocity intact.
+  function crash(t, handedOver = false) {
     const v = t.v, s = v.shove, sh = Math.sin(t.h), ch = Math.cos(t.h);
     release(t);
-    const wx = sh * t.speed + (s ? s.vx : 0), wz = ch * t.speed + (s ? s.vz : 0);
-    v.shove = null; v.parked = false;
-    if (v.ph) { v.ph.vx = sh * wx + ch * wz; v.ph.vy = ch * wx - sh * wz; v.ph.r = s ? s.w : 0; }
+    v.shove = null;
+    if (!handedOver) {
+      const wx = sh * t.speed + (s ? s.vx : 0), wz = ch * t.speed + (s ? s.vz : 0);
+      v.parked = false;
+      if (v.ph) { v.ph.vx = sh * wx + ch * wz; v.ph.vy = ch * wx - sh * wz; v.ph.r = s ? s.w : 0; }
+    }
     v.controls.throttle = 0; v.controls.steer = 0; v.controls.brake = 0.8; v.controls.handbrake = false;
     v.lights?.({ brake: true, hazard: true });
     wrecks.push({ v, t: 0 });
@@ -406,8 +410,10 @@ export function makeTraffic(G, world) {
         const t = recs[i], v = t.v;
         // the player has taken this car: it is theirs now
         if (v.driver || pl.vehicle === v) { release(t); recs.splice(i, 1); cars.splice(i, 1); continue; }
+        // already handed over by Jolt physics before a collision: release without applying a second push
+        if (!v.parked) { crash(t, true); info.crashed++; recs.splice(i, 1); cars.splice(i, 1); continue; }
         // struck: a nudge is shrugged off, anything harder ends the journey
-        if (v.shove) { if (Math.hypot(v.shove.vx, v.shove.vz) > 0.5) { crash(t); info.crashed++; recs.splice(i, 1); cars.splice(i, 1); continue; } v.shove = null; }
+        if (v.shove) { if (Math.hypot(v.shove.vx, v.shove.vz) > 0.5) { crash(t, false); info.crashed++; recs.splice(i, 1); cars.splice(i, 1); continue; } v.shove = null; }
         let keep = true;
         try { keep = drive(t, dt); } catch (e) { info.warn = String(e && e.stack || e); console.warn('[traffic] ' + (e && e.message || e)); keep = false; }
         if (!keep) { removeAt(i); info.left++; }
@@ -416,7 +422,9 @@ export function makeTraffic(G, world) {
       for (let i = wrecks.length - 1; i >= 0; i--) {
         const w = wrecks[i]; w.t += dt;
         if (w.v.driver || pl.vehicle === w.v) { wrecks.splice(i, 1); continue; }
-        if (!w.rest && w.t > 1.5 && Math.abs(w.v.speed) < 0.15) { w.v.parked = true; w.rest = true; }   // at rest: no longer simulated
+        const sp = w.v.vel ? Math.hypot(w.v.vel.x, w.v.vel.z) : Math.abs(w.v.speed);
+        const yr = Math.abs(w.v.ph?.r || 0);
+        if (!w.rest && w.t > 1.5 && sp < 0.15 && yr < 0.15) { w.v.parked = true; w.rest = true; }   // at rest: no longer simulated
         if (w.t > 12 && (w.t * 2 | 0) !== ((w.t - dt) * 2 | 0) && Math.hypot(w.v.pos.x - pl.pos.x, w.v.pos.z - pl.pos.z) > 50 && !seen(w.v.pos.x, w.v.pos.z)) { G.vehicles.remove(w.v); wrecks.splice(i, 1); }
       }
       if (ROAM && (G.time.frame % 30) === 11) {

@@ -1,6 +1,6 @@
 {
   "bin": "midtown_west.bin",
-  "binSha256": "4f361f8b7e60aa00684c151f81affaa89ebf5d2bd49d209a1f1f675bf1858a31",
+  "binSha256": "2d7af6c1eb7716768e5f7798e567415820e2ddadc0da9096d0fb3fd1ee84523a",
   "cellM": 4,
   "cols": 532,
   "encoding": "int16le-cm",
@@ -31,7 +31,7 @@
     "tukeyM": 2
   },
   "region": "midtown_west",
-  "rows": 169,
+  "rows": 209,
   "schemaVersion": 1,
   "sources": {
     "elevation": {
@@ -56,8 +56,8 @@
   "stats": {
     "maxYM": 5.44,
     "minYM": -16.53,
-    "noDataNodes": 14334
+    "noDataNodes": 18034
   },
   "x0": -1792,
-  "z0": -332
+  "z0": -492
 }

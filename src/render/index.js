@@ -240,7 +240,16 @@ export async function create(G, canvas) {
   // were only hidden. Prepare the initial scene during loading. After that, watch for objects
   // being attached so a new car or character can be prepared without walking the entire city.
   const wu = { on: !G.testMode && P.warm !== '0', registered: [], extras: null, watched: new WeakSet(), seen: new WeakSet(), fresh: [], waiting: [], hidden: [], built: 0, held: 0, primed: false, compileMs: 0, uploaded: 0, gscene: new THREE.Scene(), blank: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }) };
-  const warmProxy = { traverse(fn) { for (let i = 0; i < wu.fresh.length; i++) fn(wu.fresh[i]); }, traverseVisible() {} };
+  // Compile one representative of each streaming shader during the loading
+  // screen, without queuing the distant meshes for upload.
+  const programs = [];
+  const warmProxy = {
+    traverse(fn) {
+      for (const o of wu.fresh) fn(o);
+      for (const o of programs) fn(o);
+    },
+    traverseVisible() {},
+  };
   const drawable = (o) => (o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material;
   const progReady = (m) => { const p = renderer.properties.get(m).currentProgram; return !p || p.isReady(); };
   const matsReady = (o) => (Array.isArray(o.material) ? o.material.every(progReady) : progReady(o.material));
@@ -252,6 +261,23 @@ export async function create(G, canvas) {
     for (const child of o.children) watchObject(child);
   }
   function watchChild(event) { watchObject(event.child); }
+  function uploadCell(geometries) {
+    const previous = renderer.getRenderTarget();
+    try {
+      for (const geometry of geometries) {
+        const m = new THREE.Mesh(geometry, wu.blank);
+        m.frustumCulled = false;
+        wu.gscene.add(m);
+      }
+      if (!wu.gscene.children.length) return;
+      wu.uploaded += wu.gscene.children.length;
+      renderer.setRenderTarget(profRT);
+      renderer.render(wu.gscene, profCam);
+    } finally {
+      wu.gscene.clear();
+      renderer.setRenderTarget(previous);
+    }
+  }
   function warmScan() {
     const before = renderer.info.programs ? renderer.info.programs.length : 0;
     if (!wu.primed && (window.__frames < 3 || G.assets?.pending > 0)) return;
@@ -267,6 +293,7 @@ export async function create(G, canvas) {
       const t0 = performance.now();
       try {
         const materials = renderer.compile(warmProxy, camera, scene);
+        programs.length = 0;
         // their textures too: a canvas drawn at load and first shown in play is otherwise uploaded in that frame
         for (const m of materials) {
           if (!m) continue;
@@ -276,17 +303,14 @@ export async function create(G, canvas) {
         // ...and their geometry: vertex buffers are uploaded by the first draw that uses them, so every mesh
         // that is hidden right now is drawn once, colourless, into a 4x4 target by a camera that sees nothing
         // (a weapon model built at load used to be uploaded in the frame it was first held).
-        wu.gscene.clear();
         const uploaded = new Set();
         for (const o of wu.fresh) {
           if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) continue;
           let shown = true; for (let q = o; q; q = q.parent) if (!q.visible) { shown = false; break; }
           if (shown && o.parent) continue;   // (a prewarm() mesh has no parent: draw it too)
-          if (uploaded.has(o.geometry)) continue;
           uploaded.add(o.geometry);
-          const m = new THREE.Mesh(o.geometry, wu.blank); m.frustumCulled = false; wu.gscene.add(m);
         }
-        if (wu.gscene.children.length) { wu.uploaded += wu.gscene.children.length; renderer.setRenderTarget(profRT); renderer.render(wu.gscene, profCam); wu.gscene.clear(); }
+        uploadCell(uploaded);
       } catch (e) { /* the frame itself will build them */ }
       wu.compileMs = Math.max(wu.compileMs, performance.now() - t0);
       renderer.setRenderTarget(rt);
@@ -297,7 +321,7 @@ export async function create(G, canvas) {
     for (let i = wu.waiting.length - 1; i >= 0; i--) {
       const w = wu.waiting[i];
       if (window.__frames > w.until || matsReady(w.o)) { wu.waiting.splice(i, 1); continue; }
-      if (w.o.visible) { w.o.visible = false; wu.hidden.push(w.o); wu.held++; }
+      if (w.o.visible && !w.o.userData.lodCell) { w.o.visible = false; wu.hidden.push(w.o); wu.held++; }
     }
   }
   // Things first drawn in the middle of play that the scene does not hold at load, prepared with the prime:
@@ -474,6 +498,10 @@ export async function create(G, canvas) {
     // false until the load-time prime has run (main.js waits for it before reporting ready); true when there is none
     warmed: !(!G.testMode && P.warm !== '0'),
     // a mesh (not in the scene) whose programs and buffers should be prepared at load with everything else
+    uploadCell,
+    prepareProgram(object, material) {
+      if (wu.on) programs.push(Object.assign(Object.create(object), { material }));
+    },
     prewarm(object) { if (object && wu.on) { object.frustumCulled = false; wu.registered.push(object); } },
     async finishWarmup() {
       // Wait once, behind the loading screen, for the submitted uploads and first draws to finish.
@@ -564,7 +592,8 @@ export async function create(G, canvas) {
         while (parent && parent !== scene && parent.visible) parent = parent.parent;
         if (parent === scene) effectScene.children.push(effect);
       }
-      if (effectScene.children.length) {
+      const accents = view ? null : G.fx?.accents;
+      if (effectScene.children.length || accents?.stats.active) {
         // The effects already have world matrices. This draw list borrows the live objects without
         // reparenting them or visiting every building again. Their shaders use their own lighting.
         // the effects alone, unshifted (they are laid over the output, not gathered), over the scene's depth
@@ -581,6 +610,7 @@ export async function create(G, canvas) {
         renderer.render(effectScene, camera);
         if (pxU) pxU.value = px0;
         transient.drawn = renderer.info.render.calls > c0;
+        if (accents?.draw(camera)) transient.drawn = true;
         camera.layers.mask = mask; renderer.autoClear = ac; renderer.setClearColor(_cc, ca);
       }
       if (split) camera.layers.enable(TRANSIENT_LAYER);

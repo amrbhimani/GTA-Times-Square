@@ -32,7 +32,14 @@ const JUMP_LAND_PHASE = 0.5; // left push, right touchdown
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 function newState(s, g) {
-  return { idleT: s.seed * 2.3, still: 0, tr: null, legYaw: 0, back: 0, standYaw: g ? g.rotation.y : 0, yawOff: 0, tilt: .04, jumpW: 0, jumpPh: null, jumpClip: null, jumpX: 0, jumpMirror: false, cw: [1, 1], feet: [0, 1].map(() => ({ pin: 0, lock: false, wx: 0, wz: 0, ox: 0, oz: 0, step: -1, sx: 0, sz: 0, tx: 0, tz: 0 })), lead: 0 };
+  return {
+    idleT: s.seed * 2.3, still: 0, tr: null, legYaw: 0, back: 0, standYaw: g ? g.rotation.y : 0, yawOff: 0, tilt: .04,
+    jumpW: 0, jumpPh: null, jumpClip: null, jumpX: 0, jumpMirror: false, cw: [1, 1],
+    feet: [0, 1].map(() => ({ pin: 0, lock: false, wx: 0, wz: 0, ox: 0, oz: 0, step: -1, sx: 0, sz: 0, tx: 0, tz: 0 })), lead: 0,
+    // Secondary weight/inertia springs (GTA V flexibility layer)
+    prevV: 0, accS: 0, accV: 0, prevG: g ? g.rotation.y : 0, turnS: 0, turnV: 0,
+    prevCw: [1, 1], impS: 0, impV: 0, impSide: 1, armPrev: [0, 0], armLag: [0, 0],
+  };
 }
 // clip frame where a transition should begin: the speed and the gait phase closest to now
 function entryFrame(c, v, ph, upTo) {
@@ -179,11 +186,14 @@ export function leadPose(ch, s, b, ctx) {
   alignTorso(M, b, dt, v, holdW, ctx.guardW || 0);
   const sprint = Math.max(0, v - fastest.speed) * (1 - holdW) * (1 - M.jumpW);
   if (sprint > 0) {
-    for (const arm of [b.upperarmL, b.upperarmR]) {
+    const sFac = clamp(sprint, 0, 1.3);
+    for (const [arm, fore] of [[b.upperarmL, b.forearmL], [b.upperarmR, b.forearmR]]) {
       const swing = clamp(arm.quaternion.x * .42, -.19, .19);
-      arm.rotateX(swing * sprint * .5);
+      arm.rotateX(swing * sFac * .45);
+      fore.rotateX(-clamp(Math.abs(swing) * .65, 0, .12) * sFac);
     }
   }
+  bodyDynamics(M, b, dt, v, g, s, holdW, wIdle);
   gaze(M, b, dt, wIdle, v, holdW);
   const yb = M.yawOff + M.legYaw;
   if (Math.abs(yb) > 1e-4) {
@@ -224,7 +234,7 @@ const _qc = new THREE.Quaternion(), _qn = new THREE.Quaternion(), _ax = new THRE
 const CHAIN = ['hips', 'spine1', 'spine2', 'spine3'];
 const TORSO = ['spine1', 'spine2', 'spine3', 'neck'];
 function alignTorso(M, b, dt, v, hold, guard) {
-  const pace = .04 + .025 * sstep(0, 1.5, v) + .19 * sstep(1.5, 6, v);
+  const pace = .04 + .025 * sstep(0, 1.5, v) + .165 * sstep(1.5, 6, v);
   const target = pace * (1 - hold) + .04 * hold + .045 * guard;
   M.tilt += (target - M.tilt) * (1 - Math.exp(-dt * 10));
   const weight = (1 - M.jumpW) * Math.max(sstep(0, .28, v), M.tr?.w || 0, hold);
@@ -251,10 +261,97 @@ function alignTorso(M, b, dt, v, hold, guard) {
     const pitch = Math.atan2(_fw.z, _fw.y);
     const goal = name === 'neck' ? .045 + .32 * M.tilt : M.tilt;
     const delta = pitch - goal;
-    const correction = (.035 * Math.tanh(delta * 4) - delta) * weight;
+    // Preserve organic lumbar/thoracic flex & bounce while keeping chest balanced over pelvis
+    const keep = name === 'spine3' ? .14 : name === 'neck' ? .18 : .30;
+    const correction = (keep * delta + (1 - keep) * .035 * Math.tanh(delta * 4) - delta) * weight;
     _ax.copy(_x).applyQuaternion(_q2.copy(_qc).invert());
     joint.premultiply(_q.setFromAxisAngle(_ax, correction));
     _qc.multiply(joint);
+  }
+}
+
+// Critically-damped spring step (frame-rate independent across 30/60/120 Hz)
+function stepSpring(x, v, target, wn, zeta, dt) {
+  const h = Math.min(dt, 0.05);
+  const f = 1 + 2 * h * zeta * wn, oo = h * wn * wn, hoo = h * oo, det = f + hoo;
+  const nx = (f * x + h * v + hoo * target) / det;
+  const nv = (v + oo * (target - x)) / det;
+  return [nx, nv];
+}
+const _z = new THREE.Vector3(0, 0, 1);
+// GTA V-style weight, inertia, and secondary flexibility:
+//  1) Acceleration / braking spine lag across spine1..3 + neck counterbalance
+//  2) Footstep touchdown impact wave (pelvis give, subtle lumbar dip, clavicle drop, head bob)
+//  3) Head-leads-shoulders-leads-hips steering + centripetal turn banking
+//  4) Forearm & wrist pendulum follow-through
+function bodyDynamics(M, b, dt, v, g, s, holdW, wIdle) {
+  if (dt < 1e-4) return;
+  const free = (1 - holdW) * (1 - M.jumpW);
+  const dtSafe = Math.max(dt, 1 / 240);
+
+  // 1. Longitudinal acceleration / braking inertia
+  const rawAcc = clamp((v - (M.prevV ?? v)) / dtSafe, -7, 7);
+  M.prevV = v;
+  [M.accS, M.accV] = stepSpring(M.accS || 0, M.accV || 0, rawAcc * free, 10, 0.85, dt);
+  const accPitch = clamp(M.accS * 0.0065, -0.032, 0.032);
+
+  // 2. Footstep impact wave on heel strike (cw rising across 0.5 while moving)
+  const cw = M.cw || [1, 1], pcw = M.prevCw || [1, 1];
+  if (v > 0.35 && free > 0.2) {
+    for (let side = 0; side < 2; side++) {
+      if (cw[side] >= 0.5 && pcw[side] < 0.5) {
+        const kick = clamp(0.32 + v / 6.0, 0.32, 1.15);
+        M.impV = (M.impV || 0) + kick * 12.0;
+        M.impSide = side === 0 ? 1 : -1; // +1 left plant, -1 right plant
+      }
+    }
+  }
+  pcw[0] = cw[0]; pcw[1] = cw[1]; M.prevCw = pcw;
+  [M.impS, M.impV] = stepSpring(M.impS || 0, M.impV || 0, 0, 20, 0.72, dt);
+  const imp = clamp(M.impS, -0.35, 1.1) * free * (1 - wIdle);
+
+  // 3. Steering yaw anticipation & turn banking (head -> shoulders -> torso)
+  const gy = g ? g.rotation.y : 0;
+  const rawTurn = g ? clamp(wrap(gy - (M.prevG ?? gy)) / dtSafe, -3.5, 3.5) : clamp(s.turn || 0, -3.5, 3.5);
+  M.prevG = gy;
+  [M.turnS, M.turnV] = stepSpring(M.turnS || 0, M.turnV || 0, rawTurn * free, 9.5, 0.88, dt);
+  const tYaw = clamp(M.turnS, -2.5, 2.5);
+  const bank = clamp(tYaw * clamp(v, 0, 6) * 0.024, -0.14, 0.14);
+
+  if (free > 0.01) {
+    // Pelvis subtle impact compression
+    b.hips.position.y -= 0.0065 * imp;
+    // Spine flex (accel/brake + impact give + turn twist + centripetal bank)
+    const sp1X = accPitch * 0.35 + 0.014 * imp;
+    const sp2X = accPitch * 0.40 + 0.012 * imp;
+    const sp3X = accPitch * 0.25 + 0.008 * imp;
+    const spZ = -bank + (M.impSide || 1) * 0.016 * imp;
+    b.spine1.quaternion.multiply(_q.setFromAxisAngle(_x, sp1X)).multiply(_q2.setFromAxisAngle(_z, spZ * 0.38)).multiply(_q.setFromAxisAngle(_y, tYaw * 0.028));
+    b.spine2.quaternion.multiply(_q.setFromAxisAngle(_x, sp2X)).multiply(_q2.setFromAxisAngle(_z, spZ * 0.36)).multiply(_q.setFromAxisAngle(_y, tYaw * 0.042));
+    b.spine3.quaternion.multiply(_q.setFromAxisAngle(_x, sp3X)).multiply(_q2.setFromAxisAngle(_z, spZ * 0.26)).multiply(_q.setFromAxisAngle(_y, tYaw * 0.055));
+    // Clavicle drop on footstep landing + slight opposing roll during turns
+    const clDrop = 0.032 * imp;
+    b.clavL.quaternion.multiply(_q.setFromAxisAngle(_z, -clDrop - bank * 0.12));
+    b.clavR.quaternion.multiply(_q.setFromAxisAngle(_z, clDrop - bank * 0.12));
+    // Head-leads-shoulders steering anticipation + level horizon counter-bank + step bob
+    b.neck.quaternion.multiply(_q.setFromAxisAngle(_y, tYaw * 0.075)).multiply(_q2.setFromAxisAngle(_z, bank * 0.45)).multiply(_q.setFromAxisAngle(_x, -accPitch * 0.35 + 0.018 * imp));
+    b.head.quaternion.multiply(_q.setFromAxisAngle(_y, tYaw * 0.11)).multiply(_q2.setFromAxisAngle(_z, bank * 0.35));
+
+    // 4. Forearm & wrist pendulum follow-through from upper-arm swing velocity
+    const aPrev = M.armPrev || (M.armPrev = [0, 0]), aLag = M.armLag || (M.armLag = [0, 0]);
+    const arms = [[b.upperarmL, b.forearmL, b.handL], [b.upperarmR, b.forearmR, b.handR]];
+    const kLag = 1 - Math.exp(-dt * 12);
+    for (let i = 0; i < 2; i++) {
+      const [ua, fa, ha] = arms[i];
+      // Approximate upperarm forward/back pitch via local quaternion x*w
+      const pitch = 2 * Math.atan2(ua.quaternion.x, Math.max(1e-4, Math.abs(ua.quaternion.w)));
+      const vel = clamp((pitch - aPrev[i]) / dtSafe, -6, 6);
+      aPrev[i] = pitch;
+      aLag[i] += (vel - aLag[i]) * kLag;
+      const lag = clamp(aLag[i] * 0.015, -0.075, 0.075) * free * (1 - wIdle);
+      fa.quaternion.multiply(_q.setFromAxisAngle(_x, -lag));
+      ha.quaternion.multiply(_q.setFromAxisAngle(_x, -lag * 1.45));
+    }
   }
 }
 
@@ -268,8 +365,8 @@ function gaze(M, b, dt, wIdle, v, holdW) {
   M.gzT = (M.gzT ?? 3) - dt;
   if (M.gzT <= 0) { const r = Math.sin(M.idleT * 12.9898) * 43758.5453, u = r - Math.floor(r); M.gzY = Math.abs(M.gzY || 0) > 0.05 ? 0 : (u - 0.5) * 0.9; M.gzT = M.gzY ? 1.2 + 1.5 * u : 2.5 + 3 * u; }
   M.gzYs = (M.gzYs || 0) + ((M.gzY || 0) * wIdle * (1 - holdW) - (M.gzYs || 0)) * (1 - Math.exp(-dt * 3.5));
-  const want = 0.07 * wIdle + 0.12 * (1 - wIdle) * Math.min(1, v / 1.5) + 0.04 * (1 - wIdle) * (1 - Math.min(1, v / 1.5));
-  const c = clamp(want * (1 - holdW) + 0.02 * holdW - M.gzP - 0.5 * (1 - holdW) * (pitch - M.gzP), -0.8, 0.8) + 0.015 * (1 - holdW) * Math.sin(M.idleT * 0.37) * wIdle;   // (and a slight drift of its own)
+  const want = 0.07 * wIdle + 0.10 * (1 - wIdle) * Math.min(1, v / 1.5) + 0.04 * (1 - wIdle) * (1 - Math.min(1, v / 1.5));
+  const c = clamp(want * (1 - holdW) + 0.02 * holdW - M.gzP - 0.38 * (1 - holdW) * (pitch - M.gzP), -0.8, 0.8) + 0.015 * (1 - holdW) * Math.sin(M.idleT * 0.37) * wIdle;   // (and a slight drift of its own)
   // about the body's left-right axis, in each bone's parent frame
   _ax.set(1, 0, 0).applyQuaternion(_q2.copy(_qc).invert()); b.neck.quaternion.premultiply(_q.setFromAxisAngle(_ax, 0.4 * c));
   _qc.multiply(b.neck.quaternion); _ax.set(1, 0, 0).applyQuaternion(_q2.copy(_qc).invert()); b.head.quaternion.premultiply(_q.setFromAxisAngle(_ax, 0.6 * c));
@@ -338,7 +435,7 @@ export function leadFeet(ch, s, b, g, dt, legIK, H) {
       }
       const dev = Math.hypot(tx - _a.x, tz - _a.z);
       if (F.step < 0 && M.standing && dev > 0.045 && !M.feet[1 - side].lift && (M.feet[1 - side].step < 0)) { F.step = 0; F.sx = g.position.x + (tx * cy + tz * sy) * sc; F.sz = g.position.z + (-tx * sy + tz * cy) * sc; }
-      else if (F.step < 0 && dev > 0.32) { F.lock = false; F.ox0 = F.ox = tx - _a.x; F.oz0 = F.oz = tz - _a.z; F.rt = 0; }   // too far to hold: let go, it slides back onto the clip
+      else if (F.step < 0 && (dev > 0.24 || (!M.standing && Math.abs(tx - _a.x) > 0.13))) { F.lock = false; F.ox0 = F.ox = tx - _a.x; F.oz0 = F.oz = tz - _a.z; F.rt = 0; }   // too far to hold (esp. laterally on turns): release so legs never straddle wide
     } else if (F.lock) { F.lock = false; F.step = -1; const dx = (F.wx - g.position.x) / sc, dz = (F.wz - g.position.z) / sc; const Pk = _s[F.k ?? k]; F.ox0 = F.ox = dx * cy - dz * sy - Pk.x; F.oz0 = F.oz = dx * sy + dz * cy - Pk.z; F.rt = 0; }   // (the anchor is of the point it last stood on)
     F.lift = lift > 0;
     // a foot let go eases back onto the clip over 0.22 s, starting gently (an abrupt start reads as a kick at the knee)

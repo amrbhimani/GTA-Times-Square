@@ -14,8 +14,17 @@ export function makeAtlas(G) {
   const FONT = "'Helvetica Neue', 'Arial Narrow', Arial, sans-serif";
 
   // ---- street-name panels (white on green), 1024 x 150 each ---------------------------------
+  // Reserve the left half for names. Scale and wrap within it as more streets are added.
+  const count = G.level.streets.length;
+  const columns = Math.ceil(Math.sqrt(count * 160 / H));
+  const rows = Math.ceil(count / columns);
+  const scale = Math.min(1 / columns, H / (rows * 160));
   G.level.streets.forEach((s, i) => {
-    const x = 0, y = i * 160, w = 1024, h = 150;
+    const left = (i % columns) * 1024 * scale, top = Math.floor(i / columns) * 160 * scale;
+    g.save();
+    g.translate(left, top);
+    g.scale(scale, scale);
+    const x = 0, y = 0, w = 1024, h = 150;
     g.fillStyle = '#0d5a38'; rr(x + 2, y + 2, w - 4, h - 4, 16); g.fill();
     g.strokeStyle = '#e9efe9'; g.lineWidth = 7; rr(x + 10, y + 10, w - 20, h - 20, 12); g.stroke();
     const m = s.name.match(/^(.*)\s(\S+)$/), main = m ? m[1] : s.name, suf = m ? m[2] : '';
@@ -28,7 +37,8 @@ export function makeAtlas(G) {
     // a little road film along the bottom edge
     const gr = g.createLinearGradient(0, y + 80, 0, y + h); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(10,8,4,0.28)');
     g.fillStyle = gr; g.fillRect(x, y + 80, w, h - 80);
-    uv['name_' + s.id] = rect(x, y, w, h);
+    g.restore();
+    uv['name_' + s.id] = rect(left, top, w * scale, h * scale);
   });
 
   // ---- parking / regulation signs, 256 x 384 each -------------------------------------------

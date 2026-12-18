@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { parseArgs } from 'node:util';
+import { Quaternion, Vector3 } from 'three';
 import { P, readJSON } from './lib/paths.mjs';
 import { idle, stride, verticalJump, runningJump } from './lib/balance.mjs';
 import { BONES, NB } from './lib/rig.mjs';
@@ -20,6 +21,7 @@ import { armCarriage, jumpBank, jumpArms, JUMP_FWD, JUMP_BACK, JUMP_OUT, JUMP_FO
 const { values: opt } = parseArgs({ options: { check: { type: 'boolean', default: false } } });
 const recipe = readJSON(P.recipe), legacy = readJSON(P.legacy);
 const lock = readJSON(P.lock);
+const authoredLoco = fs.existsSync(P.authoredLoco) ? readJSON(P.authoredLoco) : null;
 const LEGACY_BONES = legacy.bones.join();
 if (LEGACY_BONES !== BONES.join()) throw new Error(`legacy/clips.json bones (${LEGACY_BONES}) differ from the rig's (${BONES.join()})`);
 
@@ -75,13 +77,34 @@ for (const e of recipe.clips) {
     clips[e.name] = legacy.clips[e.name];
     continue;
   }
+  if (e.blender) {
+    if (!authoredLoco?.clips?.[e.name]) throw new Error(`recipe.json takes ${e.name} from authored_loco.json; run pnpm loco:anim`);
+    const bc = authoredLoco.clips[e.name], src = 'Authored in Blender 5.3 (tools/mocap/blender_locomotion.py)';
+    const frames = [];
+    for (let k = 0; k < bc.n; k++) {
+      const q = [];
+      for (let b = 0; b < NB; b++) { const v = bc.q[k * NB + b]; q.push(new Quaternion(v[0], v[1], v[2], v[3])); }
+      frames.push({ q, hips: new Vector3(bc.p[k][0], bc.p[k][1], bc.p[k][2]) });
+    }
+    if (bc.kind === 'move') {
+      const c = { name: e.name, kind: 'move', n: bc.n, dur: bc.dur, frames, contacts: bc.c, rootZ: bc.rootZ, speed: bc.speedCurve, phase: bc.phase };
+      clips[e.name] = encodeMove(c, src); moves.push({ src, ...c });
+    } else {
+      const c = { name: e.name, kind: 'loop', n: bc.n, dur: bc.dur, speed: bc.speed, rStrike: bc.rStrike, frames, contacts: bc.c };
+      clips[e.name] = encodeLoop(c, src);
+      const K = kinematics(c.frames.concat(c.frames));
+      const hs = [0, 1].map((s) => { const f = heelStrikes(K, s, c.n / 2).find((i) => i <= c.n); return f != null ? f % c.n : 0; });
+      report.push({ name: e.name, src, contacts: c.contacts, footFix: null, seamDeg: 0, ...measure(K, 0, c.n, c.n / c.dur, c.speed, hs) });
+    }
+    continue;
+  }
   for (const trial of [e.trial, e.feet && e.feet.trial].filter(Boolean)) {
     for (const f of [`${trial.split('_')[0]}/${trial.split('_')[0]}.asf`, `${trial.split('_')[0]}/${trial}.amc`]) {
       if (!lock.files[f]) throw new Error(`${e.name}: ${f} is not pinned in lock.json; add ${trial} to sources.json and run pnpm mocap:fetch -- --update`);
     }
   }
   const src = `CMU ${e.trial} frames ${e.from}-${e.to} at 120 Hz${e.mirror ? ', mirrored' : ''}`;
-  if (e.kind === 'move') { const c = bakeMove(e); shapeUpper(e, c); stride(c); clips[e.name] = encodeMove(c, src); moves.push({ src, ...c }); continue; }
+  if (e.kind === 'move') { const c = bakeMove(e); shapeUpper(e, c); if (!e.rawUpper) stride(c); clips[e.name] = encodeMove(c, src); moves.push({ src, ...c }); continue; }
   if (e.kind === 'jump') { const c = bakeJump(e); shapeUpper(e, c); clips[e.name] = encodeJump(c, src); jumps.push({ src, ...c }); continue; }
   if (e.kind !== 'loop') throw new Error(`${e.name}: kind ${e.kind} is not baked (loop, move, jump); take it from legacy/clips.json`);
   const c = bakeLoop(e, e.feet ? footCal(e.feet) : null);
@@ -103,7 +126,7 @@ for (const m of report) {
   console.log(`  ${m.name.padEnd(10)} ${m.src}`);
   console.log(`    ${m.speed.toFixed(2)} m/s  ${m.cadence.toFixed(0)} steps/min  step ${m.step.toFixed(2)} m  knee at heel strike ${m.kneeHS.toFixed(1)}  knee peak ${m.kneePeak.toFixed(1)}  mid-stance knee ${m.kneeMidStance.toFixed(1)}`);
   console.log(`    thigh arc ${m.thighArc.toFixed(1)} (forward peak ${m.thighPeak.toFixed(1)})  arm arc ${m.armArc.toFixed(1)}  hips rise ${m.hipRise.toFixed(1)} cm  pelvis list ${m.list.toFixed(1)}  planted L ${planted(1).toFixed(0)} % R ${planted(2).toFixed(0)} %`);
-  if (m.footFix) {
+    if (m.footFix) {
     const ff = m.footFix.map((f) => `${f.footPitch.toFixed(1)}/${f.toePitch.toFixed(1)}`).join(', R ');
     console.log(`    feet levelled at mid-stance from pitch (foot/toes) L ${ff} deg; roll kept L ${m.footFix[0].footRoll.toFixed(1)} R ${m.footFix[1].footRoll.toFixed(1)}  seam ${m.seamDeg.toFixed(1)} deg`);
   } else console.log(`    feet calibrated on the subject standing  seam ${m.seamDeg.toFixed(1)} deg`);

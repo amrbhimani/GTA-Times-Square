@@ -62,7 +62,7 @@ export function makePlayer(G, world) {
 
   function nearestEnterable() {
     let best = null, bd = 3.4;
-    for (const v of G.vehicles.list) { if (v.crewed || v.wrecked || Math.abs(v.speed) > 2.5) continue; const d = Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z); if (d < bd) { bd = d; best = v; } }
+    for (const v of G.vehicles.list) { if (v.crewed || v.wrecked || v.overturned || Math.abs(v.speed) > 2.5) continue; const d = Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z); if (d < bd) { bd = d; best = v; } }
     return best;
   }
 
@@ -279,7 +279,7 @@ export function makePlayer(G, world) {
       if (w) { if (v.speed < -1.5) c.brake = w; else c.throttle = w; }
       if (s) { if (v.speed > 1.5) c.brake = s; else c.throttle = -s; }
       // Keys steer through a rate limit that slows with speed (wave 13): full lock in about 0.17 s at walking pace,
-      // 0.28 s at 65 km/h (the city stays nimble), 0.75 s at 150 km/h, so a tap at speed asks for only a little lock;
+      // 0.2 s at 40 mph, 0.3 s at 95 mph, so steering stays quick at every speed;
       // letting go (or reversing) recentres faster.
       // (The physics then limits the angle with speed and turns the rack at its own rate.)
       // (the left stick, when no steering key is down: how far it is pushed is how much lock, curved so a small push
@@ -295,7 +295,7 @@ export function makePlayer(G, world) {
       // limit made the wheels trail them: measured at 65 km/h, half lock came 116 ms after the phone turned. So tilt
       // only gets a fast slew, 14 locks a second, to round off the steps between packets. The physics still limits
       // the angle with speed and turns the rack at its own rate.)
-      const keyRate = (back ? 8 / (1 + (sp / 30) ** 2) : 6 / (1 + (sp / 22) ** 2)) * kTown * (held(I, 'handbrake') ? 1.35 : 1);
+      const keyRate = (back ? 8 / (1 + (sp / 55) ** 2) : 6 / (1 + (sp / 45) ** 2)) * kTown * (held(I, 'handbrake') ? 1.35 : 1);
       const rate = !keySteer && tiltS != null ? Math.max(14, keyRate) : keyRate;
       p.steerS = cur + clamp(want - cur, -rate * dt, rate * dt); c.steer = p.steerS;
       c.handbrake = held(I, 'handbrake');
@@ -306,9 +306,16 @@ export function makePlayer(G, world) {
     p.pitch = clamp(p.pitch - I.mouse.dy * 0.002, -0.5, 0.6);
     // (the chase camera eases the orbit back behind the car once the mouse is left alone: chasecam.js)
     p.orbit = clamp(p.orbit, -2.8, 2.8);
-    const slow = Math.abs(v.speed) < 15 / 3.6;
-    world.hud.prompt(promptCap(I, 'exit'), slow ? 'Exit car' : null);
-    if (p.enabled && hit(I, 'exit') && slow && G.time.t > (p.xferCool || 0)) { if (Math.abs(v.speed) < 0.35) doors.exit(); else p.autoStop = true; }   // (a key still being pressed as he sits down does not turn him straight round)
+    const hSpeed = Math.hypot(v.vel.x, v.vel.z);
+    const slow = hSpeed < 15 / 3.6;
+    if (v.overturned && hSpeed < 2) {
+      world.hud.prompt(promptCap(I, 'right'), 'Right car');
+      if (p.enabled && hit(I, 'right')) G.vehicles.physics?.right?.(v);
+      if (p.enabled && hit(I, 'exit') && G.time.t > (p.xferCool || 0)) exitVehicle(false);
+    } else {
+      world.hud.prompt(promptCap(I, 'exit'), slow ? 'Exit car' : null);
+      if (p.enabled && hit(I, 'exit') && slow && G.time.t > (p.xferCool || 0)) { if (hSpeed < 0.35) doors.exit(); else p.autoStop = true; }   // (a key still being pressed as he sits down does not turn him straight round)
+    }
   }
 
   // ---- crashes (the vehicles module's crash feedback) ---------------------------------------------------------------

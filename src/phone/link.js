@@ -135,7 +135,7 @@ export function makePhone(G) {
     const kmh = pl.mode === 'car' && pl.vehicle ? Math.round(Math.abs(pl.vehicle.speed) * 3.6) : 0;
     const base = { type: 'state', hp: +(pl.health / 100).toFixed(2), stars: w.wanted.level, title };
     if (w.downed.active || !pl.alive) return { ...base, mode: 'down', word: w.downed.S.kind === 'booked' ? 'Busted' : 'Wasted' };
-    if (pl.mode === 'car') return { ...base, mode: 'car', busy: !!pl.xfer, kmh, canExit: kmh < 15 };
+    if (pl.mode === 'car') return { ...base, mode: 'car', busy: !!pl.xfer, mph: Math.round(kmh / 1.609344), canExit: kmh < 15 };
     const cur = pl.weapons.cur, a = pl.weapons.ammoText();
     return { ...base, mode: 'foot', busy: !!pl.xfer, canEnter: !!pl.nearCar, wpn: cur.name, gun: cur.kind === 'gun', ammo: cur.kind === 'gun' ? `${a[0]} ${a[1]}` : '' };
   }

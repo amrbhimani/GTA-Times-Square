@@ -1,29 +1,39 @@
 // Regulation signs on posts along the kerbs: parking rules, loading zones, a speed limit per street.
-import { T, mat } from './geom.js';
+import { T, mat, Bufs } from './geom.js';
 import { kerbRuns, alleyMouths, distToRobberPath, inShotLine } from './layout.js';
 import { onStreet } from './markings.js';
+import { ensureBreakables, protoFromStreetBufs } from '../breakables.js';
 
 export function buildSigns(ctx) {
-  const { G, B } = ctx, level = G.level, uv = ctx.atlas.uv;
-  const steel = B.get('metal_galvanized'), alu = B.get('@sign_back'), signs = B.get('@signs');
+  const { G } = ctx, level = G.level, uv = ctx.atlas.uv;
   const r = ctx.rng.fork('signs');
   const KINDS = ['two_hour', 'two_hour', 'cleaning', 'no_standing', 'loading'];
+  const protos = new Map();
+  const protoFor = (kinds) => {
+    const key = kinds.join('+');
+    let p = protos.get(key);
+    if (p) return p;
+    const sb = new Bufs({ terrain: null });
+    const steel = sb.get('metal_galvanized'), alu = sb.get('@sign_back'), signs = sb.get('@signs', { uv: true });
+    const h = 2.75 + (kinds.length > 1 ? 0.35 : 0);
+    steel.addGeo(T.box, mat(0, h / 2 - 0.02, 0, 0, 0.048, h, 0.048));
+    kinds.forEach((k, i) => {
+      const u = uv['sign_' + k], w = k === 'speed' || k === 'noturn' ? 0.46 : 0.3, hh = k === 'speed' || k === 'noturn' ? 0.575 : 0.45;
+      const y = h - 0.12 - hh / 2 - i * (hh + 0.03);
+      alu.addGeo(T.box, mat(0, y, 0.03, 0, w + 0.006, hh + 0.006, 0.008));
+      signs.addGeo(T.plane, mat(0, y, 0.036, 0, w, hh, 1), u);
+    });
+    p = protoFromStreetBufs(ctx, sb, 'sign_' + key);
+    protos.set(key, p);
+    return p;
+  };
 
-  const post = (x, z, faceX, faceZ, kinds, lean) => {
+  const post = (x, z, faceX, faceZ, kinds) => {
     const pc = ctx.G.level.anchors?.player_car; if (pc && Math.abs(x - pc.x) < 3.3 && Math.abs(z - pc.z) < 4.7) return;   // (the apron round the lead's car)
     const ry = Math.atan2(faceX, faceZ) + r.range(-0.12, 0.12);
     const H = G.groundY(x, z);
-    const h = 2.75 + (kinds.length > 1 ? 0.35 : 0);
-    // square perforated post, very slightly out of plumb
-    steel.addGeo(T.box, mat(x, H + h / 2 - 0.02, z, ry, 0.048, h, 0.048, lean, lean * 0.6));
-    const fx = Math.sin(ry), fz = Math.cos(ry);
-    kinds.forEach((k, i) => {
-      const u = uv['sign_' + k], w = k === 'speed' || k === 'noturn' ? 0.46 : 0.3, hh = k === 'speed' || k === 'noturn' ? 0.575 : 0.45;
-      const y = H + h - 0.12 - hh / 2 - i * (hh + 0.03);
-      alu.addGeo(T.box, mat(x + fx * 0.03, y, z + fz * 0.03, ry, w + 0.006, hh + 0.006, 0.008, lean));
-      signs.addGeo(T.plane, mat(x + fx * 0.036, y, z + fz * 0.036, ry, w, hh, 1, lean), u);
-    });
-    G.collision.addCircle({ x, z, r: 0.06, y0: H, y1: H + 3, tag: 'pole' });
+    const col = G.collision.addCircle({ x, z, r: 0.06, y0: H, y1: H + 3, tag: 'pole' });
+    ensureBreakables(G).add('sign', protoFor(kinds), x, H, z, ry, { collider: col });
     ctx.taken.push({ x, z });
   };
 

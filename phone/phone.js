@@ -301,7 +301,7 @@ function refresh() {
   // readouts
   $('#hp i').style.width = Math.round(clamp(game.hp ?? 1, 0, 1) * 100) + '%'; $('#hp').classList.toggle('low', (game.hp ?? 1) < 0.35);
   [...stars.children].forEach((s, i) => s.classList.toggle('on', i < (game.stars || 0)));
-  $('#speed b').textContent = String(game.kmh ?? 0);
+  $('#speed b').textContent = String(game.mph ?? 0);
   $('#w-name').textContent = game.wpn || 'Fists'; $('#w-ammo').textContent = game.ammo || '';
   $('.btn.car').classList.toggle('ready', !!game.canEnter); $('.btn.car').classList.toggle('dim', !game.canEnter);
   $('.btn.out').classList.toggle('ready', !!game.canExit);

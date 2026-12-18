@@ -84,6 +84,7 @@ export async function create(G) {
     if (m.userData.renderOrder) mesh.renderOrder = m.userData.renderOrder;
     group.add(mesh); tris += buf.tris; ctx.meshes[name] = mesh; mesh.userData.streetKey = name;
   }
+  G.breakables?.flushToGroup(group, { castShadow: true, receiveShadow: true });
   // a city cut into cells (src/world/lod.js): every mesh split along them; the road, the pavements and what is
   // painted on them are drawn at any distance, the street furniture only near (the signal lenses stay one mesh:
   // the signal plan recolours them by vertex range)

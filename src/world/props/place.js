@@ -22,6 +22,7 @@ function beaconsOf(ctx, r, P, x, y, z, h) {
 export function addClosure(ctx, r, fr, half, sw, yAt, variant = 0) {
   const { F, C, cached } = ctx, v3 = variant % 3;
   const put = (parts, lx, lz, dh = 0, yOff = 0) => { const [x, z] = fr.p(lx, lz); const y = yAt(x, z) + yOff; ctx.place(parts, x, y, z, fr.h + dh); return [x, y, z]; };
+  const putBr = (kind, parts, lx, lz, dh = 0, yOff = 0, col = null) => { const [x, z] = fr.p(lx, lz); const y = yAt(x, z) + yOff; ctx.breakable(kind, parts, x, y, z, fr.h + dh, col); return [x, y, z]; };
   const water = (i) => cached('water' + (i % 2), () => C.water(i % 2 ? 'plastic_white' : 'plastic_orange'));
   // roadway line
   if (v3 === 2) { const n = Math.round((2 * half) / 2.0); for (let i = 0; i < n; i++) put(water(i), -half + (i + 0.5) * (2 * half / n), r.range(-0.06, 0.06), r.range(-0.03, 0.03)); }
@@ -47,7 +48,7 @@ export function addClosure(ctx, r, fr, half, sw, yAt, variant = 0) {
   for (let i = 0; i < nc; i++) {
     const lx = -half + 0.8 + (i / (nc - 1)) * (2 * half - 1.6) + r.range(-0.25, 0.25), lz = 3.2 + r.range(-0.25, 0.35);
     if (i === 2 && variant % 2 === 0) { const [x, z] = fr.p(lx, lz + 0.5); ctx.placeM(cached('cone', F.cone), xf(x, 0.14, z, PI / 2 - 0.08, r() * 6, 0)); }
-    else put(cached('cone', F.cone), lx, lz, r() * 3);
+    else putBr('cone', cached('cone', F.cone), lx, lz, r() * 3);
   }
   { const AB = cached('arrow' + (variant % 2), () => C.arrowBoard(variant % 2 ? -1 : 1)), dh = r.range(-0.12, 0.12), [x, y, z] = put(AB, (variant % 2 ? 1 : -1) * half * 0.12, -2.0, dh); beaconsOf(ctx, r, AB, x, y, z, fr.h + dh); }
   // behind the line: plant and stores
@@ -85,10 +86,10 @@ export function alleyCluster(ctx, r, fr, y, kind, hi = true) {
     const cc = ['plastic_blue:#22324c', 'plastic_red:#5a211a', 'plastic_blue:#22324c'];
     for (let i = 0; i < 4; i++) put(cached('crate' + (i % 3), () => A.crate(cc[i % 3])), 1.9 + r.range(-0.03, 0.03), 0.35 + r.range(-0.03, 0.03), r.range(-0.1, 0.1), i * 0.3);
     for (let i = 0; i < 2; i++) put(cached('crate' + ((i + 1) % 3), () => A.crate(cc[(i + 1) % 3])), 2.55, 0.4, r.range(-0.2, 0.2), i * 0.3);
-    { const [wx, wz] = fr.p(-2.3, 0.5); if (M('wooden_crate_02', wx, y, wz, fr.h + r.range(-0.3, 0.3), 1)) ctx.box(wx, wz, 0.7, 0.7, fr.h, y, y + 0.6); }
+    { const [wx, wz] = fr.p(-2.3, 0.5); if (ctx.models.wooden_crate_02) ctx.breakable('crate', 'wooden_crate_02', wx, y, wz, fr.h + r.range(-0.3, 0.3), { w: 0.7, d: 0.7, h: 0.6 }); else if (M('wooden_crate_02', wx, y, wz, fr.h + r.range(-0.3, 0.3), 1)) ctx.box(wx, wz, 0.7, 0.7, fr.h, y, y + 0.6); }
     litter(5, 2.5);
   } else if (kind === 'bins') {
-    for (const lx of [-0.9, -0.15]) { const [wx, wz] = fr.p(lx, 0.42 + r.range(0, 0.08)); if (M('metal_trash_can', wx, y, wz, r() * 6, 1)) ctx.circle(wx, wz, 0.3, y, y + 0.9); }
+    for (const lx of [-0.9, -0.15]) { const [wx, wz] = fr.p(lx, 0.42 + r.range(0, 0.08)); if (ctx.models.metal_trash_can) ctx.breakable('can', 'metal_trash_can', wx, y, wz, r() * 6, { r: 0.3, h: 0.9 }); else if (M('metal_trash_can', wx, y, wz, r() * 6, 1)) ctx.circle(wx, wz, 0.3, y, y + 0.9); }
     bag(0.7, 0.45); bag(1.25, 0.5, 0.9); bag(0.95, 0.95, 1.05); bag(1.0, 0.6, 0.8, 0.4);
     { const [wx, wz] = fr.p(-1.9, 0.5); M('old_tyre', wx, y, wz, r() * 6, 1); M('old_tyre', wx + 0.04, y + 0.2, wz - 0.03, r() * 6, 1); }
     put(cached('cb_box0', () => A.cardboardBox(r.fork('cbx'), 1)), 2.2, 0.45, r.range(-0.4, 0.4));
@@ -97,7 +98,7 @@ export function alleyCluster(ctx, r, fr, y, kind, hi = true) {
     put(cached('cb_box0', () => A.cardboardBox(r.fork('cbx'), 1)), -1.1, 0.4, r.range(-0.3, 0.3)); put(cached('cb_box1', () => A.cardboardBox(r.fork('cbx1'), 1.25)), -0.4, 0.5, r.range(-0.3, 0.3));
     put(cached('cb_box0', () => A.cardboardBox(r.fork('cbx'), 1)), -0.8, 0.42, 0.4, 0.4);
     put(cached('cb_pile' + r.int(0, 2), () => A.cardboardPile(r.fork('cb'), 6)), 0.8, 0.8, r() * 3);
-    { const [wx, wz] = fr.p(1.9, 0.45); if (M('barrel_03', wx, y, wz, r() * 6, 1)) ctx.circle(wx, wz, 0.32, y, y + 0.9); }
+    { const [wx, wz] = fr.p(1.9, 0.45); if (ctx.models.barrel_03) ctx.breakable('barrel', 'barrel_03', wx, y, wz, r() * 6, { r: 0.32, h: 0.9 }); else if (M('barrel_03', wx, y, wz, r() * 6, 1)) ctx.circle(wx, wz, 0.32, y, y + 0.9); }
     bag(2.6, 0.5); bag(-1.9, 0.5, 0.9);
     litter(8, 2.6);
   }
@@ -122,7 +123,7 @@ export function addWorksArea(ctx, r, fr, y) {
   const { F, A, C, cached, atlas } = ctx;
   const put = (parts, lx, lz, dh = 0) => { const [x, z] = fr.p(lx, lz); ctx.place(parts, x, y, z, fr.h + dh); return [x, z]; };
   const corners = [[-1.7, -0.75], [1.7, -0.75], [1.7, 0.85], [-1.7, 0.85]];
-  corners.forEach(([lx, lz]) => put(cached('cone', F.cone), lx, lz, r() * 3));
+  corners.forEach(([lx, lz]) => { const [x, z] = fr.p(lx, lz); ctx.breakable('cone', cached('cone', F.cone), x, y, z, fr.h + r() * 3); });
   // caution tape strung round the cone tips
   for (let i = 0; i < 4; i++) {
     const a = fr.p(...corners[i]), b = fr.p(...corners[(i + 1) % 4]), len = Math.hypot(b[0] - a[0], b[1] - a[1]), h = Math.atan2(b[0] - a[0], b[1] - a[1]) - PI / 2;
@@ -135,8 +136,9 @@ export function addWorksArea(ctx, r, fr, y) {
   }
   const [sx, sz] = put(cached('steamStack', A.steamStack), 0.5, 0.0); ctx.circle(sx, sz, 0.2, y, y + 2.4);
   ctx.steamVents.push({ x: sx, y: y + 2.38, z: sz });
-  const B = cached('barricade_plain', () => C.barricade(null, 2)), dh = r.range(-0.1, 0.1), [bx, bz] = put(B, -0.7, 1.15, dh);
-  beaconsOf(ctx, r, B, bx, y, bz, fr.h + dh); ctx.box(bx, bz, 1.9, 0.3, fr.h, y, y + 1.5);
+  const B = cached('barricade_plain', () => C.barricade(null, 2)), dh = r.range(-0.1, 0.1), [bx, bz] = fr.p(-0.7, 1.15);
+  ctx.breakable('barricade', B, bx, y, bz, fr.h + dh, { w: 1.9, d: 0.3, h: 1.5 });
+  beaconsOf(ctx, r, B, bx, y, bz, fr.h + dh);
   for (let i = 0; i < 7; i++) { const [x, z] = fr.p(r.range(-1.2, 0.1), r.range(-0.5, 0.5)); ctx.placeM({ list: cached('rubble' + (i % 3), () => { const Q = new (ctx.PartsClass)(); Q.box('concrete_dirty', 0.3, 0.09, 0.22); return Q; }).list }, xf(x, y + 0.04, z, r.range(-0.3, 0.3), r() * 6, r.range(-0.3, 0.3), r.range(0.6, 1.5))); }
   for (let i = 0; i < 3; i++) { const [x, z] = fr.p(-1.1 + r.range(-0.2, 0.2), -0.3 + r.range(-0.15, 0.15)); ctx.model('cement_bag', x, y + i * 0.13, z, fr.h + r.range(-0.4, 0.4), 1); }
 }

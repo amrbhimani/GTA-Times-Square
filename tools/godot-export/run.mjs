@@ -118,11 +118,18 @@ async function main() {
   await page.exposeFunction('__godotWrite', write);
 
   console.log('[run] loading the game (20-60 s)');
-  await page.goto(`${BASE}/?noaudio=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/?noaudio=1&stream=0`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__ready === true, null, { timeout: READY_TIMEOUT, polling: 500 });
   console.log(`[run] game ready after ${((Date.now() - t0) / 1000).toFixed(0)} s; exporting`);
 
   const stats = await page.evaluate(async (only) => {
+    // Freeze this disposable tab once its assets are ready. A world-only bake
+    // needs a stable snapshot during thousands of asynchronous file writes.
+    if (only.length === 1 && only[0] === 'world') {
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = () => 0;
+      await new Promise(frame);
+    }
     const { exportWorld } = await import('/tools/godot-export/export.js');
     const SLICE = 3 * 1024 * 1024;
     const toB64 = (u8) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).slice(String(r.result).indexOf(',') + 1)); r.onerror = rej; r.readAsDataURL(new Blob([u8])); });

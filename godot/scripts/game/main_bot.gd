@@ -250,9 +250,14 @@ func _run() -> void:
 	await _until(func() -> bool: return M.streamer.is_complete(), 90.0)
 	_log.streaming = false
 	var cells_total: int = M.streamer.cells.size()
-	_check(M.streamer.loaded.size() == cells_total, "all %d cells loaded (%d)" % [cells_total, M.streamer.loaded.size()])
-	_check(M.streamer.loaded.size() == cells_total and M.get("_parked") != null, "parked cars are spawned around the player (%d)" % M._parked.size())
+	_check(M.streamer.bases.size() == cells_total and M.streamer.is_complete(), "all %d bases and %d local cells loaded" % [cells_total, M.streamer.loaded.size()])
+	_check(not M.streamer.loaded.is_empty() and M.get("_parked") != null, "parked cars are spawned around the player (%d)" % M._parked.size())
 	await _shot("01_spawn_foot")
+	if _police_car_only:
+		_begin("police car")
+		await _police_car()
+		_finish()
+		return
 
 	_begin("signal lamps on the world meshes")
 	var st := S.lamps.stats

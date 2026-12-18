@@ -9,6 +9,7 @@ import { makeClosureKit } from './closure.js';
 import { makeClutterKit } from './clutter.js';
 import { makeTree } from './tree.js';
 import { loadModels, buildInstances } from './models.js';
+import { ensureBreakables, mergePrototype } from '../breakables.js';
 
 const PI = Math.PI;
 const LEAF_COLS = [0xa07a26, 0xb48a2e, 0x8a5e20, 0x7a4a1e, 0x66562a, 0x986a28, 0x54381c, 0xae923a, 0x603618];
@@ -25,8 +26,27 @@ export async function makeContext(G) {
   const F = makeFurniture(kit), A = makeAlleyKit(kit), C = makeClosureKit(kit), K = makeClutterKit(kit, A);
   const models = await loadModels(G);
 
-  const cache = new Map();
+  const cache = new Map(), protoCache = new Map();
   const cached = (key, fn) => { let p = cache.get(key); if (!p) { p = fn(); cache.set(key, p); } return p; };
+  const protoOf = (parts, name) => {
+    let pr = protoCache.get(parts);
+    if (!pr) {
+      const entries = parts.list.map((p) => ({ geo: p.geo, mat: ctx.batch.material(p.mat) })).filter((e) => e.mat);
+      pr = mergePrototype(entries, name);
+      protoCache.set(parts, pr);
+    }
+    return pr;
+  };
+  const modelProto = (id) => {
+    const mod = models[id]; if (!mod) return null;
+    let pr = protoCache.get(mod);
+    if (!pr) {
+      const entries = mod.parts.map((p) => ({ geo: p.geometry.clone().applyMatrix4(p.matrix), mat: p.material }));
+      pr = mergePrototype(entries, id);
+      protoCache.set(mod, pr);
+    }
+    return pr;
+  };
   const trees = []; for (let i = 0; i < 4; i++) trees.push(makeTree(rng.fork('tree' + i), foliage));
 
   const grade = G.gradeY;
@@ -44,12 +64,23 @@ export async function makeContext(G) {
     },
     // These cables are authored in world x/z and can span several lamp posts.
     wire(parts) { batch.place(parts, new THREE.Matrix4(), grade); },
-    circle(x, z, r, y0, y1, tag = 'prop') { const dy = grade(x, z); G.collision.addCircle({ x, z, r, y0: y0 + dy, y1: y1 + dy, tag }); },
+    circle(x, z, r, y0, y1, tag = 'prop') { const dy = grade(x, z); return G.collision.addCircle({ x, z, r, y0: y0 + dy, y1: y1 + dy, tag }); },
     // footprint w (local X) by d (local Z), turned by heading -> axis-aligned box
     box(x, z, w, d, heading, y0, y1, tag = 'prop') {
       const c = Math.abs(Math.cos(heading)), s = Math.abs(Math.sin(heading)), hx = (c * w + s * d) / 2, hz = (s * w + c * d) / 2;
       const dy = grade(x, z);
-      G.collision.addBox({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, y0: y0 + dy, y1: y1 + dy, tag });
+      return G.collision.addBox({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, y0: y0 + dy, y1: y1 + dy, tag });
+    },
+    breakable(kind, parts, x, y, z, heading = 0, col = null, opts = {}) {
+      const dy = grade(x, z), br = ensureBreakables(G);
+      let collider = null;
+      if (col) {
+        if (col.r) collider = ctx.circle(x, z, col.r, y, y + col.h, col.tag || 'prop');
+        else collider = ctx.box(x, z, col.w, col.d, heading, y, y + col.h, col.tag || 'prop');
+      }
+      const proto = typeof parts === 'string' ? modelProto(parts) : protoOf(parts, opts.protoName || kind);
+      if (!proto) return null;
+      return br.add(kind, proto, x, y + dy, z, heading, { collider, scale: opts.scale });
     },
     occupy(x, z, r) { ctx.occupied.push(x, z, r); },
     free(x, z, r, pad = 0.35) { const o = ctx.occupied; for (let i = 0; i < o.length; i += 3) { const dx = o[i] - x, dz = o[i + 1] - z, rr = o[i + 2] + r + pad; if (dx * dx + dz * dz < rr * rr) return false; } return true; },
@@ -86,6 +117,7 @@ export async function makeContext(G) {
       }
       batch.build(group);
       ctx.stats.tris += batch.triCount;
+      G.breakables?.flushToGroup(group, { castShadow: true, receiveShadow: true });
       const inst = buildInstances(models, group); ctx.stats.tris += inst.tris;
       const m = new THREE.Matrix4(), col = new THREE.Color();
       // leaves: each instance is a loose cluster of four leaves

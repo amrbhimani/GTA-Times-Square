@@ -1,4 +1,4 @@
-// The city: one seamless map of Midtown West, Times Square to the Hudson, 48th to 41st Street.
+// The city: one seamless map of Midtown West, Times Square to the Hudson, 50th to 41st Street.
 //
 // It is described here as a list of districts on one street grid. Each district contributes its streets,
 // blocks, lots and street life; this file joins them into the one `level` object every module already reads
@@ -6,41 +6,36 @@
 // later by writing one more file and listing it below.
 //
 //   times_square  src/data/levels/times_square.js, exactly as it is: the bowtie, its screens, the store,
-//                 the plazas, the spawn and every anchor. Only its western perimeter row (the strip past
-//                 Eighth Avenue that closed the view) gives way to the next district.
+//                 the plazas, the spawn and every anchor. Its northern and western perimeter rows give way to adjoining blocks.
 //   west_side     src/data/districts/west_side.js: Eighth Avenue to the riverside highway, built from
 //                 downtown's own buildings, shops and alleys.
 //   riverfront    src/data/districts/riverfront.js: the highway, the park along the water, the piers, the
 //                 carrier museum, and the Hudson west of the bulkhead.
 //
 // FRAME: the Times Square one (x crosstown east along the grid, -z uptown, Seventh Avenue at x = 0).
-// The avenue positions and the shoreline are OpenStreetMap centre lines in this frame; the numbers and their
-// sources are constants in tools/westside.mjs, which measures the built city against them.
+// The authored grid fixes the avenue and shore alignments. The northern strip comes from the
+// NYC survey via tools/citydata, including the shared block faces along the existing grid.
 import { level as TS, CURB_H, inLot } from './levels/times_square.js';
 import { westSide } from './districts/west_side.js';
 import { riverfront } from './districts/riverfront.js';
 import { terminalLots, addTerminalCrowd } from './port_authority.js';
 import { clearLotsUnderDecks } from '../core/roadways.js';
 import ROADWAYS from './roadways/midtown_west.json' with { type: 'json' };
+import { rectangleIndex } from '../core/rectangle_index.js';
 import { makeRng } from '../core/util.js';
+import GRID from './generated/midtown_west.json' with { type: 'json' };
+import { FRAME, streets as baseStreets } from './districts/midtown_grid.js';
 
 export { CURB_H };
 const E = Math.PI / 2, W = -Math.PI / 2, N = Math.PI, S = 0;
-
-// ---- the grid -----------------------------------------------------------------------------------
-const AVE = { ...TS.grid.AVE, ninth: -548, tenth: -822, eleventh: -1095, twelfth: -1305 };
-const ST = TS.grid.ST;
-const AVE_HALF = 9, AVE_WALK = 6, ST_HALF = 5, ST_WALK = 4;
-const HWY = { c: AVE.twelfth, half: 12.5, walk: 5 };     // the riverside highway: three lanes each way, a painted median, no parking
-const SHORE = -1341;                                     // the bulkhead (the water's edge)
-const BOUND = { minX: SHORE, maxX: TS.bounds.maxX, minZ: TS.bounds.minZ, maxZ: TS.bounds.maxZ };
-const stLine = (n, side) => ST[n] + side * (n === 42 ? 15 : 9);
-const rowZ = [[BOUND.minZ, stLine(48, -1)], [stLine(48, 1), stLine(47, -1)], [stLine(47, 1), stLine(46, -1)], [stLine(46, 1), stLine(45, -1)],
-  [stLine(45, 1), stLine(44, -1)], [stLine(44, 1), stLine(43, -1)], [stLine(43, 1), stLine(42, -1)], [stLine(42, 1), stLine(41, -1)], [stLine(41, 1), BOUND.maxZ]];
-const FRAME = { AVE, ST, AVE_HALF, AVE_WALK, ST_HALF, ST_WALK, HWY, SHORE, BOUND, rowZ, stLine };
+if (GRID.schemaVersion !== 1 || GRID.frameHash !== ROADWAYS.frameHash)
+  throw new Error('Rebuild Midtown West with pnpm city:generate --region midtown_west');
+const { AVE, AVE_HALF, AVE_WALK, HWY, SHORE, rowZ } = FRAME;
+const ST = { ...FRAME.ST, ...Object.fromEntries(GRID.streets.map(s => [s.number, s.c])) };
+const BOUND = { ...FRAME.BOUND, minZ: GRID.bounds.minZ };
 
 // ---- the districts ------------------------------------------------------------------------------
-const WS = westSide(FRAME), RF = riverfront(FRAME);
+const WS = westSide(FRAME), RF = riverfront({ ...FRAME, BOUND });
 // Times Square's western perimeter row (blocks A0..A8, west of Eighth Avenue) is where the west side begins
 const tsWest = (b) => b.maxX <= AVE.eighth - AVE_HALF - AVE_WALK + 0.01;
 const tsBlocks = TS.blocks.filter((b) => !tsWest(b)).map((b) => ({ ...b, district: 'times_square' }));
@@ -52,29 +47,24 @@ export const DISTRICTS = [
 ];
 export const districtAt = (x, z) => DISTRICTS.find((d) => x >= d.area.minX && x < d.area.maxX && z >= d.area.minZ && z <= d.area.maxZ) || DISTRICTS[0];
 
-// ---- streets: Times Square's, the cross streets carried on west to the highway, and four new avenues ---
-// oneway: +1 = traffic runs toward +axis (south on an avenue, east on a street), -1 the other way.
-const ave = (id, name, c, oneway) => ({ id, name, axis: 'z', c, half: AVE_HALF, sidewalk: AVE_WALK, from: BOUND.minZ, to: BOUND.maxZ,
-  lanes: [-4.95, -1.65, 1.65, 4.95], parking: [-7.8, 7.8], major: true, oneway });
-// (runPhase keeps the side each street lamp of Times Square stands on: the cross streets now have three more
-// kerb runs west of Eighth Avenue, and the lamps alternate sides run by run)
-const streets = TS.streets.map((s) => (s.axis === 'x' ? { ...s, from: HWY.c, runPhase: 1 } : { ...s }));
-streets.push(
-  ave('ninth', '9th Ave', AVE.ninth, 1), ave('tenth', '10th Ave', AVE.tenth, -1), ave('eleventh', '11th Ave', AVE.eleventh, undefined),
-  { id: 'twelfth', name: 'West Side Hwy', axis: 'z', c: HWY.c, half: HWY.half, sidewalk: HWY.walk, from: BOUND.minZ, to: BOUND.maxZ,
-    lanes: [-9.15, -5.85, -2.55, 2.55, 5.85, 9.15], parking: [-12.0, 12.0], noParking: true, major: true, highway: true },
-);
+const streets = baseStreets.map(s => s.axis === 'z' ? { ...s, from: BOUND.minZ } : s);
+streets.push(...GRID.streets);
 const street = (id) => streets.find((s) => s.id === id);
 
 // ---- blocks, alleys, lots -------------------------------------------------------------------------
-const blocks = [...tsBlocks, ...WS.blocks, RF.park];
+// Replace the old closing row all the way back to the shared kerb. Preserve authored IDs and seeds.
+const retained = [...tsBlocks, ...WS.blocks].filter(b => b.minZ > FRAME.BOUND.minZ);
+const keepBlocks = new Set(retained.map(b => b.id));
+const withDistrict = b => ({ ...b, district: districtAt((b.minX + b.maxX)/2, (b.minZ + b.maxZ)/2).id });
+const blocks = [...retained, RF.park, ...GRID.blocks.map(withDistrict)];
+const baseLots = [...tsLots, ...WS.lots].filter(l => keepBlocks.has(l.block));
 const alleys = [...(TS.alleys || []), ...WS.alleys];
 // the elevated roadways of the region (the bus terminal's ramps), from the city survey. The filler buildings the
 // west side generator put where their decks run are removed: in the survey that ground is open under the ramps.
 // The asset is checked where it is built (src/world/landmarks/ramps.js), not here: tools/citydata reads this level
 // for its cross-checks, and must still be able to run to regenerate an asset written by an older version.
 const roadways = ROADWAYS;
-const { lots, yards } = clearLotsUnderDecks(terminalLots([...tsLots, ...WS.lots], blocks, alleys), roadways);
+const { lots, yards } = clearLotsUnderDecks(terminalLots([...baseLots, ...GRID.lots.map(withDistrict)], blocks, alleys), roadways);
 
 // ---- intersections (Times Square's first, in its own order) --------------------------------------------
 const intersections = [];
@@ -92,7 +82,7 @@ const parked = [...TS.parked];
   for (const s of streets) for (const p of s.parking) {
     if (s.noParking) continue;
     const west = s.axis === 'z' ? s.c < AVE.eighth - 1 : true; if (!west) continue;
-    const lo = s.axis === 'x' ? HWY.c + HWY.half + 14 : s.from + 30, hi = s.axis === 'x' ? westEdge - 12 : s.to - 30;
+    const lo = s.axis === 'x' ? HWY.c + HWY.half + 14 : s.from + 30, hi = s.axis === 'x' ? (s.sourceIds ? s.to - 36 : westEdge - 12) : s.to - 30;
     for (let t = lo; t < hi; t += r.range(6.6, 11.5)) {
       const x = s.axis === 'x' ? t : s.c + p, z = s.axis === 'x' ? s.c + p : t;
       const nearCross = intersections.some((i) => Math.abs(i.x - x) < i.halfX + 11 && Math.abs(i.z - z) < i.halfZ + 11);
@@ -105,6 +95,8 @@ const parked = [...TS.parked];
 }
 
 // ---- police: Times Square's spawn points, plus mid-block points all over the city ------------------------
+const generatedSpawnXs = GRID.blocks.filter(b => b.minZ === BOUND.minZ && b.maxX < BOUND.maxX)
+  .map(b => (b.minX + b.maxX) / 2);
 const police = TS.spawn.police.filter((p) => p.x > AVE.eighth);
 for (const s of streets) {
   const lanes = s.lanes.filter((o) => (s.oneway ? true : Math.abs(o) < 3.5));
@@ -113,7 +105,9 @@ for (const s of streets) {
     const z = (rowZ[zi][0] + rowZ[zi][1]) / 2, o = s.oneway ? pick : (zi % 4 === 1 ? -Math.abs(pick) : Math.abs(pick)), dir = s.oneway || -Math.sign(o);
     police.push({ x: s.c + o, z, heading: dir > 0 ? S : N });
   }
-  if (s.axis === 'x') for (const xc of [-410, -686, -958, -1200]) {
+  if (s.axis !== 'x') continue;
+  const spawnXs = s.sourceIds ? generatedSpawnXs : [-410, -686, -958, -1200];
+  for (const xc of spawnXs) {
     const dir = s.oneway || 1, o = s.oneway ? 0 : (dir > 0 ? Math.abs(pick) : -Math.abs(pick));
     police.push({ x: xc, z: s.c + o, heading: dir > 0 ? E : W });
   }
@@ -129,11 +123,15 @@ const peds = { ...TS.peds, lines: [...TS.peds.lines], walkers: [...TS.peds.walke
   const L = (o) => peds.lines.push({ w: 0.9, k: 0, s0: 0, ...o }) - 1;
   const poolLines = [];
   const xMin = HWY.c + HWY.half + 2, xMax = AVE.eighth - 2;
-  for (const n of [48, 47, 46, 45, 44, 43, 42, 41]) {
-    const s = street('w' + n), off = s.half + (n === 42 ? 2.6 : 2.0), w = n === 42 ? 1.3 : 0.8;
-    for (const sd of [-1, 1]) poolLines.push(L({ axis: 'x', lat: s.c + sd * off, w, min: xMin, max: xMax, at: s.c, pool: true }));
+  for (const s of streets.filter(s => s.axis === 'x').sort((a,b) => a.c-b.c)) {
+    const off = s.half + Math.min(2.6, s.sidewalk/2), w = s.major ? 1.3 : 0.8;
+    for (const sd of [-1, 1]) poolLines.push(L({ axis: 'x', lat: s.c + sd * off, w, min: xMin, max: s.sourceIds ? s.to - 34 : xMax, at: s.c, pool: true }));
   }
   for (const id of ['ninth', 'tenth', 'eleventh']) { const s = street(id); for (const sd of [-1, 1]) poolLines.push(L({ axis: 'z', lat: s.c + sd * (s.half + 2.6), w: 1.2, min: BOUND.minZ + 34, max: BOUND.maxZ - 34, at: s.c, pool: true })); }
+  for (const s of streets.filter(s => s.axis === 'z' && s.c >= AVE.eighth)) {
+    for (const sd of [-1,1]) poolLines.push(L({ axis:'z', lat:s.c + sd*(s.half+s.sidewalk/2),
+      min:BOUND.minZ+34, max:GRID.bounds.maxZ, at:s.c, pool:true }));
+  }
   // the esplanade and the greenway's footpath in the park
   const esp = L({ axis: 'z', lat: (RF.park.paths.esplanade.x0 + RF.park.paths.esplanade.x1) / 2, w: 1.6, min: BOUND.minZ + 20, max: BOUND.maxZ - 20, at: HWY.c, pool: true, park: true });
   poolLines.push(esp);
@@ -167,16 +165,20 @@ const traffic = { ...TS.traffic, count: 24, roam: true, opening: atTerminal ? [.
 // three bands (north of 46th St, 46th to 43rd, south of 43rd: each cut runs down a street), the riverfront is one more. A piece further than `range` from the camera is drawn by
 // the backdrop's facade shader instead of its modelled buildings (src/world/lod.js).
 const _q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null, CELL_BANDS = Number(_q?.get('bands') || 3), CELL_RANGE = Number(_q?.get('crange') || 150);
-const cells = [{ id: 'ts', minX: AVE.eighth - AVE_HALF - AVE_WALK + 0.5, maxX: BOUND.maxX, minZ: BOUND.minZ, maxZ: BOUND.maxZ, range: 170 }];
-for (let k = 0; k < 4; k++) for (const [z0, z1, h] of (CELL_BANDS === 3 ? [[BOUND.minZ, ST[46] + 0.5, 'n'], [ST[46] + 0.5, ST[43] + 0.5, 'm'], [ST[43] + 0.5, BOUND.maxZ, 's']] : [[BOUND.minZ, (ST[45] + ST[44]) / 2, 'n'], [(ST[45] + ST[44]) / 2, BOUND.maxZ, 's']])) {
+const cells = [{ id: 'ts', minX: AVE.eighth - AVE_HALF - AVE_WALK + 0.5, maxX: BOUND.maxX, minZ: GRID.bounds.maxZ, maxZ: BOUND.maxZ, range: 170 }];
+for (let k = 0; k < 4; k++) for (const [z0, z1, h] of (CELL_BANDS === 3 ? [[GRID.bounds.maxZ, ST[46] + 0.5, 'n'], [ST[46] + 0.5, ST[43] + 0.5, 'm'], [ST[43] + 0.5, BOUND.maxZ, 's']] : [[GRID.bounds.maxZ, (ST[45] + ST[44]) / 2, 'n'], [(ST[45] + ST[44]) / 2, BOUND.maxZ, 's']])) {
   const [x0, x1] = WS.xs[k];
   cells.push({ id: 'w' + (k + 1) + h, minX: k === 3 ? HWY.c - HWY.half : x0 - 15, maxX: k === 0 ? AVE.eighth - AVE_HALF - AVE_WALK + 0.5 : x1 + 15, minZ: z0, maxZ: z1, range: CELL_RANGE });
 }
+cells.push(...GRID.cells);
 cells.push({ id: 'river', minX: -1700, maxX: HWY.c - HWY.half, minZ: BOUND.minZ - 40, maxZ: BOUND.maxZ, range: 320 });
 
 // ---- fixed cameras: Times Square's, and a few on the west side for the proof pictures ----------------------
 const shots = {
   ...TS.shots,
+  ...Object.fromEntries(GRID.streets.map(s => [s.id, {
+    cam:[AVE.eighth - (s.oneway ?? 1)*35, 1.8, s.c], target:[AVE.eighth + (s.oneway ?? 1)*36, 5, s.c], fov:65,
+  }])),
   port_authority: { cam:[curb.x,1.84,curb.z], target:[curb.x-32.4,8.44,curb.z+23.4], fov:58 },
   // Ninth Avenue north of W 41st Street, looking downtown at the bus terminal's ramps crossing the avenue
   terminal_ramps: { cam: [AVE.ninth + 3, 1.7, ST[41] - 34], target: [AVE.ninth - 12, 9, ST[41] + 30], fov: 62 },
@@ -225,7 +227,8 @@ export const level = {
   // the piers reach into the river: people may walk out on them (the railings keep everyone out of the water)
   playable: { minX: -1672, maxX: BOUND.maxX - 18, minZ: BOUND.minZ + 18, maxZ: BOUND.maxZ - 18 },
   // street furniture and litter: Times Square's own zone, and the whole west side
-  propZone: [TS.propZone, { minX: HWY.c - HWY.half - HWY.walk - 1, maxX: AVE.eighth - 1, minZ: BOUND.minZ + 26, maxZ: BOUND.maxZ - 26 }],
+  surveyedTrees: GRID.trees, parks: GRID.green,
+  propZone: [TS.propZone, GRID.bounds, { minX: HWY.c - HWY.half - HWY.walk - 1, maxX: AVE.eighth - 1, minZ: BOUND.minZ + 26, maxZ: BOUND.maxZ - 26 }],
   streets, blocks, alleys, lots, intersections, parked, shots, anchors, peds, traffic, river, cells,
   spawn: { ...TS.spawn, ...(atTerminal ? { player:curb } : {}), police },
   grid: { AVE, ST },
@@ -234,10 +237,7 @@ export const level = {
 };
 
 // ---- queries -------------------------------------------------------------------------------------------
-const lotGrid = new Map();   // 40 m cells -> lots
-for (const l of lots) for (let gx = Math.floor(l.minX / 40); gx <= Math.floor(l.maxX / 40); gx++) for (let gz = Math.floor(l.minZ / 40); gz <= Math.floor(l.maxZ / 40); gz++) {
-  const k = gx * 1000 + gz; if (!lotGrid.has(k)) lotGrid.set(k, []); lotGrid.get(k).push(l);
-}
+const lotGrid = rectangleIndex(lots, 40);
 const onPier = (x, z) => RF.piers.some((p) => x >= p.minX && x <= p.maxX && z >= p.minZ && z <= p.maxZ);
 export function surfaceAt(x, z) {
   if (x < SHORE && !onPier(x, z)) return 'water';
@@ -247,8 +247,7 @@ export function surfaceAt(x, z) {
     if (d <= s.half) return 'road';
   }
   for (const a of alleys) if (Math.abs(x - a.c) <= a.half && z >= a.from && z <= a.to) return 'alley';
-  const cell = lotGrid.get(Math.floor(x / 40) * 1000 + Math.floor(z / 40));
-  if (cell) for (const l of cell) if (inLot(l, x, z)) return 'lot';
+  for (const l of lotGrid(x,z)) if (inLot(l, x, z)) return 'lot';
   return 'sidewalk';
 }
 export function groundY(x, z) { const s = surfaceAt(x, z); return s === 'road' || s === 'alley' ? 0 : s === 'water' ? RF.waterY : CURB_H; }

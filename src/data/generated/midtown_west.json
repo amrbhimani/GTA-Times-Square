@@ -1,0 +1,8556 @@
+{
+  "blocks": [
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_twelfth_w50",
+      "maxX": -1110,
+      "maxZ": -445.45,
+      "minX": -1287.5,
+      "minZ": -490,
+      "outer": true,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_eleventh_w50",
+      "maxX": -837,
+      "maxZ": -445.45,
+      "minX": -1080,
+      "minZ": -490,
+      "outer": true,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_tenth_w50",
+      "maxX": -563,
+      "maxZ": -445.45,
+      "minX": -807,
+      "minZ": -490,
+      "outer": true,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_ninth_w50",
+      "maxX": -289,
+      "maxZ": -445.45,
+      "minX": -533,
+      "minZ": -490,
+      "outer": true,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_eighth_w50",
+      "maxX": -15,
+      "maxZ": -445.45,
+      "minX": -259,
+      "minZ": -490,
+      "outer": true,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_seventh_w50",
+      "maxX": 259,
+      "maxZ": -445.45,
+      "minX": 15,
+      "minZ": -490,
+      "outer": true,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_sixth_w50",
+      "maxX": 330,
+      "maxZ": -445.45,
+      "minX": 289,
+      "minZ": -490,
+      "outer": true,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_twelfth_w49",
+      "maxX": -1110,
+      "maxZ": -365.895,
+      "minX": -1287.5,
+      "minZ": -428.65000000000003,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_eleventh_w49",
+      "maxX": -837,
+      "maxZ": -365.895,
+      "minX": -1080,
+      "minZ": -428.65000000000003,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_tenth_w49",
+      "maxX": -563,
+      "maxZ": -365.895,
+      "minX": -807,
+      "minZ": -428.65000000000003,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_ninth_w49",
+      "maxX": -289,
+      "maxZ": -365.895,
+      "minX": -533,
+      "minZ": -428.65000000000003,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_eighth_w49",
+      "maxX": -15,
+      "maxZ": -365.895,
+      "minX": -259,
+      "minZ": -428.65000000000003,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_seventh_w49",
+      "maxX": 259,
+      "maxZ": -365.895,
+      "minX": 15,
+      "minZ": -428.65000000000003,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_sixth_w49",
+      "maxX": 330,
+      "maxZ": -365.895,
+      "minX": 289,
+      "minZ": -428.65000000000003,
+      "outer": true,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_twelfth_w48",
+      "maxX": -1110,
+      "maxZ": -287,
+      "minX": -1287.5,
+      "minZ": -348.365,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_eleventh_w48",
+      "maxX": -837,
+      "maxZ": -287,
+      "minX": -1080,
+      "minZ": -348.365,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_tenth_w48",
+      "maxX": -563,
+      "maxZ": -287,
+      "minX": -807,
+      "minZ": -348.365,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_ninth_w48",
+      "maxX": -289,
+      "maxZ": -287,
+      "minX": -533,
+      "minZ": -348.365,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_eighth_w48",
+      "maxX": -15,
+      "maxZ": -287,
+      "minX": -259,
+      "minZ": -348.365,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_seventh_w48",
+      "maxX": 259,
+      "maxZ": -287,
+      "minX": 15,
+      "minZ": -348.365,
+      "outer": false,
+      "paved": true
+    },
+    {
+      "core": false,
+      "generated": true,
+      "id": "grid_sixth_w48",
+      "maxX": 330,
+      "maxZ": -287,
+      "minX": 289,
+      "minZ": -348.365,
+      "outer": true,
+      "paved": true
+    }
+  ],
+  "bounds": {
+    "maxX": 330,
+    "maxZ": -278,
+    "minX": -1305,
+    "minZ": -490
+  },
+  "cells": [
+    {
+      "id": "grid_twelfth_w50",
+      "maxX": -1095,
+      "maxZ": -278,
+      "minX": -1317.5,
+      "minZ": -490,
+      "range": 150
+    },
+    {
+      "id": "grid_eleventh_w50",
+      "maxX": -822,
+      "maxZ": -278,
+      "minX": -1095,
+      "minZ": -490,
+      "range": 150
+    },
+    {
+      "id": "grid_tenth_w50",
+      "maxX": -548,
+      "maxZ": -278,
+      "minX": -822,
+      "minZ": -490,
+      "range": 150
+    },
+    {
+      "id": "grid_ninth_w50",
+      "maxX": -274,
+      "maxZ": -278,
+      "minX": -548,
+      "minZ": -490,
+      "range": 150
+    },
+    {
+      "id": "grid_eighth_w50",
+      "maxX": 0,
+      "maxZ": -278,
+      "minX": -274,
+      "minZ": -490,
+      "range": 150
+    },
+    {
+      "id": "grid_seventh_w50",
+      "maxX": 274,
+      "maxZ": -278,
+      "minX": 0,
+      "minZ": -490,
+      "range": 150
+    },
+    {
+      "id": "grid_sixth_w50",
+      "maxX": 330,
+      "maxZ": -278,
+      "minX": 274,
+      "minZ": -490,
+      "range": 150
+    }
+  ],
+  "frameHash": "ac60d3308e82fb0c",
+  "green": [
+    {
+      "block": "grid_tenth_w49",
+      "id": "665f91e3eda0cae1",
+      "maxX": -602.14,
+      "maxZ": -365.89,
+      "minX": -670.48,
+      "minZ": -402.59,
+      "name": "Gutenberg Playground"
+    }
+  ],
+  "inputsSha256": "fc35a9aa37809eebed8ee7a8a6813dea669d8f32d2606207482d92ae1535f9d6",
+  "lots": [
+    {
+      "block": "grid_twelfth_w50",
+      "floors": 6,
+      "fronts": [
+        "S",
+        "E",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 23.2,
+      "id": "nyc_65513",
+      "maxX": -1111.39,
+      "maxZ": -446.62,
+      "minX": -1164.66,
+      "minZ": -476.84,
+      "outer": true,
+      "seed": 81767960,
+      "sign": "HALCYON PAWN",
+      "style": "stone_office",
+      "surveyHeight": 22.65
+    },
+    {
+      "block": "grid_twelfth_w50",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_1294037",
+      "maxX": -1216.82,
+      "maxZ": -445.45,
+      "minX": -1243.04,
+      "minZ": -490,
+      "outer": true,
+      "seed": 231044909,
+      "sign": "VOLT ELECTRONICS",
+      "style": "art_deco",
+      "surveyHeight": 33.53
+    },
+    {
+      "block": "grid_twelfth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_644677",
+      "maxX": -1164.66,
+      "maxZ": -446.44,
+      "minX": -1195.66,
+      "minZ": -476.94,
+      "outer": true,
+      "seed": 162226562,
+      "sign": "NOODLE BAR 88",
+      "style": "stone_office",
+      "surveyHeight": 13.51
+    },
+    {
+      "block": "grid_twelfth_w50",
+      "floors": 6,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 23.2,
+      "id": "nyc_304118",
+      "maxX": -1111.6,
+      "maxZ": -476.94,
+      "minX": -1180.04,
+      "minZ": -490,
+      "outer": true,
+      "seed": 202681265,
+      "sign": "KIM’S TAILORING",
+      "style": "art_deco",
+      "surveyHeight": 24.18
+    },
+    {
+      "block": "grid_twelfth_w50",
+      "floors": 2,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 9.2,
+      "id": "nyc_806420",
+      "maxX": -1263.55,
+      "maxZ": -446.31,
+      "minX": -1279.4,
+      "minZ": -476.97,
+      "outer": true,
+      "seed": 252419280,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 10.22
+    },
+    {
+      "block": "grid_twelfth_w50",
+      "floors": 2,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 9.2,
+      "id": "nyc_619042",
+      "maxX": -1248.79,
+      "maxZ": -446.19,
+      "minX": -1263.55,
+      "minZ": -476.01,
+      "outer": true,
+      "seed": 266831288,
+      "sign": "BLUE HERON BOOKS",
+      "style": "stone_office",
+      "surveyHeight": 10.75
+    },
+    {
+      "block": "grid_twelfth_w50",
+      "floors": 1,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 5.7,
+      "id": "nyc_64293",
+      "maxX": -1271.67,
+      "maxZ": -476.97,
+      "minX": -1279.17,
+      "minZ": -488.75,
+      "outer": true,
+      "seed": 52909382,
+      "sign": "NOODLE BAR 88",
+      "style": "stone_office",
+      "surveyHeight": 3.77
+    },
+    {
+      "block": "grid_eleventh_w50",
+      "floors": 8,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 30.2,
+      "id": "nyc_572166",
+      "maxX": -940.4,
+      "maxZ": -446.26,
+      "minX": -1013.83,
+      "minZ": -490,
+      "outer": true,
+      "seed": 131276382,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 28.48
+    },
+    {
+      "block": "grid_eleventh_w50",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_416417",
+      "maxX": -839.99,
+      "maxZ": -446.34,
+      "minX": -896.35,
+      "minZ": -490,
+      "outer": true,
+      "seed": 20545739,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "art_deco",
+      "surveyHeight": 104.84,
+      "tower": {
+        "h": 104.84,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_eleventh_w50",
+      "floors": 3,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_251622",
+      "maxX": -1027.87,
+      "maxZ": -446.4,
+      "minX": -1080,
+      "minZ": -484.4,
+      "outer": true,
+      "seed": 236896680,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 11.53
+    },
+    {
+      "block": "grid_eleventh_w50",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_270403",
+      "maxX": -896.35,
+      "maxZ": -446.46,
+      "minX": -940.4,
+      "minZ": -490,
+      "outer": true,
+      "seed": 127039260,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 19.56
+    },
+    {
+      "block": "grid_eleventh_w50",
+      "floors": 1,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 5.7,
+      "id": "nyc_789919",
+      "maxX": -1027.99,
+      "maxZ": -484.4,
+      "minX": -1056.69,
+      "minZ": -490,
+      "outer": true,
+      "seed": 26739219,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 6.15
+    },
+    {
+      "block": "grid_eleventh_w50",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_534893",
+      "maxX": -1062.48,
+      "maxZ": -484.4,
+      "minX": -1080,
+      "minZ": -490,
+      "outer": true,
+      "seed": 243724340,
+      "sign": "HALCYON PAWN",
+      "style": "stone_office",
+      "surveyHeight": 17.79
+    },
+    {
+      "block": "grid_eleventh_w50",
+      "floors": 1,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 5.7,
+      "id": "nyc_10892",
+      "maxX": -1056.69,
+      "maxZ": -484.4,
+      "minX": -1062.48,
+      "minZ": -490,
+      "outer": true,
+      "seed": 63996768,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 4
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_758984",
+      "maxX": -662.13,
+      "maxZ": -446.58,
+      "minX": -707.7,
+      "minZ": -490,
+      "outer": true,
+      "seed": 262443993,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 75.18,
+      "tower": {
+        "h": 75.18,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_89938",
+      "maxX": -776.4,
+      "maxZ": -477.14,
+      "minX": -806.95,
+      "minZ": -490,
+      "outer": true,
+      "seed": 151998993,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 12
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 5,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_216973",
+      "maxX": -563,
+      "maxZ": -445.75,
+      "minX": -592.09,
+      "minZ": -453.98,
+      "outer": true,
+      "seed": 39543719,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "art_deco",
+      "surveyHeight": 18.27
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_98935",
+      "maxX": -707.7,
+      "maxZ": -477.79,
+      "minX": -715.03,
+      "minZ": -490,
+      "outer": true,
+      "seed": 66468386,
+      "sign": "CORONA BARBER",
+      "style": "stone_office",
+      "surveyHeight": 19.27
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 5,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_845626",
+      "maxX": -563,
+      "maxZ": -453.98,
+      "minX": -589.69,
+      "minZ": -461.63,
+      "outer": true,
+      "seed": 210935347,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 18.07
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_248088",
+      "maxX": -593.15,
+      "maxZ": -446.45,
+      "minX": -601.11,
+      "minZ": -472.07,
+      "outer": true,
+      "seed": 86465530,
+      "sign": "SALT & RYE",
+      "style": "glass_curtain",
+      "surveyHeight": 17.26
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 5,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_10730",
+      "maxX": -563,
+      "maxZ": -476.47,
+      "minX": -588.86,
+      "minZ": -484.34,
+      "outer": true,
+      "seed": 65634573,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 18.79
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 5,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_775175",
+      "maxX": -563,
+      "maxZ": -461.63,
+      "minX": -589.18,
+      "minZ": -469.15,
+      "outer": true,
+      "seed": 88559633,
+      "sign": "LANTERN PHARMACY",
+      "style": "art_deco",
+      "surveyHeight": 18.62
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 5,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_42974",
+      "maxX": -563,
+      "maxZ": -469.15,
+      "minX": -588.88,
+      "minZ": -476.47,
+      "outer": true,
+      "seed": 23822848,
+      "sign": "BLUE HERON BOOKS",
+      "style": "glass_curtain",
+      "surveyHeight": 18.69
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_60118",
+      "maxX": -601.11,
+      "maxZ": -446.39,
+      "minX": -608.61,
+      "minZ": -472,
+      "outer": true,
+      "seed": 68675872,
+      "sign": "CASK ST CYCLES",
+      "style": "glass_curtain",
+      "surveyHeight": 17.25
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_833848",
+      "maxX": -608.61,
+      "maxZ": -446.32,
+      "minX": -616.3,
+      "minZ": -470.61,
+      "outer": true,
+      "seed": 5678898,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.31
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_407551",
+      "maxX": -616.3,
+      "maxZ": -446.26,
+      "minX": -623.67,
+      "minZ": -470.54,
+      "outer": true,
+      "seed": 155969868,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.39
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_848711",
+      "maxX": -784.49,
+      "maxZ": -445.89,
+      "minX": -806.63,
+      "minZ": -453.54,
+      "outer": true,
+      "seed": 117563963,
+      "sign": "PEARL ST RECORDS",
+      "style": "art_deco",
+      "surveyHeight": 13.35
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 1,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 5.7,
+      "id": "nyc_362592",
+      "maxX": -732.83,
+      "maxZ": -480.68,
+      "minX": -750.95,
+      "minZ": -490,
+      "outer": true,
+      "seed": 140623651,
+      "sign": "TIDEWATER BANK",
+      "style": "brick_commercial",
+      "surveyHeight": 7.14
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_482087",
+      "maxX": -656.7,
+      "maxZ": -448.68,
+      "minX": -662.13,
+      "minZ": -475.25,
+      "outer": true,
+      "seed": 188442711,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 12.63
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_147653",
+      "maxX": -563,
+      "maxZ": -484.34,
+      "minX": -588.83,
+      "minZ": -490,
+      "outer": true,
+      "seed": 234401506,
+      "sign": "CORONA BARBER",
+      "style": "glass_curtain",
+      "surveyHeight": 18.66
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_852208",
+      "maxX": -768.65,
+      "maxZ": -446.14,
+      "minX": -776.73,
+      "minZ": -464.35,
+      "outer": true,
+      "seed": 67153550,
+      "sign": "SALT & RYE",
+      "style": "stone_office",
+      "surveyHeight": 14.4
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_154705",
+      "maxX": -776.73,
+      "maxZ": -446.08,
+      "minX": -784.49,
+      "minZ": -464.28,
+      "outer": true,
+      "seed": 105744981,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 18.69
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_803156",
+      "maxX": -731.33,
+      "maxZ": -446.3,
+      "minX": -740.19,
+      "minZ": -462.73,
+      "outer": true,
+      "seed": 189527609,
+      "sign": "VOLT ELECTRONICS",
+      "style": "art_deco",
+      "surveyHeight": 13.69
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_830513",
+      "maxX": -761.26,
+      "maxZ": -446.21,
+      "minX": -768.65,
+      "minZ": -464.41,
+      "outer": true,
+      "seed": 100133588,
+      "sign": "BLUE HERON BOOKS",
+      "style": "stone_office",
+      "surveyHeight": 13.98
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_317647",
+      "maxX": -740.19,
+      "maxZ": -446.23,
+      "minX": -748.34,
+      "minZ": -462.66,
+      "outer": true,
+      "seed": 226605134,
+      "sign": "OLD HARBOR TATTOO",
+      "style": "stone_office",
+      "surveyHeight": 13.65
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_633200",
+      "maxX": -723.06,
+      "maxZ": -446.38,
+      "minX": -731.33,
+      "minZ": -462.57,
+      "outer": true,
+      "seed": 192585341,
+      "sign": "ORBIT LAUNDRY",
+      "style": "art_deco",
+      "surveyHeight": 19.55
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_266642",
+      "maxX": -754.85,
+      "maxZ": -446.86,
+      "minX": -761.26,
+      "minZ": -466.83,
+      "outer": true,
+      "seed": 195993769,
+      "sign": "VOLT ELECTRONICS",
+      "style": "brick_commercial",
+      "surveyHeight": 14.13
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_464323",
+      "maxX": -707.7,
+      "maxZ": -460.59,
+      "minX": -715.69,
+      "minZ": -476.33,
+      "outer": true,
+      "seed": 83890576,
+      "sign": "ALDER CAFE",
+      "style": "glass_curtain",
+      "surveyHeight": 11.85
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_48887",
+      "maxX": -791.44,
+      "maxZ": -453.54,
+      "minX": -806.7,
+      "minZ": -461.65,
+      "outer": true,
+      "seed": 172344139,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "brick_commercial",
+      "surveyHeight": 13.36
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_775657",
+      "maxX": -791.57,
+      "maxZ": -468.99,
+      "minX": -806.84,
+      "minZ": -477.14,
+      "outer": true,
+      "seed": 192080502,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 13.73
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_561455",
+      "maxX": -630.98,
+      "maxZ": -446.12,
+      "minX": -639.24,
+      "minZ": -461.02,
+      "outer": true,
+      "seed": 194555361,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 14.08
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_797171",
+      "maxX": -791.51,
+      "maxZ": -461.65,
+      "minX": -806.77,
+      "minZ": -468.99,
+      "outer": true,
+      "seed": 184810526,
+      "sign": "CORONA BARBER",
+      "style": "stone_office",
+      "surveyHeight": 13.44
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_430318",
+      "maxX": -707.7,
+      "maxZ": -446.52,
+      "minX": -715.56,
+      "minZ": -460.59,
+      "outer": true,
+      "seed": 86884953,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 13.47
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_573667",
+      "maxX": -623.67,
+      "maxZ": -446.19,
+      "minX": -630.98,
+      "minZ": -461.09,
+      "outer": true,
+      "seed": 111517867,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 14.04
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_155951",
+      "maxX": -639.24,
+      "maxZ": -448.81,
+      "minX": -646.39,
+      "minZ": -463.91,
+      "outer": true,
+      "seed": 54829285,
+      "sign": "KIM’S TAILORING",
+      "style": "brick_commercial",
+      "surveyHeight": 12.86
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_468815",
+      "maxX": -715.56,
+      "maxZ": -446.45,
+      "minX": -723.06,
+      "minZ": -460.59,
+      "outer": true,
+      "seed": 265409108,
+      "sign": "BLUE HERON BOOKS",
+      "style": "stone_office",
+      "surveyHeight": 19.93
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_158528",
+      "maxX": -748.34,
+      "maxZ": -446.92,
+      "minX": -754.85,
+      "minZ": -462.59,
+      "outer": true,
+      "seed": 112285652,
+      "sign": "CASK ST CYCLES",
+      "style": "stone_office",
+      "surveyHeight": 13.59
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_487090",
+      "maxX": -725.71,
+      "maxZ": -477.16,
+      "minX": -732.83,
+      "minZ": -490,
+      "outer": true,
+      "seed": 7786973,
+      "sign": "LANTERN PHARMACY",
+      "style": "art_deco",
+      "surveyHeight": 13.54
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_958088",
+      "maxX": -623.82,
+      "maxZ": -478.02,
+      "minX": -631.36,
+      "minZ": -490,
+      "outer": true,
+      "seed": 88763984,
+      "sign": "DUSK DINER",
+      "style": "stone_office",
+      "surveyHeight": 21.34
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_527908",
+      "maxX": -646.39,
+      "maxZ": -448.76,
+      "minX": -652.21,
+      "minZ": -463.85,
+      "outer": true,
+      "seed": 164211467,
+      "sign": "IRONWOOD GYM",
+      "style": "art_deco",
+      "surveyHeight": 12.54
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_493401",
+      "maxX": -615.99,
+      "maxZ": -481.97,
+      "minX": -623.82,
+      "minZ": -490,
+      "outer": true,
+      "seed": 241146653,
+      "sign": "LANTERN PHARMACY",
+      "style": "art_deco",
+      "surveyHeight": 17.31
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_128688",
+      "maxX": -623.93,
+      "maxZ": -468.19,
+      "minX": -631.55,
+      "minZ": -476.54,
+      "outer": true,
+      "seed": 169674676,
+      "sign": "ALDER CAFE",
+      "style": "glass_curtain",
+      "surveyHeight": 12.71
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 2,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 9.2,
+      "id": "nyc_469943",
+      "maxX": -593.43,
+      "maxZ": -476.56,
+      "minX": -601.1,
+      "minZ": -484.51,
+      "outer": true,
+      "seed": 253347266,
+      "sign": "CORONA BARBER",
+      "style": "stone_office",
+      "surveyHeight": 10.34
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_181504",
+      "maxX": -608.4,
+      "maxZ": -482.04,
+      "minX": -615.99,
+      "minZ": -490,
+      "outer": true,
+      "seed": 205634057,
+      "sign": "FOURTH ST FLOWERS",
+      "style": "art_deco",
+      "surveyHeight": 17.04
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 1,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 5.7,
+      "id": "nyc_754743",
+      "maxX": -715.69,
+      "maxZ": -460.59,
+      "minX": -723.06,
+      "minZ": -467.65,
+      "outer": true,
+      "seed": 257803893,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 4.39
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_595088",
+      "maxX": -601.11,
+      "maxZ": -482.66,
+      "minX": -608.4,
+      "minZ": -490,
+      "outer": true,
+      "seed": 26645036,
+      "sign": "ALDER CAFE",
+      "style": "stone_office",
+      "surveyHeight": 17.5
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_255052",
+      "maxX": -656.56,
+      "maxZ": -482.94,
+      "minX": -662.13,
+      "minZ": -490,
+      "outer": true,
+      "seed": 127896487,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 16.84
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 1,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "garage",
+      "height": 5.7,
+      "id": "nyc_1233059",
+      "maxX": -778.66,
+      "maxZ": -472.12,
+      "minX": -784.58,
+      "minZ": -477.14,
+      "outer": true,
+      "seed": 234273761,
+      "sign": null,
+      "style": "art_deco",
+      "surveyHeight": 6.47
+    },
+    {
+      "block": "grid_tenth_w50",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_552730",
+      "maxX": -646.57,
+      "maxZ": -484.19,
+      "minX": -651.8,
+      "minZ": -490,
+      "outer": true,
+      "seed": 46101333,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 16.81
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_937497",
+      "maxX": -289.04,
+      "maxZ": -445.95,
+      "minX": -329.9,
+      "minZ": -490,
+      "outer": true,
+      "seed": 235272308,
+      "sign": "BLUE HERON BOOKS",
+      "style": "stone_office",
+      "surveyHeight": 74.98,
+      "tower": {
+        "h": 74.98,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 7,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 26.7,
+      "id": "nyc_937447",
+      "maxX": -336.33,
+      "maxZ": -446.11,
+      "minX": -394.61,
+      "minZ": -465.06,
+      "outer": true,
+      "seed": 18346627,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 25.76
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 9,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_437357",
+      "maxX": -423.86,
+      "maxZ": -446.42,
+      "minX": -453.06,
+      "minZ": -481.7,
+      "outer": true,
+      "seed": 189896217,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 59.8,
+      "tower": {
+        "h": 59.8,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 9,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_770936",
+      "maxX": -453.06,
+      "maxZ": -446.52,
+      "minX": -476.39,
+      "minZ": -472.5,
+      "outer": true,
+      "seed": 151134066,
+      "sign": null,
+      "style": "glass_curtain",
+      "surveyHeight": 49.43,
+      "tower": {
+        "h": 49.43,
+        "inset": 1,
+        "kind": "glass"
+      }
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 14,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 51.2,
+      "id": "nyc_87542",
+      "maxX": -430.48,
+      "maxZ": -481.7,
+      "minX": -467.08,
+      "minZ": -490,
+      "outer": true,
+      "seed": 190112857,
+      "sign": "FOURTH ST FLOWERS",
+      "style": "brick_commercial",
+      "surveyHeight": 52.48
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 1,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 5.7,
+      "id": "nyc_417563",
+      "maxX": -501.97,
+      "maxZ": -446.02,
+      "minX": -532.19,
+      "minZ": -453.81,
+      "outer": true,
+      "seed": 193018913,
+      "sign": "LANTERN PHARMACY",
+      "style": "art_deco",
+      "surveyHeight": 4.9
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_89643",
+      "maxX": -505.32,
+      "maxZ": -468.79,
+      "minX": -532.47,
+      "minZ": -477.01,
+      "outer": true,
+      "seed": 264321371,
+      "sign": "TIDEWATER BANK",
+      "style": "art_deco",
+      "surveyHeight": 16.68
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_599749",
+      "maxX": -505.42,
+      "maxZ": -453.81,
+      "minX": -532.29,
+      "minZ": -461.61,
+      "outer": true,
+      "seed": 87722873,
+      "sign": "LANTERN PHARMACY",
+      "style": "art_deco",
+      "surveyHeight": 17.05
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_750192",
+      "maxX": -505.42,
+      "maxZ": -477.01,
+      "minX": -532.57,
+      "minZ": -484.7,
+      "outer": true,
+      "seed": 161609853,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 16.68
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_609993",
+      "maxX": -494.39,
+      "maxZ": -445.96,
+      "minX": -501.97,
+      "minZ": -473.36,
+      "outer": true,
+      "seed": 262664685,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 16.87
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_296448",
+      "maxX": -505.51,
+      "maxZ": -461.61,
+      "minX": -532.38,
+      "minZ": -468.79,
+      "outer": true,
+      "seed": 267219703,
+      "sign": "PEARL ST RECORDS",
+      "style": "brick_commercial",
+      "surveyHeight": 16.68
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 1,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 5.7,
+      "id": "nyc_785796",
+      "maxX": -329.9,
+      "maxZ": -446.09,
+      "minX": -336.33,
+      "minZ": -476.44,
+      "outer": true,
+      "seed": 120269615,
+      "sign": "MERIDIAN HOTEL",
+      "style": "art_deco",
+      "surveyHeight": 3.38
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_359384",
+      "maxX": -398.84,
+      "maxZ": -479.88,
+      "minX": -416.63,
+      "minZ": -490,
+      "outer": true,
+      "seed": 253871166,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.94
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 6,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 23.2,
+      "id": "nyc_1491",
+      "maxX": -361.52,
+      "maxZ": -480.73,
+      "minX": -380.01,
+      "minZ": -490,
+      "outer": true,
+      "seed": 80689841,
+      "sign": "ORBIT LAUNDRY",
+      "style": "art_deco",
+      "surveyHeight": 21.76
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_607413",
+      "maxX": -329.9,
+      "maxZ": -480.73,
+      "minX": -343.45,
+      "minZ": -490,
+      "outer": true,
+      "seed": 21587549,
+      "sign": "VOLT ELECTRONICS",
+      "style": "art_deco",
+      "surveyHeight": 21.15
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_15455",
+      "maxX": -380.01,
+      "maxZ": -480.79,
+      "minX": -398.32,
+      "minZ": -490,
+      "outer": true,
+      "seed": 142623176,
+      "sign": "ALDER CAFE",
+      "style": "stone_office",
+      "surveyHeight": 20.44
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_843543",
+      "maxX": -505.52,
+      "maxZ": -484.7,
+      "minX": -532.64,
+      "minZ": -490,
+      "outer": true,
+      "seed": 192186061,
+      "sign": "ORBIT LAUNDRY",
+      "style": "brick_commercial",
+      "surveyHeight": 16.34
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_411795",
+      "maxX": -470.77,
+      "maxZ": -480.27,
+      "minX": -482.56,
+      "minZ": -490,
+      "outer": true,
+      "seed": 173229441,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 19.42
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_766569",
+      "maxX": -482.56,
+      "maxZ": -481.5,
+      "minX": -494.14,
+      "minZ": -490,
+      "outer": true,
+      "seed": 178719840,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 19.23
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_569809",
+      "maxX": -494.82,
+      "maxZ": -479.92,
+      "minX": -501.3,
+      "minZ": -490,
+      "outer": true,
+      "seed": 56243575,
+      "sign": "MERIDIAN HOTEL",
+      "style": "brick_commercial",
+      "surveyHeight": 17.81
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 6,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 23.2,
+      "id": "nyc_311899",
+      "maxX": -343.45,
+      "maxZ": -480.11,
+      "minX": -348.74,
+      "minZ": -490,
+      "outer": true,
+      "seed": 95439618,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 24.15
+    },
+    {
+      "block": "grid_ninth_w50",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_139449",
+      "maxX": -350.35,
+      "maxZ": -480.51,
+      "minX": -355.62,
+      "minZ": -490,
+      "outer": true,
+      "seed": 264171562,
+      "sign": "NOODLE BAR 88",
+      "style": "glass_curtain",
+      "surveyHeight": 18.21
+    },
+    {
+      "block": "grid_eighth_w50",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_519800",
+      "maxX": -94.57,
+      "maxZ": -446.02,
+      "minX": -227.55,
+      "minZ": -490,
+      "outer": true,
+      "seed": 182910880,
+      "sign": "HALCYON PAWN",
+      "style": "stone_office",
+      "surveyHeight": 202.8,
+      "tower": {
+        "h": 202.8,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_eighth_w50",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_84437",
+      "maxX": -15,
+      "maxZ": -445.6,
+      "minX": -63.44,
+      "minZ": -490,
+      "outer": true,
+      "seed": 82663095,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 20.86
+    },
+    {
+      "block": "grid_eighth_w50",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_286012",
+      "maxX": -227.55,
+      "maxZ": -461.42,
+      "minX": -258.05,
+      "minZ": -490,
+      "outer": true,
+      "seed": 35676473,
+      "sign": "LANTERN PHARMACY",
+      "style": "concrete_modern",
+      "surveyHeight": 60.13,
+      "tower": {
+        "h": 60.13,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_eighth_w50",
+      "floors": 1,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 5.7,
+      "id": "nyc_422203",
+      "maxX": -236.93,
+      "maxZ": -453.64,
+      "minX": -258.2,
+      "minZ": -461.42,
+      "outer": true,
+      "seed": 96721190,
+      "sign": "SALT & RYE",
+      "style": "stone_office",
+      "surveyHeight": 4.22
+    },
+    {
+      "block": "grid_eighth_w50",
+      "floors": 10,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 37.2,
+      "id": "nyc_718349",
+      "maxX": -236.92,
+      "maxZ": -445.99,
+      "minX": -258.19,
+      "minZ": -453.64,
+      "outer": true,
+      "seed": 184123861,
+      "sign": "ORBIT LAUNDRY",
+      "style": "brick_commercial",
+      "surveyHeight": 36.17
+    },
+    {
+      "block": "grid_eighth_w50",
+      "floors": 1,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 5.7,
+      "id": "nyc_117756",
+      "maxX": -227.55,
+      "maxZ": -446.01,
+      "minX": -236.92,
+      "minZ": -461.42,
+      "outer": true,
+      "seed": 171258446,
+      "sign": "CORONA BARBER",
+      "style": "stone_office",
+      "surveyHeight": 7.05
+    },
+    {
+      "block": "grid_seventh_w50",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_511182",
+      "maxX": 238.81,
+      "maxZ": -445.67,
+      "minX": 135.17,
+      "minZ": -490,
+      "outer": true,
+      "seed": 259384013,
+      "sign": "LANTERN PHARMACY",
+      "style": "concrete_modern",
+      "surveyHeight": 178.97,
+      "tower": {
+        "h": 178.97,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_seventh_w50",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_13007",
+      "maxX": 135.17,
+      "maxZ": -445.7,
+      "minX": 46.74,
+      "minZ": -490,
+      "outer": true,
+      "seed": 156605062,
+      "sign": "NOODLE BAR 88",
+      "style": "glass_curtain",
+      "surveyHeight": 75.93,
+      "tower": {
+        "h": 75.93,
+        "inset": 1,
+        "kind": "glass"
+      }
+    },
+    {
+      "block": "grid_seventh_w50",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_19677",
+      "maxX": 46.74,
+      "maxZ": -445.93,
+      "minX": 16.3,
+      "minZ": -490,
+      "outer": true,
+      "seed": 49889180,
+      "sign": "HALCYON PAWN",
+      "style": "stone_office",
+      "surveyHeight": 72.24,
+      "tower": {
+        "h": 72.24,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_sixth_w50",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_161951",
+      "maxX": 328.87,
+      "maxZ": -445.76,
+      "minX": 290.92,
+      "minZ": -490,
+      "outer": true,
+      "seed": 199470844,
+      "sign": "DUSK DINER",
+      "style": "stone_office",
+      "surveyHeight": 123.73,
+      "tower": {
+        "h": 123.73,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_twelfth_w49",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_465433",
+      "maxX": -1167.39,
+      "maxZ": -367.06,
+      "minX": -1279.11,
+      "minZ": -427.68,
+      "outer": false,
+      "seed": 51651482,
+      "sign": "NOODLE BAR 88",
+      "style": "stone_office",
+      "surveyHeight": 12.8
+    },
+    {
+      "block": "grid_twelfth_w49",
+      "floors": 2,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 9.2,
+      "id": "nyc_436925",
+      "maxX": -1112.13,
+      "maxZ": -367.1,
+      "minX": -1146.11,
+      "minZ": -427.5,
+      "outer": false,
+      "seed": 35143866,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 7.92
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 8,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 30.2,
+      "id": "nyc_996542",
+      "maxX": -837.08,
+      "maxZ": -366.86,
+      "minX": -913.5,
+      "minZ": -427.83,
+      "outer": false,
+      "seed": 79419844,
+      "sign": "DUSK DINER",
+      "style": "glass_curtain",
+      "surveyHeight": 31.09
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_1105847",
+      "maxX": -1035.43,
+      "maxZ": -366.71,
+      "minX": -1080,
+      "minZ": -427.82,
+      "outer": false,
+      "seed": 84046921,
+      "sign": "ORBIT LAUNDRY",
+      "style": "brick_commercial",
+      "surveyHeight": 15.54
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 6,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 23.2,
+      "id": "nyc_134443",
+      "maxX": -1005.21,
+      "maxZ": -366.82,
+      "minX": -1027.72,
+      "minZ": -394.49,
+      "outer": false,
+      "seed": 212363505,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 24.52
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_73802",
+      "maxX": -944.2,
+      "maxZ": -367.02,
+      "minX": -966.69,
+      "minZ": -387.94,
+      "outer": false,
+      "seed": 22150757,
+      "sign": "FOURTH ST FLOWERS",
+      "style": "art_deco",
+      "surveyHeight": 21.39
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 7,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 26.7,
+      "id": "nyc_438579",
+      "maxX": -989.58,
+      "maxZ": -397.36,
+      "minX": -1004.79,
+      "minZ": -427.87,
+      "outer": false,
+      "seed": 58637068,
+      "sign": "BLUE HERON BOOKS",
+      "style": "glass_curtain",
+      "surveyHeight": 25.28
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 9,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_844847",
+      "maxX": -913.5,
+      "maxZ": -371.63,
+      "minX": -936.42,
+      "minZ": -389.26,
+      "outer": false,
+      "seed": 251606173,
+      "sign": "LANTERN PHARMACY",
+      "style": "concrete_modern",
+      "surveyHeight": 49.3,
+      "tower": {
+        "h": 49.3,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 6,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 23.2,
+      "id": "nyc_643500",
+      "maxX": -974.8,
+      "maxZ": -407.46,
+      "minX": -989.58,
+      "minZ": -427.9,
+      "outer": false,
+      "seed": 56027411,
+      "sign": "TIDEWATER BANK",
+      "style": "art_deco",
+      "surveyHeight": 24.76
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_286271",
+      "maxX": -943.88,
+      "maxZ": -397.7,
+      "minX": -951.77,
+      "minZ": -427.96,
+      "outer": false,
+      "seed": 184470159,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 17.55
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 2,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 9.2,
+      "id": "nyc_413528",
+      "maxX": -1027.72,
+      "maxZ": -366.8,
+      "minX": -1035.32,
+      "minZ": -396.61,
+      "outer": false,
+      "seed": 264458084,
+      "sign": "DUSK DINER",
+      "style": "stone_office",
+      "surveyHeight": 8.17
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_638644",
+      "maxX": -966.88,
+      "maxZ": -402.22,
+      "minX": -974.8,
+      "minZ": -427.91,
+      "outer": false,
+      "seed": 223008433,
+      "sign": "LANTERN PHARMACY",
+      "style": "brick_commercial",
+      "surveyHeight": 17.13
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_55097",
+      "maxX": -997.42,
+      "maxZ": -366.94,
+      "minX": -1005.21,
+      "minZ": -392.69,
+      "outer": false,
+      "seed": 107042180,
+      "sign": "HALCYON PAWN",
+      "style": "stone_office",
+      "surveyHeight": 17.95
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_314059",
+      "maxX": -920.97,
+      "maxZ": -403.05,
+      "minX": -929.02,
+      "minZ": -428.01,
+      "outer": false,
+      "seed": 205449629,
+      "sign": "VOLT ELECTRONICS",
+      "style": "art_deco",
+      "surveyHeight": 14.51
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_849737",
+      "maxX": -989.72,
+      "maxZ": -366.95,
+      "minX": -997.42,
+      "minZ": -392.7,
+      "outer": false,
+      "seed": 86179943,
+      "sign": "PEARL ST RECORDS",
+      "style": "art_deco",
+      "surveyHeight": 17.64
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_446201",
+      "maxX": -974.34,
+      "maxZ": -366.99,
+      "minX": -982.09,
+      "minZ": -392.74,
+      "outer": false,
+      "seed": 64701717,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 17.21
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_769537",
+      "maxX": -982.09,
+      "maxZ": -366.97,
+      "minX": -989.72,
+      "minZ": -392.72,
+      "outer": false,
+      "seed": 223407059,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "art_deco",
+      "surveyHeight": 17.63
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_572592",
+      "maxX": -929.02,
+      "maxZ": -403.04,
+      "minX": -936.62,
+      "minZ": -427.99,
+      "outer": false,
+      "seed": 26739284,
+      "sign": "DUSK DINER",
+      "style": "stone_office",
+      "surveyHeight": 17.11
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_226693",
+      "maxX": -913.52,
+      "maxZ": -403.07,
+      "minX": -920.97,
+      "minZ": -428.02,
+      "outer": false,
+      "seed": 3306091,
+      "sign": "TIDEWATER BANK",
+      "style": "brick_commercial",
+      "surveyHeight": 14.21
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_553980",
+      "maxX": -1004.79,
+      "maxZ": -404.97,
+      "minX": -1012.92,
+      "minZ": -427.84,
+      "outer": false,
+      "seed": 7411082,
+      "sign": "NOODLE BAR 88",
+      "style": "stone_office",
+      "surveyHeight": 16.29
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_706874",
+      "maxX": -936.62,
+      "maxZ": -403.02,
+      "minX": -943.88,
+      "minZ": -427.98,
+      "outer": false,
+      "seed": 68769231,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 17.28
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_281115",
+      "maxX": -1020.5,
+      "maxZ": -404.94,
+      "minX": -1028.49,
+      "minZ": -427.8,
+      "outer": false,
+      "seed": 224835671,
+      "sign": "TIDEWATER BANK",
+      "style": "art_deco",
+      "surveyHeight": 16.15
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_115792",
+      "maxX": -1012.92,
+      "maxZ": -404.96,
+      "minX": -1020.5,
+      "minZ": -427.82,
+      "outer": false,
+      "seed": 209574779,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "art_deco",
+      "surveyHeight": 16.36
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 6,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 23.2,
+      "id": "nyc_158724",
+      "maxX": -966.69,
+      "maxZ": -367,
+      "minX": -974.34,
+      "minZ": -388.95,
+      "outer": false,
+      "seed": 14228722,
+      "sign": "NOODLE BAR 88",
+      "style": "glass_curtain",
+      "surveyHeight": 23.16
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_258563",
+      "maxX": -936.42,
+      "maxZ": -367.06,
+      "minX": -944.2,
+      "minZ": -387.29,
+      "outer": false,
+      "seed": 105454325,
+      "sign": "KIM’S TAILORING",
+      "style": "art_deco",
+      "surveyHeight": 16.36
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_623041",
+      "maxX": -959.31,
+      "maxZ": -411.07,
+      "minX": -966.88,
+      "minZ": -427.93,
+      "outer": false,
+      "seed": 101561505,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 16.65
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_203773",
+      "maxX": -951.77,
+      "maxZ": -412.28,
+      "minX": -959.31,
+      "minZ": -427.95,
+      "outer": false,
+      "seed": 151298739,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 16.65
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 1,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 5.7,
+      "id": "nyc_202408",
+      "maxX": -951.77,
+      "maxZ": -397.68,
+      "minX": -959.43,
+      "minZ": -407.72,
+      "outer": false,
+      "seed": 109804077,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 7.26
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_681628",
+      "maxX": -959.43,
+      "maxZ": -397.67,
+      "minX": -966.88,
+      "minZ": -407.14,
+      "outer": false,
+      "seed": 243157,
+      "sign": "FOURTH ST FLOWERS",
+      "style": "brick_commercial",
+      "surveyHeight": 16.84
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 7,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 26.7,
+      "id": "nyc_262670",
+      "maxX": -670.48,
+      "maxZ": -366.79,
+      "minX": -727.08,
+      "minZ": -428.14,
+      "outer": false,
+      "seed": 31787633,
+      "sign": "LANTERN PHARMACY",
+      "style": "art_deco",
+      "surveyHeight": 27.36
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 7,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 26.7,
+      "id": "nyc_772408",
+      "maxX": -738.36,
+      "maxZ": -367.22,
+      "minX": -753.29,
+      "minZ": -394.2,
+      "outer": false,
+      "seed": 125234789,
+      "sign": "VOLT ELECTRONICS",
+      "style": "art_deco",
+      "surveyHeight": 25.76
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_151814",
+      "maxX": -563,
+      "maxZ": -389.64,
+      "minX": -593.54,
+      "minZ": -402.33,
+      "outer": false,
+      "seed": 225566175,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 13.66
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 2,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 9.2,
+      "id": "nyc_344373",
+      "maxX": -563,
+      "maxZ": -408.72,
+      "minX": -590.2,
+      "minZ": -418.81,
+      "outer": false,
+      "seed": 12182314,
+      "sign": "OLD HARBOR TATTOO",
+      "style": "glass_curtain",
+      "surveyHeight": 8.56
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_735190",
+      "maxX": -563,
+      "maxZ": -378.47,
+      "minX": -587.53,
+      "minZ": -389.64,
+      "outer": false,
+      "seed": 161804876,
+      "sign": "ALDER CAFE",
+      "style": "stone_office",
+      "surveyHeight": 13.66
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_565112",
+      "maxX": -593.54,
+      "maxZ": -397.29,
+      "minX": -601.16,
+      "minZ": -428.14,
+      "outer": false,
+      "seed": 39752654,
+      "sign": "OLD HARBOR TATTOO",
+      "style": "stone_office",
+      "surveyHeight": 13.71
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_482686",
+      "maxX": -563,
+      "maxZ": -402.33,
+      "minX": -593.25,
+      "minZ": -408.72,
+      "outer": false,
+      "seed": 118372568,
+      "sign": "BLUE HERON BOOKS",
+      "style": "stone_office",
+      "surveyHeight": 17.4
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_711032",
+      "maxX": -563,
+      "maxZ": -418.81,
+      "minX": -586.11,
+      "minZ": -427.95,
+      "outer": false,
+      "seed": 135418336,
+      "sign": "ALDER CAFE",
+      "style": "glass_curtain",
+      "surveyHeight": 17.22
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_405168",
+      "maxX": -563,
+      "maxZ": -366.58,
+      "minX": -580.09,
+      "minZ": -378.47,
+      "outer": false,
+      "seed": 72027082,
+      "sign": "NOODLE BAR 88",
+      "style": "glass_curtain",
+      "surveyHeight": 12.93
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_749016",
+      "maxX": -762.66,
+      "maxZ": -403.49,
+      "minX": -770.55,
+      "minZ": -427.72,
+      "outer": false,
+      "seed": 157612060,
+      "sign": "HALCYON PAWN",
+      "style": "glass_curtain",
+      "surveyHeight": 18.45
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_370041",
+      "maxX": -747.44,
+      "maxZ": -403.26,
+      "minX": -755.16,
+      "minZ": -427.73,
+      "outer": false,
+      "seed": 177172955,
+      "sign": "MERIDIAN HOTEL",
+      "style": "art_deco",
+      "surveyHeight": 18.09
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_3475",
+      "maxX": -755.16,
+      "maxZ": -403.31,
+      "minX": -762.66,
+      "minZ": -427.73,
+      "outer": false,
+      "seed": 22489027,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 18.13
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_291054",
+      "maxX": -781.62,
+      "maxZ": -391.28,
+      "minX": -806.62,
+      "minZ": -398.46,
+      "outer": false,
+      "seed": 176801993,
+      "sign": "LANTERN PHARMACY",
+      "style": "art_deco",
+      "surveyHeight": 17.68
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_39457",
+      "maxX": -768.82,
+      "maxZ": -367.2,
+      "minX": -776.47,
+      "minZ": -390.6,
+      "outer": false,
+      "seed": 166356005,
+      "sign": "KIM’S TAILORING",
+      "style": "art_deco",
+      "surveyHeight": 19.23
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_40013",
+      "maxX": -730.81,
+      "maxZ": -367.23,
+      "minX": -738.36,
+      "minZ": -389.59,
+      "outer": false,
+      "seed": 262097878,
+      "sign": "PARAGON THEATRE",
+      "style": "glass_curtain",
+      "surveyHeight": 17.98
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_522084",
+      "maxX": -753.29,
+      "maxZ": -367.21,
+      "minX": -761.3,
+      "minZ": -387.74,
+      "outer": false,
+      "seed": 138126766,
+      "sign": "CORONA BARBER",
+      "style": "glass_curtain",
+      "surveyHeight": 18.29
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_653187",
+      "maxX": -781.62,
+      "maxZ": -403.19,
+      "minX": -806.63,
+      "minZ": -409.69,
+      "outer": false,
+      "seed": 236795094,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 15.6
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_277663",
+      "maxX": -727.08,
+      "maxZ": -407.84,
+      "minX": -734.92,
+      "minZ": -427.75,
+      "outer": false,
+      "seed": 53207210,
+      "sign": "SALT & RYE",
+      "style": "stone_office",
+      "surveyHeight": 17.9
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_717535",
+      "maxX": -761.3,
+      "maxZ": -367.21,
+      "minX": -768.82,
+      "minZ": -387.73,
+      "outer": false,
+      "seed": 106294104,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 19.16
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_85332",
+      "maxX": -739.86,
+      "maxZ": -407.84,
+      "minX": -747.44,
+      "minZ": -427.74,
+      "outer": false,
+      "seed": 70374860,
+      "sign": "HALCYON PAWN",
+      "style": "stone_office",
+      "surveyHeight": 16.87
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "E",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_1286477",
+      "maxX": -595.08,
+      "maxZ": -366.54,
+      "minX": -602.14,
+      "minZ": -383.54,
+      "outer": false,
+      "seed": 40002937,
+      "sign": "FOURTH ST FLOWERS",
+      "style": "brick_commercial",
+      "surveyHeight": 17.05
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "E",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_762334",
+      "maxX": -587.53,
+      "maxZ": -366.57,
+      "minX": -595.08,
+      "minZ": -383.54,
+      "outer": false,
+      "seed": 136822009,
+      "sign": "VOLT ELECTRONICS",
+      "style": "brick_commercial",
+      "surveyHeight": 17.05
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_813169",
+      "maxX": -787.25,
+      "maxZ": -384.88,
+      "minX": -806.62,
+      "minZ": -391.28,
+      "outer": false,
+      "seed": 161607934,
+      "sign": "OLD HARBOR TATTOO",
+      "style": "glass_curtain",
+      "surveyHeight": 14.22
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_781899",
+      "maxX": -787.25,
+      "maxZ": -372.75,
+      "minX": -806.61,
+      "minZ": -378.9,
+      "outer": false,
+      "seed": 220966490,
+      "sign": "SALT & RYE",
+      "style": "stone_office",
+      "surveyHeight": 13.58
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_276030",
+      "maxX": -787.25,
+      "maxZ": -378.9,
+      "minX": -806.62,
+      "minZ": -384.88,
+      "outer": false,
+      "seed": 202063855,
+      "sign": "MERIDIAN HOTEL",
+      "style": "brick_commercial",
+      "surveyHeight": 14.23
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "E",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_142908",
+      "maxX": -593.54,
+      "maxZ": -390.03,
+      "minX": -602.14,
+      "minZ": -397.29,
+      "outer": false,
+      "seed": 211502075,
+      "sign": "MERIDIAN HOTEL",
+      "style": "art_deco",
+      "surveyHeight": 11.2
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_770518",
+      "maxX": -770.55,
+      "maxZ": -408.78,
+      "minX": -776.31,
+      "minZ": -427.72,
+      "outer": false,
+      "seed": 117831150,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 15.33
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_622388",
+      "maxX": -787.24,
+      "maxZ": -367.18,
+      "minX": -806.61,
+      "minZ": -372.75,
+      "outer": false,
+      "seed": 24366323,
+      "sign": "PEARL ST RECORDS",
+      "style": "art_deco",
+      "surveyHeight": 13.94
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_32665",
+      "maxX": -776.47,
+      "maxZ": -367.2,
+      "minX": -782.03,
+      "minZ": -384.03,
+      "outer": false,
+      "seed": 249027934,
+      "sign": "OLD HARBOR TATTOO",
+      "style": "glass_curtain",
+      "surveyHeight": 14.56
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "E",
+        "N",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_266954",
+      "maxX": -580.09,
+      "maxZ": -366.58,
+      "minX": -587.52,
+      "minZ": -378.47,
+      "outer": false,
+      "seed": 180299967,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 13.47
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_234568",
+      "maxX": -782.03,
+      "maxZ": -367.2,
+      "minX": -787.24,
+      "minZ": -384.03,
+      "outer": false,
+      "seed": 268100292,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 14.25
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_715227",
+      "maxX": -776.31,
+      "maxZ": -413.47,
+      "minX": -782.48,
+      "minZ": -427.71,
+      "outer": false,
+      "seed": 223331171,
+      "sign": "TIDEWATER BANK",
+      "style": "art_deco",
+      "surveyHeight": 14.11
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 5,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_601384",
+      "maxX": -792.99,
+      "maxZ": -409.69,
+      "minX": -806.64,
+      "minZ": -416.09,
+      "outer": false,
+      "seed": 102120980,
+      "sign": "HALCYON PAWN",
+      "style": "stone_office",
+      "surveyHeight": 20.24
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 5,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_776650",
+      "maxX": -792.99,
+      "maxZ": -416.09,
+      "minX": -806.64,
+      "minZ": -422.43,
+      "outer": false,
+      "seed": 261381956,
+      "sign": "ALDER CAFE",
+      "style": "stone_office",
+      "surveyHeight": 19.99
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_785222",
+      "maxX": -782.48,
+      "maxZ": -413.47,
+      "minX": -788.36,
+      "minZ": -427.71,
+      "outer": false,
+      "seed": 215523930,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 15.02
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_551349",
+      "maxX": -587.37,
+      "maxZ": -418.81,
+      "minX": -593.26,
+      "minZ": -428.15,
+      "outer": false,
+      "seed": 13700526,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 13.71
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_444642",
+      "maxX": -791.37,
+      "maxZ": -422.43,
+      "minX": -800.06,
+      "minZ": -427.7,
+      "outer": false,
+      "seed": 251918419,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "brick_commercial",
+      "surveyHeight": 19.84
+    },
+    {
+      "block": "grid_tenth_w49",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_627278",
+      "maxX": -800.06,
+      "maxZ": -422.43,
+      "minX": -806.64,
+      "minZ": -427.7,
+      "outer": false,
+      "seed": 170132436,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.06
+    },
+    {
+      "block": "grid_ninth_w49",
+      "floors": 9,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_377530",
+      "maxX": -423.52,
+      "maxZ": -366.86,
+      "minX": -532.48,
+      "minZ": -427.79,
+      "outer": false,
+      "seed": 167152984,
+      "sign": "DUSK DINER",
+      "style": "stone_office",
+      "surveyHeight": 111.56,
+      "tower": {
+        "h": 111.56,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_ninth_w49",
+      "floors": 9,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_565975",
+      "maxX": -289,
+      "maxZ": -366.11,
+      "minX": -377.43,
+      "minZ": -427.71,
+      "outer": false,
+      "seed": 250145430,
+      "sign": null,
+      "style": "glass_curtain",
+      "surveyHeight": 188.52,
+      "tower": {
+        "h": 188.52,
+        "inset": 1,
+        "kind": "glass"
+      }
+    },
+    {
+      "block": "grid_ninth_w49",
+      "floors": 2,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 9.2,
+      "id": "nyc_602417",
+      "maxX": -398,
+      "maxZ": -366.61,
+      "minX": -417.87,
+      "minZ": -382,
+      "outer": false,
+      "seed": 256607666,
+      "sign": "CORONA BARBER",
+      "style": "stone_office",
+      "surveyHeight": 9.48
+    },
+    {
+      "block": "grid_ninth_w49",
+      "floors": 2,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 9.2,
+      "id": "nyc_974777",
+      "maxX": -398.43,
+      "maxZ": -412.19,
+      "minX": -417.93,
+      "minZ": -427.56,
+      "outer": false,
+      "seed": 24869264,
+      "sign": "DUSK DINER",
+      "style": "stone_office",
+      "surveyHeight": 8.83
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 9,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_958145",
+      "maxX": -182.03,
+      "maxZ": -366.57,
+      "minX": -256.43,
+      "minZ": -427.49,
+      "outer": false,
+      "seed": 150713099,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "art_deco",
+      "surveyHeight": 114.83,
+      "tower": {
+        "h": 114.83,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 9,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_826265",
+      "maxX": -15,
+      "maxZ": -366.33,
+      "minX": -58.06,
+      "minZ": -414.99,
+      "outer": false,
+      "seed": 212489451,
+      "sign": null,
+      "style": "art_deco",
+      "surveyHeight": 147.13,
+      "tower": {
+        "h": 147.13,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 12,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 44.2,
+      "id": "nyc_592803",
+      "maxX": -86.75,
+      "maxZ": -366.67,
+      "minX": -120.9,
+      "minZ": -404.64,
+      "outer": false,
+      "seed": 90067,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 42.75
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_314328",
+      "maxX": -88.94,
+      "maxZ": -404.64,
+      "minX": -128.62,
+      "minZ": -427.55,
+      "outer": false,
+      "seed": 186755888,
+      "sign": "BLUE HERON BOOKS",
+      "style": "stone_office",
+      "surveyHeight": 14.44
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_124769",
+      "maxX": -120.9,
+      "maxZ": -366.65,
+      "minX": -151.59,
+      "minZ": -396.72,
+      "outer": false,
+      "seed": 121264728,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 19.03
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_47886",
+      "maxX": -151.59,
+      "maxZ": -366.63,
+      "minX": -174.4,
+      "minZ": -397.29,
+      "outer": false,
+      "seed": 108710291,
+      "sign": "TIDEWATER BANK",
+      "style": "art_deco",
+      "surveyHeight": 16.57
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 7,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 26.7,
+      "id": "nyc_66390",
+      "maxX": -159.1,
+      "maxZ": -397.29,
+      "minX": -182.03,
+      "minZ": -427.5,
+      "outer": false,
+      "seed": 7434343,
+      "sign": "PEARL ST RECORDS",
+      "style": "brick_commercial",
+      "surveyHeight": 26.74
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 8,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 30.2,
+      "id": "nyc_785323",
+      "maxX": -174.4,
+      "maxZ": -366.62,
+      "minX": -182.03,
+      "minZ": -397.28,
+      "outer": false,
+      "seed": 239979998,
+      "sign": "PARAGON THEATRE",
+      "style": "stone_office",
+      "surveyHeight": 31.39
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 3,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_616511",
+      "maxX": -15,
+      "maxZ": -414.99,
+      "minX": -42.59,
+      "minZ": -427.45,
+      "outer": false,
+      "seed": 196915689,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 12.43
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_1255907",
+      "maxX": -141.08,
+      "maxZ": -403.29,
+      "minX": -159.1,
+      "minZ": -422.15,
+      "outer": false,
+      "seed": 196264817,
+      "sign": "FOURTH ST FLOWERS",
+      "style": "concrete_modern",
+      "surveyHeight": 71.45,
+      "tower": {
+        "h": 71.45,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_397486",
+      "maxX": -42.59,
+      "maxZ": -414.99,
+      "minX": -58.14,
+      "minZ": -427.3,
+      "outer": false,
+      "seed": 80278555,
+      "sign": "MERIDIAN HOTEL",
+      "style": "brick_commercial",
+      "surveyHeight": 11.82
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_281626",
+      "maxX": -134.76,
+      "maxZ": -397.01,
+      "minX": -141.08,
+      "minZ": -427.52,
+      "outer": false,
+      "seed": 138457089,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 12.52
+    },
+    {
+      "block": "grid_eighth_w49",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_653355",
+      "maxX": -128.62,
+      "maxZ": -401.76,
+      "minX": -134.76,
+      "minZ": -427.53,
+      "outer": false,
+      "seed": 54129415,
+      "sign": "MERIDIAN HOTEL",
+      "style": "brick_commercial",
+      "surveyHeight": 18.09
+    },
+    {
+      "block": "grid_seventh_w49",
+      "floors": 9,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_286501",
+      "maxX": 225.24,
+      "maxZ": -368.15,
+      "minX": 105.34,
+      "minZ": -425.61,
+      "outer": false,
+      "seed": 119414363,
+      "sign": "PEARL ST RECORDS",
+      "style": "art_deco",
+      "surveyHeight": 228.3,
+      "tower": {
+        "h": 228.3,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_seventh_w49",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_996685",
+      "maxX": 91.19,
+      "maxZ": -368.05,
+      "minX": 16.96,
+      "minZ": -427.24,
+      "outer": false,
+      "seed": 204991236,
+      "sign": null,
+      "style": "stone_office",
+      "surveyHeight": 161.14,
+      "tower": {
+        "h": 161.14,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_sixth_w49",
+      "floors": 9,
+      "fronts": [
+        "E",
+        "S",
+        "W",
+        "N"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_923506",
+      "maxX": 330,
+      "maxZ": -366.44,
+      "minX": 289.99,
+      "minZ": -426.32,
+      "outer": true,
+      "seed": 165382524,
+      "sign": null,
+      "style": "stone_office",
+      "surveyHeight": 254.37,
+      "tower": {
+        "h": 254.37,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_twelfth_w48",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_974252",
+      "maxX": -1149.31,
+      "maxZ": -287.25,
+      "minX": -1279.15,
+      "minZ": -348.31,
+      "outer": false,
+      "seed": 255334947,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 14.02
+    },
+    {
+      "block": "grid_twelfth_w48",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "E",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_183538",
+      "maxX": -1111.54,
+      "maxZ": -287.5,
+      "minX": -1142.25,
+      "minZ": -318.19,
+      "outer": false,
+      "seed": 204326140,
+      "sign": "HALCYON PAWN",
+      "style": "glass_curtain",
+      "surveyHeight": 12.81
+    },
+    {
+      "block": "grid_twelfth_w48",
+      "floors": 11,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 40.7,
+      "id": "nyc_1299121",
+      "maxX": -1111.75,
+      "maxZ": -325.78,
+      "minX": -1149.31,
+      "minZ": -348.31,
+      "outer": false,
+      "seed": 264416480,
+      "sign": "HALCYON PAWN",
+      "style": "stone_office",
+      "surveyHeight": 41.15
+    },
+    {
+      "block": "grid_twelfth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_430212",
+      "maxX": -1142.25,
+      "maxZ": -287.37,
+      "minX": -1149.31,
+      "minZ": -316.25,
+      "outer": false,
+      "seed": 74477885,
+      "sign": "KIM’S TAILORING",
+      "style": "art_deco",
+      "surveyHeight": 16.84
+    },
+    {
+      "block": "grid_twelfth_w48",
+      "floors": 1,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 5.7,
+      "id": "nyc_638071",
+      "maxX": -1111.72,
+      "maxZ": -318.19,
+      "minX": -1142.29,
+      "minZ": -325.78,
+      "outer": false,
+      "seed": 150090892,
+      "sign": "CASK ST CYCLES",
+      "style": "glass_curtain",
+      "surveyHeight": 6.12
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 6,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 23.2,
+      "id": "nyc_187244",
+      "maxX": -911.57,
+      "maxZ": -314.92,
+      "minX": -985.96,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 53012446,
+      "sign": "CORONA BARBER",
+      "style": "glass_curtain",
+      "surveyHeight": 21.53
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 6,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 23.2,
+      "id": "nyc_1307364",
+      "maxX": -874.71,
+      "maxZ": -287,
+      "minX": -911.2,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 222268512,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 22.86
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 2,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 9.2,
+      "id": "nyc_794412",
+      "maxX": -1051.15,
+      "maxZ": -287.35,
+      "minX": -1080,
+      "minZ": -326.84,
+      "outer": false,
+      "seed": 128767149,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 8.5
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_1260261",
+      "maxX": -985.96,
+      "maxZ": -327.57,
+      "minX": -1020.27,
+      "minZ": -348.32,
+      "outer": false,
+      "seed": 256875873,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 18.86
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_1284527",
+      "maxX": -997.94,
+      "maxZ": -287.59,
+      "minX": -1028.4,
+      "minZ": -308.18,
+      "outer": false,
+      "seed": 169825345,
+      "sign": "KIM’S TAILORING",
+      "style": "brick_commercial",
+      "surveyHeight": 20.12
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 6,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 23.2,
+      "id": "nyc_360195",
+      "maxX": -974.5,
+      "maxZ": -287.67,
+      "minX": -997.32,
+      "minZ": -314.43,
+      "outer": false,
+      "seed": 194249848,
+      "sign": "BLUE HERON BOOKS",
+      "style": "glass_curtain",
+      "surveyHeight": 24.59
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 6,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 23.2,
+      "id": "nyc_1261604",
+      "maxX": -928.82,
+      "maxZ": -287.68,
+      "minX": -951.55,
+      "minZ": -306.43,
+      "outer": false,
+      "seed": 33663615,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 22.86
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_536943",
+      "maxX": -913.55,
+      "maxZ": -287.69,
+      "minX": -921.33,
+      "minZ": -312.3,
+      "outer": false,
+      "seed": 174847093,
+      "sign": "LANTERN PHARMACY",
+      "style": "brick_commercial",
+      "surveyHeight": 17.21
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_729082",
+      "maxX": -959.23,
+      "maxZ": -287.67,
+      "minX": -966.94,
+      "minZ": -312.22,
+      "outer": false,
+      "seed": 4893160,
+      "sign": "HALCYON PAWN",
+      "style": "glass_curtain",
+      "surveyHeight": 17.53
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_594909",
+      "maxX": -951.55,
+      "maxZ": -287.68,
+      "minX": -959.23,
+      "minZ": -312.23,
+      "outer": false,
+      "seed": 229264867,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 17.6
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_689475",
+      "maxX": -966.94,
+      "maxZ": -287.67,
+      "minX": -974.5,
+      "minZ": -312.22,
+      "outer": false,
+      "seed": 30075100,
+      "sign": "HALCYON PAWN",
+      "style": "glass_curtain",
+      "surveyHeight": 17.49
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_493637",
+      "maxX": -921.33,
+      "maxZ": -287.68,
+      "minX": -928.82,
+      "minZ": -312.29,
+      "outer": false,
+      "seed": 46169070,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.78
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_292395",
+      "maxX": -1020.27,
+      "maxZ": -327.28,
+      "minX": -1028.34,
+      "minZ": -348.31,
+      "outer": false,
+      "seed": 93454620,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.21
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "floors": 1,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 5.7,
+      "id": "nyc_490206",
+      "maxX": -1058.54,
+      "maxZ": -342.9,
+      "minX": -1080,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 259076047,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 4.54
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_290032",
+      "maxX": -654.37,
+      "maxZ": -287,
+      "minX": -692.44,
+      "minZ": -309.19,
+      "outer": false,
+      "seed": 187578619,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "brick_commercial",
+      "surveyHeight": 16.76
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_420797",
+      "maxX": -563,
+      "maxZ": -325.15,
+      "minX": -603.03,
+      "minZ": -332.87,
+      "outer": false,
+      "seed": 238466507,
+      "sign": "IRONWOOD GYM",
+      "style": "art_deco",
+      "surveyHeight": 17.82
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_598979",
+      "maxX": -715.26,
+      "maxZ": -312.84,
+      "minX": -722.99,
+      "minZ": -348.16,
+      "outer": false,
+      "seed": 105493046,
+      "sign": "CORONA BARBER",
+      "style": "stone_office",
+      "surveyHeight": 16.07
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_817906",
+      "maxX": -600.89,
+      "maxZ": -287,
+      "minX": -608.54,
+      "minZ": -320.79,
+      "outer": false,
+      "seed": 96688735,
+      "sign": "MERIDIAN HOTEL",
+      "style": "brick_commercial",
+      "surveyHeight": 17.74
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_850639",
+      "maxX": -593.4,
+      "maxZ": -287,
+      "minX": -600.89,
+      "minZ": -320.76,
+      "outer": false,
+      "seed": 212437206,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.33
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "E",
+        "N",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_425573",
+      "maxX": -563,
+      "maxZ": -287,
+      "minX": -592.05,
+      "minZ": -294.78,
+      "outer": false,
+      "seed": 186449172,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 18.15
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 6,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 23.2,
+      "id": "nyc_710386",
+      "maxX": -654.27,
+      "maxZ": -319.56,
+      "minX": -662.12,
+      "minZ": -348.33,
+      "outer": false,
+      "seed": 12975997,
+      "sign": "FOURTH ST FLOWERS",
+      "style": "brick_commercial",
+      "surveyHeight": 21.95
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_288109",
+      "maxX": -563,
+      "maxZ": -294.78,
+      "minX": -590.2,
+      "minZ": -302.4,
+      "outer": false,
+      "seed": 143909653,
+      "sign": "LANTERN PHARMACY",
+      "style": "brick_commercial",
+      "surveyHeight": 17.86
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_751277",
+      "maxX": -699.99,
+      "maxZ": -321.29,
+      "minX": -707.85,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 4143720,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 18.23
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_598706",
+      "maxX": -616.12,
+      "maxZ": -287,
+      "minX": -623.9,
+      "minZ": -314.26,
+      "outer": false,
+      "seed": 55739516,
+      "sign": "ALDER CAFE",
+      "style": "stone_office",
+      "surveyHeight": 16.9
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_97871",
+      "maxX": -608.54,
+      "maxZ": -287,
+      "minX": -616.12,
+      "minZ": -314.23,
+      "outer": false,
+      "seed": 87186329,
+      "sign": "VOLT ELECTRONICS",
+      "style": "art_deco",
+      "surveyHeight": 16.85
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_110209",
+      "maxX": -616.24,
+      "maxZ": -321.1,
+      "minX": -624.02,
+      "minZ": -348.3,
+      "outer": false,
+      "seed": 141537288,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.87
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 5,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_135193",
+      "maxX": -563,
+      "maxZ": -302.4,
+      "minX": -590.17,
+      "minZ": -310.05,
+      "outer": false,
+      "seed": 254733613,
+      "sign": "LANTERN PHARMACY",
+      "style": "brick_commercial",
+      "surveyHeight": 21.1
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_576724",
+      "maxX": -608.66,
+      "maxZ": -321.07,
+      "minX": -616.24,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 223905502,
+      "sign": "NOODLE BAR 88",
+      "style": "glass_curtain",
+      "surveyHeight": 17.57
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_316811",
+      "maxX": -563,
+      "maxZ": -310.05,
+      "minX": -590.14,
+      "minZ": -317.65,
+      "outer": false,
+      "seed": 63579306,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.52
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_541924",
+      "maxX": -563,
+      "maxZ": -317.65,
+      "minX": -590.12,
+      "minZ": -325.15,
+      "outer": false,
+      "seed": 32118936,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.52
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_108617",
+      "maxX": -623.9,
+      "maxZ": -287,
+      "minX": -631.73,
+      "minZ": -313.29,
+      "outer": false,
+      "seed": 197949256,
+      "sign": "ALDER CAFE",
+      "style": "glass_curtain",
+      "surveyHeight": 19.41
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_622241",
+      "maxX": -563,
+      "maxZ": -332.87,
+      "minX": -590.06,
+      "minZ": -340.46,
+      "outer": false,
+      "seed": 209186606,
+      "sign": "CORONA BARBER",
+      "style": "stone_office",
+      "surveyHeight": 17.52
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_264244",
+      "maxX": -784.89,
+      "maxZ": -333.31,
+      "minX": -807,
+      "minZ": -342.69,
+      "outer": false,
+      "seed": 40634578,
+      "sign": "PARAGON THEATRE",
+      "style": "glass_curtain",
+      "surveyHeight": 17.55
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_825749",
+      "maxX": -707.85,
+      "maxZ": -321.32,
+      "minX": -715.26,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 230152932,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 18.23
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_708567",
+      "maxX": -730.69,
+      "maxZ": -323.12,
+      "minX": -738.51,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 19969477,
+      "sign": "FOURTH ST FLOWERS",
+      "style": "brick_commercial",
+      "surveyHeight": 17.99
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_335265",
+      "maxX": -784.95,
+      "maxZ": -317.72,
+      "minX": -807,
+      "minZ": -326.15,
+      "outer": false,
+      "seed": 256784227,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 16.87
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_841862",
+      "maxX": -662.12,
+      "maxZ": -324.34,
+      "minX": -669.67,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 222771405,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 15.86
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_272515",
+      "maxX": -784.98,
+      "maxZ": -309.5,
+      "minX": -807,
+      "minZ": -317.72,
+      "outer": false,
+      "seed": 224798306,
+      "sign": "CORONA BARBER",
+      "style": "stone_office",
+      "surveyHeight": 16.17
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_187828",
+      "maxX": -785.01,
+      "maxZ": -301.28,
+      "minX": -807,
+      "minZ": -309.5,
+      "outer": false,
+      "seed": 166454099,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "art_deco",
+      "surveyHeight": 17.26
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_409787",
+      "maxX": -745.93,
+      "maxZ": -287.08,
+      "minX": -753.5,
+      "minZ": -310.8,
+      "outer": false,
+      "seed": 45035959,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "brick_commercial",
+      "surveyHeight": 16.75
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_59462",
+      "maxX": -785.04,
+      "maxZ": -293.25,
+      "minX": -807,
+      "minZ": -301.28,
+      "outer": false,
+      "seed": 54954709,
+      "sign": "VOLT ELECTRONICS",
+      "style": "brick_commercial",
+      "surveyHeight": 17.47
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_326882",
+      "maxX": -707.7,
+      "maxZ": -287,
+      "minX": -715.49,
+      "minZ": -309.42,
+      "outer": false,
+      "seed": 264266040,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 14.52
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_531737",
+      "maxX": -631.73,
+      "maxZ": -287,
+      "minX": -638.98,
+      "minZ": -310.76,
+      "outer": false,
+      "seed": 192770640,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 16.76
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_15900",
+      "maxX": -715.49,
+      "maxZ": -287,
+      "minX": -723.25,
+      "minZ": -309.19,
+      "outer": false,
+      "seed": 257493356,
+      "sign": "ALDER CAFE",
+      "style": "stone_office",
+      "surveyHeight": 18.04
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_333138",
+      "maxX": -692.44,
+      "maxZ": -287,
+      "minX": -700,
+      "minZ": -309.17,
+      "outer": false,
+      "seed": 68274748,
+      "sign": "BLUE HERON BOOKS",
+      "style": "glass_curtain",
+      "surveyHeight": 14.22
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_383193",
+      "maxX": -677.13,
+      "maxZ": -327.58,
+      "minX": -685.05,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 77187573,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 16.91
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_783740",
+      "maxX": -723.25,
+      "maxZ": -287,
+      "minX": -730.61,
+      "minZ": -308.88,
+      "outer": false,
+      "seed": 267484947,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 16.6
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_536567",
+      "maxX": -784.92,
+      "maxZ": -326.15,
+      "minX": -807,
+      "minZ": -333.31,
+      "outer": false,
+      "seed": 4923781,
+      "sign": "ORBIT LAUNDRY",
+      "style": "brick_commercial",
+      "surveyHeight": 16.89
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_437874",
+      "maxX": -692.31,
+      "maxZ": -327.64,
+      "minX": -699.99,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 5160831,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 17.93
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_246016",
+      "maxX": -563,
+      "maxZ": -340.46,
+      "minX": -580.09,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 252090555,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 14.72
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_741241",
+      "maxX": -760.88,
+      "maxZ": -287.14,
+      "minX": -768.88,
+      "minZ": -306.93,
+      "outer": false,
+      "seed": 11833711,
+      "sign": "TIDEWATER BANK",
+      "style": "brick_commercial",
+      "surveyHeight": 16.75
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_1295282",
+      "maxX": -646.69,
+      "maxZ": -327.66,
+      "minX": -654.26,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 39358542,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 20.12
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_783616",
+      "maxX": -730.61,
+      "maxZ": -287.03,
+      "minX": -738.38,
+      "minZ": -306.83,
+      "outer": false,
+      "seed": 104931393,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 15.99
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_58462",
+      "maxX": -685.05,
+      "maxZ": -327.61,
+      "minX": -692.31,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 169244147,
+      "sign": "IRONWOOD GYM",
+      "style": "art_deco",
+      "surveyHeight": 16.92
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_13611",
+      "maxX": -738.38,
+      "maxZ": -287.05,
+      "minX": -745.93,
+      "minZ": -306.86,
+      "outer": false,
+      "seed": 53657272,
+      "sign": "CASK ST CYCLES",
+      "style": "glass_curtain",
+      "surveyHeight": 16.38
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_348351",
+      "maxX": -783.06,
+      "maxZ": -287,
+      "minX": -807,
+      "minZ": -293.25,
+      "outer": false,
+      "seed": 91095449,
+      "sign": "VOLT ELECTRONICS",
+      "style": "art_deco",
+      "surveyHeight": 17.01
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_506354",
+      "maxX": -638.95,
+      "maxZ": -329.02,
+      "minX": -646.69,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 90097243,
+      "sign": "PEARL ST RECORDS",
+      "style": "brick_commercial",
+      "surveyHeight": 16.36
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_469315",
+      "maxX": -776.02,
+      "maxZ": -324.54,
+      "minX": -782.31,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 268173108,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 18.66
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_373275",
+      "maxX": -768.88,
+      "maxZ": -287.17,
+      "minX": -776.38,
+      "minZ": -306.95,
+      "outer": false,
+      "seed": 15697434,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.36
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_990179",
+      "maxX": -669.67,
+      "maxZ": -328.77,
+      "minX": -677.13,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 32061893,
+      "sign": "LANTERN PHARMACY",
+      "style": "art_deco",
+      "surveyHeight": 18.5
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_329750",
+      "maxX": -753.5,
+      "maxZ": -287.11,
+      "minX": -760.88,
+      "minZ": -306.9,
+      "outer": false,
+      "seed": 80273267,
+      "sign": "IRONWOOD GYM",
+      "style": "art_deco",
+      "surveyHeight": 16.75
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_800194",
+      "maxX": -631.43,
+      "maxZ": -328.99,
+      "minX": -638.95,
+      "minZ": -348.35,
+      "outer": false,
+      "seed": 54544984,
+      "sign": "DUSK DINER",
+      "style": "glass_curtain",
+      "surveyHeight": 16.4
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_433285",
+      "maxX": -624.02,
+      "maxZ": -328.96,
+      "minX": -631.43,
+      "minZ": -348.33,
+      "outer": false,
+      "seed": 91429588,
+      "sign": "BLUE HERON BOOKS",
+      "style": "glass_curtain",
+      "surveyHeight": 16.42
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_439195",
+      "maxX": -782.31,
+      "maxZ": -342.69,
+      "minX": -807,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 131755473,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 16.59
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_135348",
+      "maxX": -776.38,
+      "maxZ": -287.2,
+      "minX": -782.2,
+      "minZ": -310.71,
+      "outer": false,
+      "seed": 243649157,
+      "sign": "FOURTH ST FLOWERS",
+      "style": "art_deco",
+      "surveyHeight": 17.05
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_41572",
+      "maxX": -638.98,
+      "maxZ": -287,
+      "minX": -646.85,
+      "minZ": -304.02,
+      "outer": false,
+      "seed": 195269466,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 15.75
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_199882",
+      "maxX": -738.51,
+      "maxZ": -323.15,
+      "minX": -743.66,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 225375761,
+      "sign": "ORBIT LAUNDRY",
+      "style": "art_deco",
+      "surveyHeight": 18.9
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_696568",
+      "maxX": -646.85,
+      "maxZ": -287,
+      "minX": -654.37,
+      "minZ": -304.05,
+      "outer": false,
+      "seed": 160930097,
+      "sign": "FOURTH ST FLOWERS",
+      "style": "art_deco",
+      "surveyHeight": 15.75
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_584402",
+      "maxX": -749.97,
+      "maxZ": -329.41,
+      "minX": -756.65,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 230276194,
+      "sign": "OLD HARBOR TATTOO",
+      "style": "glass_curtain",
+      "surveyHeight": 15.67
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_240649",
+      "maxX": -722.99,
+      "maxZ": -332.24,
+      "minX": -730.69,
+      "minZ": -348.19,
+      "outer": false,
+      "seed": 244352623,
+      "sign": "PEARL ST RECORDS",
+      "style": "brick_commercial",
+      "surveyHeight": 17.12
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_704734",
+      "maxX": -700,
+      "maxZ": -287,
+      "minX": -707.7,
+      "minZ": -303.04,
+      "outer": false,
+      "seed": 138884639,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "art_deco",
+      "surveyHeight": 14.22
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_190874",
+      "maxX": -756.65,
+      "maxZ": -329.44,
+      "minX": -763.18,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 249183756,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 15.98
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_524984",
+      "maxX": -763.18,
+      "maxZ": -329.46,
+      "minX": -769.64,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 220922817,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 15.54
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_211636",
+      "maxX": -769.64,
+      "maxZ": -329.49,
+      "minX": -776.02,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 216455571,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 15.09
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_487934",
+      "maxX": -743.66,
+      "maxZ": -329.39,
+      "minX": -749.97,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 167807510,
+      "sign": "SALT & RYE",
+      "style": "stone_office",
+      "surveyHeight": 15.67
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_117503",
+      "maxX": -593.31,
+      "maxZ": -332.87,
+      "minX": -598.99,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 114483824,
+      "sign": "DUSK DINER",
+      "style": "stone_office",
+      "surveyHeight": 15.42
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 2,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 9.2,
+      "id": "nyc_281689",
+      "maxX": -722.99,
+      "maxZ": -315.65,
+      "minX": -730.69,
+      "minZ": -327.27,
+      "outer": false,
+      "seed": 71810801,
+      "sign": "ORBIT LAUNDRY",
+      "style": "art_deco",
+      "surveyHeight": 10.47
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_827579",
+      "maxX": -598.99,
+      "maxZ": -334.66,
+      "minX": -604.96,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 238693438,
+      "sign": "PARAGON THEATRE",
+      "style": "glass_curtain",
+      "surveyHeight": 15.23
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 2,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 9.2,
+      "id": "nyc_508997",
+      "maxX": -585.64,
+      "maxZ": -340.46,
+      "minX": -593.31,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 140494944,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 9.5
+    },
+    {
+      "block": "grid_tenth_w48",
+      "floors": 1,
+      "fronts": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 5.7,
+      "id": "nyc_127395",
+      "maxX": -580.09,
+      "maxZ": -340.46,
+      "minX": -585.64,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 160723401,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 2.91
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 9,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_180913",
+      "maxX": -357.05,
+      "maxZ": -287,
+      "minX": -406.26,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 159269868,
+      "sign": null,
+      "style": "stone_office",
+      "surveyHeight": 59.17,
+      "tower": {
+        "h": 59.17,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 7,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 26.7,
+      "id": "nyc_848794",
+      "maxX": -289,
+      "maxZ": -309.82,
+      "minX": -329.59,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 5535609,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 28.29
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_398187",
+      "maxX": -471.42,
+      "maxZ": -322.55,
+      "minX": -494.58,
+      "minZ": -348.32,
+      "outer": false,
+      "seed": 116532261,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 20.26
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_503399",
+      "maxX": -471.05,
+      "maxZ": -288.29,
+      "minX": -489.91,
+      "minZ": -317.29,
+      "outer": false,
+      "seed": 247027941,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 20.08
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 9,
+      "fronts": [
+        "S",
+        "E",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_1294351",
+      "maxX": -313.17,
+      "maxZ": -287.3,
+      "minX": -334.68,
+      "minZ": -309.66,
+      "outer": false,
+      "seed": 175449889,
+      "sign": "VOLT ELECTRONICS",
+      "style": "concrete_modern",
+      "surveyHeight": 93.27,
+      "tower": {
+        "h": 93.27,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 8,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 30.2,
+      "id": "nyc_421136",
+      "maxX": -329.59,
+      "maxZ": -319.39,
+      "minX": -342.01,
+      "minZ": -347.97,
+      "outer": false,
+      "seed": 117790890,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 28.49
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 6,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 23.2,
+      "id": "nyc_507241",
+      "maxX": -456.55,
+      "maxZ": -287,
+      "minX": -470.13,
+      "minZ": -318.06,
+      "outer": false,
+      "seed": 34095626,
+      "sign": "CORONA BARBER",
+      "style": "stone_office",
+      "surveyHeight": 22.75
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 8,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 30.2,
+      "id": "nyc_60822",
+      "maxX": -441.2,
+      "maxZ": -287.15,
+      "minX": -450.26,
+      "minZ": -317.62,
+      "outer": false,
+      "seed": 259571447,
+      "sign": "IRONWOOD GYM",
+      "style": "art_deco",
+      "surveyHeight": 28.94
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_466639",
+      "maxX": -494.58,
+      "maxZ": -320.3,
+      "minX": -503.93,
+      "minZ": -348.3,
+      "outer": false,
+      "seed": 119664090,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.5
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_578161",
+      "maxX": -503.93,
+      "maxZ": -339.98,
+      "minX": -533,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 182745405,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 17.4
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_582205",
+      "maxX": -502.06,
+      "maxZ": -287,
+      "minX": -533,
+      "minZ": -294.68,
+      "outer": false,
+      "seed": 248193641,
+      "sign": "ORBIT LAUNDRY",
+      "style": "art_deco",
+      "surveyHeight": 17.69
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 3,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_354527",
+      "maxX": -289,
+      "maxZ": -287.31,
+      "minX": -313.17,
+      "minZ": -294.76,
+      "outer": false,
+      "seed": 88289432,
+      "sign": "CASK ST CYCLES",
+      "style": "stone_office",
+      "surveyHeight": 14.14
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_517747",
+      "maxX": -289,
+      "maxZ": -301.19,
+      "minX": -313.07,
+      "minZ": -309.82,
+      "outer": false,
+      "seed": 261886611,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 14.94
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_585888",
+      "maxX": -507.51,
+      "maxZ": -316.04,
+      "minX": -533,
+      "minZ": -324.19,
+      "outer": false,
+      "seed": 146411881,
+      "sign": "ORBIT LAUNDRY",
+      "style": "brick_commercial",
+      "surveyHeight": 17.17
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_171138",
+      "maxX": -507.51,
+      "maxZ": -324.19,
+      "minX": -533,
+      "minZ": -332.21,
+      "outer": false,
+      "seed": 81672945,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 17.41
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_295384",
+      "maxX": -418.02,
+      "maxZ": -321.89,
+      "minX": -425.85,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 4521859,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "brick_commercial",
+      "surveyHeight": 17.25
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_86417",
+      "maxX": -349.44,
+      "maxZ": -321.96,
+      "minX": -357.05,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 175381303,
+      "sign": "PEARL ST RECORDS",
+      "style": "brick_commercial",
+      "surveyHeight": 17.66
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 19.7,
+      "id": "nyc_146679",
+      "maxX": -448.76,
+      "maxZ": -321.86,
+      "minX": -456.43,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 18289875,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 18
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_130134",
+      "maxX": -456.43,
+      "maxZ": -321.86,
+      "minX": -464.08,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 177849868,
+      "sign": "BLUE HERON BOOKS",
+      "style": "glass_curtain",
+      "surveyHeight": 18.16
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_643208",
+      "maxX": -441.12,
+      "maxZ": -321.87,
+      "minX": -448.76,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 102664424,
+      "sign": "DUSK DINER",
+      "style": "stone_office",
+      "surveyHeight": 17.71
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_267955",
+      "maxX": -425.85,
+      "maxZ": -321.88,
+      "minX": -433.5,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 88603165,
+      "sign": "KIM’S TAILORING",
+      "style": "brick_commercial",
+      "surveyHeight": 17.36
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_381742",
+      "maxX": -433.5,
+      "maxZ": -321.88,
+      "minX": -441.12,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 230322408,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 17.75
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "N",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_680452",
+      "maxX": -507.52,
+      "maxZ": -332.21,
+      "minX": -533,
+      "minZ": -339.98,
+      "outer": false,
+      "seed": 220061731,
+      "sign": "TIDEWATER BANK",
+      "style": "brick_commercial",
+      "surveyHeight": 17.41
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_576590",
+      "maxX": -410.58,
+      "maxZ": -321.9,
+      "minX": -418.02,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 172080935,
+      "sign": "MERIDIAN HOTEL",
+      "style": "art_deco",
+      "surveyHeight": 17.16
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_494613",
+      "maxX": -342.01,
+      "maxZ": -321.97,
+      "minX": -349.44,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 27845798,
+      "sign": "PARAGON THEATRE",
+      "style": "stone_office",
+      "surveyHeight": 18.19
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_101592",
+      "maxX": -464.08,
+      "maxZ": -321.85,
+      "minX": -471.42,
+      "minZ": -348.36,
+      "outer": false,
+      "seed": 57830256,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 16.96
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 12.7,
+      "id": "nyc_216580",
+      "maxX": -334.8,
+      "maxZ": -287.29,
+      "minX": -340.84,
+      "minZ": -317.78,
+      "outer": false,
+      "seed": 241286181,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 13.24
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_686026",
+      "maxX": -494.6,
+      "maxZ": -287.08,
+      "minX": -502.06,
+      "minZ": -309.43,
+      "outer": false,
+      "seed": 50359327,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 18.59
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_727670",
+      "maxX": -450.26,
+      "maxZ": -288.54,
+      "minX": -456.55,
+      "minZ": -314.43,
+      "outer": false,
+      "seed": 139955794,
+      "sign": "OLD HARBOR TATTOO",
+      "style": "glass_curtain",
+      "surveyHeight": 16.31
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 3,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_295640",
+      "maxX": -289,
+      "maxZ": -294.76,
+      "minX": -313.17,
+      "minZ": -301.19,
+      "outer": false,
+      "seed": 214779763,
+      "sign": "PEARL ST RECORDS",
+      "style": "brick_commercial",
+      "surveyHeight": 14.15
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_336024",
+      "maxX": -406.26,
+      "maxZ": -290.6,
+      "minX": -417.22,
+      "minZ": -304.37,
+      "outer": false,
+      "seed": 130182625,
+      "sign": "KIM’S TAILORING",
+      "style": "brick_commercial",
+      "surveyHeight": 12.55
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_336907",
+      "maxX": -346.16,
+      "maxZ": -290.05,
+      "minX": -351.57,
+      "minZ": -317.77,
+      "outer": false,
+      "seed": 171194581,
+      "sign": "ORBIT LAUNDRY",
+      "style": "brick_commercial",
+      "surveyHeight": 12.76
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_101518",
+      "maxX": -422.88,
+      "maxZ": -302.51,
+      "minX": -433.5,
+      "minZ": -316.56,
+      "outer": false,
+      "seed": 53544464,
+      "sign": "DUSK DINER",
+      "style": "stone_office",
+      "surveyHeight": 15.18
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_330753",
+      "maxX": -515.12,
+      "maxZ": -308.9,
+      "minX": -533,
+      "minZ": -316.04,
+      "outer": false,
+      "seed": 149836835,
+      "sign": "MERIDIAN HOTEL",
+      "style": "art_deco",
+      "surveyHeight": 17.69
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 16.2,
+      "id": "nyc_154578",
+      "maxX": -515.11,
+      "maxZ": -301.78,
+      "minX": -533,
+      "minZ": -308.9,
+      "outer": false,
+      "seed": 128380431,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 17.08
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_627798",
+      "maxX": -515.1,
+      "maxZ": -294.68,
+      "minX": -533,
+      "minZ": -301.78,
+      "outer": false,
+      "seed": 168738128,
+      "sign": "BLUE HERON BOOKS",
+      "style": "stone_office",
+      "surveyHeight": 17.69
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_249644",
+      "maxX": -433.5,
+      "maxZ": -287.96,
+      "minX": -441.2,
+      "minZ": -302.83,
+      "outer": false,
+      "seed": 246015425,
+      "sign": "KIM’S TAILORING",
+      "style": "art_deco",
+      "surveyHeight": 17.02
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_82633",
+      "maxX": -417.22,
+      "maxZ": -290.59,
+      "minX": -422.88,
+      "minZ": -304.36,
+      "outer": false,
+      "seed": 247908004,
+      "sign": "DUSK DINER",
+      "style": "glass_curtain",
+      "surveyHeight": 14.44
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_776815",
+      "maxX": -340.84,
+      "maxZ": -290.05,
+      "minX": -346.16,
+      "minZ": -304.26,
+      "outer": false,
+      "seed": 81345790,
+      "sign": "SALT & RYE",
+      "style": "glass_curtain",
+      "surveyHeight": 12.7
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 3,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_742108",
+      "maxX": -351.57,
+      "maxZ": -290.92,
+      "minX": -357.05,
+      "minZ": -304.22,
+      "outer": false,
+      "seed": 192217294,
+      "sign": "OLD HARBOR TATTOO",
+      "style": "glass_curtain",
+      "surveyHeight": 13.04
+    },
+    {
+      "block": "grid_ninth_w48",
+      "floors": 1,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 5.7,
+      "id": "nyc_51435",
+      "maxX": -433.5,
+      "maxZ": -309.49,
+      "minX": -441.2,
+      "minZ": -317.63,
+      "outer": false,
+      "seed": 11980509,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 6.95
+    },
+    {
+      "block": "grid_eighth_w48",
+      "floors": 9,
+      "fronts": [
+        "S",
+        "N",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_605913",
+      "maxX": -79.15,
+      "maxZ": -287,
+      "minX": -136.43,
+      "minZ": -347.77,
+      "outer": false,
+      "seed": 264531855,
+      "sign": null,
+      "style": "art_deco",
+      "surveyHeight": 142.01,
+      "tower": {
+        "h": 142.01,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_eighth_w48",
+      "floors": 12,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 44.2,
+      "id": "nyc_970269",
+      "maxX": -233.95,
+      "maxZ": -287.24,
+      "minX": -258,
+      "minZ": -347.92,
+      "outer": false,
+      "seed": 169984025,
+      "sign": "KIM’S TAILORING",
+      "style": "art_deco",
+      "surveyHeight": 45.72
+    },
+    {
+      "block": "grid_eighth_w48",
+      "floors": 9,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_468614",
+      "maxX": -160.59,
+      "maxZ": -292.64,
+      "minX": -218.39,
+      "minZ": -317.21,
+      "outer": false,
+      "seed": 231688967,
+      "sign": "IRONWOOD GYM",
+      "style": "art_deco",
+      "surveyHeight": 122.53,
+      "tower": {
+        "h": 122.53,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_eighth_w48",
+      "floors": 9,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_647011",
+      "maxX": -15,
+      "maxZ": -288.69,
+      "minX": -51.2,
+      "minZ": -320.96,
+      "outer": false,
+      "seed": 249569859,
+      "sign": null,
+      "style": "art_deco",
+      "surveyHeight": 92.66,
+      "tower": {
+        "h": 92.66,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_eighth_w48",
+      "floors": 6,
+      "fronts": [
+        "E",
+        "N",
+        "S",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 23.2,
+      "id": "nyc_548857",
+      "maxX": -15,
+      "maxZ": -320.96,
+      "minX": -54.85,
+      "minZ": -347.97,
+      "outer": false,
+      "seed": 26892947,
+      "sign": "IRONWOOD GYM",
+      "style": "art_deco",
+      "surveyHeight": 23.13
+    },
+    {
+      "block": "grid_eighth_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_379587",
+      "maxX": -168.22,
+      "maxZ": -320.88,
+      "minX": -197.39,
+      "minZ": -347.84,
+      "outer": false,
+      "seed": 49626185,
+      "sign": "KIM’S TAILORING",
+      "style": "art_deco",
+      "surveyHeight": 19.81
+    },
+    {
+      "block": "grid_eighth_w48",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_1305098",
+      "maxX": -209.5,
+      "maxZ": -317.23,
+      "minX": -233.95,
+      "minZ": -347.9,
+      "outer": false,
+      "seed": 209011977,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 90.83,
+      "tower": {
+        "h": 90.83,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_eighth_w48",
+      "floors": 5,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_324142",
+      "maxX": -136.43,
+      "maxZ": -287,
+      "minX": -160.59,
+      "minZ": -317.14,
+      "outer": false,
+      "seed": 54584000,
+      "sign": "HALCYON PAWN",
+      "style": "stone_office",
+      "surveyHeight": 19.22
+    },
+    {
+      "block": "grid_eighth_w48",
+      "floors": 12,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 44.2,
+      "id": "nyc_345813",
+      "maxX": -148.68,
+      "maxZ": -320.86,
+      "minX": -168.22,
+      "minZ": -347.81,
+      "outer": false,
+      "seed": 69003987,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 44.39
+    },
+    {
+      "block": "grid_eighth_w48",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_593561",
+      "maxX": -136.43,
+      "maxZ": -320.25,
+      "minX": -148.68,
+      "minZ": -347.78,
+      "outer": false,
+      "seed": 142582763,
+      "sign": "PEARL ST RECORDS",
+      "style": "art_deco",
+      "surveyHeight": 33.21
+    },
+    {
+      "block": "grid_eighth_w48",
+      "floors": 7,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 26.7,
+      "id": "nyc_559628",
+      "maxX": -197.39,
+      "maxZ": -320.92,
+      "minX": -209.5,
+      "minZ": -347.86,
+      "outer": false,
+      "seed": 224921982,
+      "sign": null,
+      "style": "brick_tenement",
+      "surveyHeight": 25.03
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "S",
+        "E",
+        "W"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_1710",
+      "maxX": 225.73,
+      "maxZ": -287.94,
+      "minX": 106.33,
+      "minZ": -347.82,
+      "outer": false,
+      "seed": 27934287,
+      "sign": null,
+      "style": "art_deco",
+      "surveyHeight": 205.28,
+      "tower": {
+        "h": 205.28,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 9,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 33.7,
+      "id": "nyc_1297371",
+      "maxX": 95.34,
+      "maxZ": -287,
+      "minX": 54.41,
+      "minZ": -319.15,
+      "outer": false,
+      "seed": 118656939,
+      "sign": null,
+      "style": "art_deco",
+      "surveyHeight": 134.72,
+      "tower": {
+        "h": 134.72,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 9,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_727446",
+      "maxX": 46.62,
+      "maxZ": -317.14,
+      "minX": 15.82,
+      "minZ": -347.97,
+      "outer": false,
+      "seed": 31442539,
+      "sign": "NIGHT OWL PIZZA",
+      "style": "art_deco",
+      "surveyHeight": 68.58,
+      "tower": {
+        "h": 68.58,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 12,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 44.2,
+      "id": "nyc_107762",
+      "maxX": 94.47,
+      "maxZ": -319.15,
+      "minX": 74.73,
+      "minZ": -347.87,
+      "outer": false,
+      "seed": 20489467,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 45.83
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 5,
+      "fronts": [
+        "N",
+        "W",
+        "S",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 19.7,
+      "id": "nyc_759274",
+      "maxX": 61.96,
+      "maxZ": -319.15,
+      "minX": 46.62,
+      "minZ": -347.92,
+      "outer": false,
+      "seed": 207067076,
+      "sign": "ALDER CAFE",
+      "style": "stone_office",
+      "surveyHeight": 18.73
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 9,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_670150",
+      "maxX": 36.1,
+      "maxZ": -287,
+      "minX": 15.77,
+      "minZ": -302.16,
+      "outer": false,
+      "seed": 99738469,
+      "sign": "VOLT ELECTRONICS",
+      "style": "concrete_modern",
+      "surveyHeight": 53.9,
+      "tower": {
+        "h": 53.9,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 1,
+      "fronts": [
+        "S",
+        "N",
+        "W",
+        "E"
+      ],
+      "groundFloor": "lobby",
+      "height": 5.7,
+      "id": "nyc_1699",
+      "maxX": 54.41,
+      "maxZ": -287,
+      "minX": 46.62,
+      "minZ": -319.15,
+      "outer": false,
+      "seed": 183150135,
+      "sign": null,
+      "style": "concrete_modern",
+      "surveyHeight": 5.08
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 4,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_457644",
+      "maxX": 46.56,
+      "maxZ": -302.16,
+      "minX": 15.79,
+      "minZ": -310.05,
+      "outer": false,
+      "seed": 224516093,
+      "sign": "LANTERN PHARMACY",
+      "style": "art_deco",
+      "surveyHeight": 17.73
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 6,
+      "fronts": [
+        "W",
+        "S",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 23.2,
+      "id": "nyc_209911",
+      "maxX": 46.57,
+      "maxZ": -310.05,
+      "minX": 15.81,
+      "minZ": -317.14,
+      "outer": false,
+      "seed": 231180127,
+      "sign": "IRONWOOD GYM",
+      "style": "brick_commercial",
+      "surveyHeight": 22.49
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_331189",
+      "maxX": 74.73,
+      "maxZ": -319.15,
+      "minX": 68.3,
+      "minZ": -346.84,
+      "outer": false,
+      "seed": 63522008,
+      "sign": "BLUE HERON BOOKS",
+      "style": "stone_office",
+      "surveyHeight": 12.48
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 3,
+      "fronts": [
+        "N",
+        "S",
+        "W",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 12.7,
+      "id": "nyc_670690",
+      "maxX": 68.3,
+      "maxZ": -319.15,
+      "minX": 61.96,
+      "minZ": -346.85,
+      "outer": false,
+      "seed": 122347883,
+      "sign": "PEARL ST RECORDS",
+      "style": "art_deco",
+      "surveyHeight": 12.92
+    },
+    {
+      "block": "grid_seventh_w48",
+      "floors": 4,
+      "fronts": [
+        "S",
+        "W",
+        "N",
+        "E"
+      ],
+      "groundFloor": "retail",
+      "height": 16.2,
+      "id": "nyc_105251",
+      "maxX": 41.62,
+      "maxZ": -287,
+      "minX": 36.1,
+      "minZ": -302.13,
+      "outer": false,
+      "seed": 222429938,
+      "sign": "PARAGON THEATRE",
+      "style": "stone_office",
+      "surveyHeight": 14.99
+    },
+    {
+      "block": "grid_sixth_w48",
+      "floors": 9,
+      "fronts": [
+        "E",
+        "S",
+        "N",
+        "W"
+      ],
+      "groundFloor": "retail",
+      "height": 33.7,
+      "id": "nyc_12739",
+      "maxX": 330,
+      "maxZ": -287.06,
+      "minX": 290.7,
+      "minZ": -347.92,
+      "outer": true,
+      "seed": 246765061,
+      "sign": "ORBIT LAUNDRY",
+      "style": "concrete_modern",
+      "surveyHeight": 83.14,
+      "tower": {
+        "h": 83.14,
+        "inset": 1,
+        "kind": "masonry"
+      }
+    }
+  ],
+  "region": "midtown_west",
+  "schemaVersion": 1,
+  "skipped": [
+    {
+      "block": "grid_tenth_w50",
+      "building": 841266,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w50",
+      "building": 1157639,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w50",
+      "building": 334246,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w50",
+      "building": 1219014,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w50",
+      "building": 184029,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w50",
+      "building": 315309,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w50",
+      "building": 567301,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w50",
+      "building": 306255,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w50",
+      "building": 1290782,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_sixth_w50",
+      "building": 435646,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "building": 425070,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "building": 123270,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "building": 371972,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eleventh_w49",
+      "building": 707804,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w49",
+      "building": 439992,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w49",
+      "building": 339225,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w49",
+      "building": 37967,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w49",
+      "building": 372285,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w49",
+      "building": 592710,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w49",
+      "building": 709222,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_tenth_w49",
+      "building": 424653,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 608500,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 654578,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 299086,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 32765,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 648595,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 678656,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 440639,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 111303,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 489242,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 371763,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 550017,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 820847,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w49",
+      "building": 482399,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eighth_w49",
+      "building": 374499,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eighth_w49",
+      "building": 151588,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eighth_w49",
+      "building": 442482,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eighth_w49",
+      "building": 638108,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_sixth_w49",
+      "building": 220763,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eleventh_w48",
+      "building": 700745,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w48",
+      "building": 102,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w48",
+      "building": 709411,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w48",
+      "building": 179038,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w48",
+      "building": 270164,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w48",
+      "building": 419533,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_ninth_w48",
+      "building": 364775,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eighth_w48",
+      "building": 764165,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eighth_w48",
+      "building": 191627,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_eighth_w48",
+      "building": 299029,
+      "reason": "below facade clearance"
+    },
+    {
+      "block": "grid_seventh_w48",
+      "building": 521153,
+      "reason": "below facade clearance"
+    }
+  ],
+  "streets": [
+    {
+      "axis": "x",
+      "c": -437.05,
+      "from": -1305,
+      "half": 4.57,
+      "id": "w50",
+      "lanes": [
+        0
+      ],
+      "major": false,
+      "name": "W 50th St",
+      "number": 50,
+      "oneway": 1,
+      "parking": [
+        -3.47,
+        3.47
+      ],
+      "sidewalk": 3.83,
+      "sourceIds": [
+        80007,
+        80010,
+        80011,
+        80013,
+        80015,
+        80016,
+        116275,
+        198156,
+        208258
+      ],
+      "to": 330
+    },
+    {
+      "axis": "x",
+      "c": -357.13,
+      "from": -1305,
+      "half": 4.875,
+      "id": "w49",
+      "lanes": [
+        0
+      ],
+      "major": false,
+      "name": "W 49th St",
+      "number": 49,
+      "oneway": -1,
+      "parking": [
+        -3.775,
+        3.775
+      ],
+      "sidewalk": 3.89,
+      "sourceIds": [
+        72628,
+        72631,
+        72633,
+        72634,
+        72636,
+        72638,
+        181293,
+        198168,
+        198170,
+        208257
+      ],
+      "to": 330
+    }
+  ],
+  "trees": [
+    {
+      "id": 806,
+      "x": -1106.76,
+      "z": -310.78
+    },
+    {
+      "id": 1019,
+      "x": -1106.4,
+      "z": -467.25
+    },
+    {
+      "id": 1020,
+      "x": -1106.52,
+      "z": -456.46
+    },
+    {
+      "id": 38378,
+      "x": -231.76,
+      "z": -285.84
+    },
+    {
+      "id": 38379,
+      "x": -231.76,
+      "z": -285.84
+    },
+    {
+      "id": 38380,
+      "x": -231.76,
+      "z": -285.84
+    },
+    {
+      "id": 38447,
+      "x": -260.87,
+      "z": -296.61
+    },
+    {
+      "id": 38448,
+      "x": -260.77,
+      "z": -305.08
+    },
+    {
+      "id": 38449,
+      "x": -260.69,
+      "z": -312.61
+    },
+    {
+      "id": 38625,
+      "x": -261.15,
+      "z": -408.15
+    },
+    {
+      "id": 141585,
+      "x": -557.87,
+      "z": -332.4
+    },
+    {
+      "id": 141586,
+      "x": -557.83,
+      "z": -307.86
+    },
+    {
+      "id": 141721,
+      "x": -811.25,
+      "z": -330.47
+    },
+    {
+      "id": 141859,
+      "x": -590.05,
+      "z": -349.66
+    },
+    {
+      "id": 141860,
+      "x": -596.45,
+      "z": -349.66
+    },
+    {
+      "id": 141861,
+      "x": -607.31,
+      "z": -349.67
+    },
+    {
+      "id": 141862,
+      "x": -619.95,
+      "z": -349.69
+    },
+    {
+      "id": 141863,
+      "x": -633.43,
+      "z": -349.7
+    },
+    {
+      "id": 141864,
+      "x": -653.39,
+      "z": -349.72
+    },
+    {
+      "id": 141865,
+      "x": -672.23,
+      "z": -349.74
+    },
+    {
+      "id": 141866,
+      "x": -681.92,
+      "z": -349.75
+    },
+    {
+      "id": 141867,
+      "x": -691.86,
+      "z": -349.76
+    },
+    {
+      "id": 141868,
+      "x": -730.08,
+      "z": -349.81
+    },
+    {
+      "id": 141869,
+      "x": -796.07,
+      "z": -349.88
+    },
+    {
+      "id": 196075,
+      "x": -536.21,
+      "z": -291.41
+    },
+    {
+      "id": 196076,
+      "x": -536.07,
+      "z": -303.3
+    },
+    {
+      "id": 196077,
+      "x": -536,
+      "z": -309.39
+    },
+    {
+      "id": 196078,
+      "x": -535.81,
+      "z": -325.24
+    },
+    {
+      "id": 196079,
+      "x": -535.59,
+      "z": -343.83
+    },
+    {
+      "id": 198946,
+      "x": -311.95,
+      "z": -349.95
+    },
+    {
+      "id": 198947,
+      "x": -350.36,
+      "z": -349.94
+    },
+    {
+      "id": 198948,
+      "x": -394.25,
+      "z": -349.94
+    },
+    {
+      "id": 198949,
+      "x": -423.82,
+      "z": -349.93
+    },
+    {
+      "id": 198950,
+      "x": -435.09,
+      "z": -349.93
+    },
+    {
+      "id": 198952,
+      "x": -483.86,
+      "z": -349.92
+    },
+    {
+      "id": 198954,
+      "x": -519.52,
+      "z": -349.92
+    },
+    {
+      "id": 198955,
+      "x": -528.67,
+      "z": -349.92
+    },
+    {
+      "id": 198956,
+      "x": -535.16,
+      "z": -379.82
+    },
+    {
+      "id": 198957,
+      "x": -535.14,
+      "z": -388.05
+    },
+    {
+      "id": 198958,
+      "x": -535.1,
+      "z": -403.29
+    },
+    {
+      "id": 198959,
+      "x": -535.08,
+      "z": -411.52
+    },
+    {
+      "id": 208463,
+      "x": -557.83,
+      "z": -384.61
+    },
+    {
+      "id": 208464,
+      "x": -535.64,
+      "z": -455.49
+    },
+    {
+      "id": 208465,
+      "x": -535.76,
+      "z": -467.99
+    },
+    {
+      "id": 208637,
+      "x": -516.3,
+      "z": -429.61
+    },
+    {
+      "id": 208638,
+      "x": -504.71,
+      "z": -429.61
+    },
+    {
+      "id": 208640,
+      "x": -489.17,
+      "z": -429.62
+    },
+    {
+      "id": 208641,
+      "x": -480.33,
+      "z": -429.62
+    },
+    {
+      "id": 208643,
+      "x": -464.78,
+      "z": -429.62
+    },
+    {
+      "id": 208644,
+      "x": -459.3,
+      "z": -429.63
+    },
+    {
+      "id": 208646,
+      "x": -425.16,
+      "z": -429.63
+    },
+    {
+      "id": 208647,
+      "x": -417.23,
+      "z": -429.64
+    },
+    {
+      "id": 208648,
+      "x": -390.11,
+      "z": -429.64
+    },
+    {
+      "id": 208649,
+      "x": -384.32,
+      "z": -429.64
+    },
+    {
+      "id": 208650,
+      "x": -378.22,
+      "z": -429.65
+    },
+    {
+      "id": 208651,
+      "x": -351.7,
+      "z": -429.65
+    },
+    {
+      "id": 208652,
+      "x": -345.91,
+      "z": -429.65
+    },
+    {
+      "id": 208653,
+      "x": -340.12,
+      "z": -429.65
+    },
+    {
+      "id": 208654,
+      "x": -334.02,
+      "z": -429.66
+    },
+    {
+      "id": 208655,
+      "x": -322.75,
+      "z": -429.66
+    },
+    {
+      "id": 208656,
+      "x": -315.74,
+      "z": -429.66
+    },
+    {
+      "id": 208657,
+      "x": -310.55,
+      "z": -429.66
+    },
+    {
+      "id": 208658,
+      "x": -304.15,
+      "z": -429.66
+    },
+    {
+      "id": 208659,
+      "x": -298.36,
+      "z": -429.66
+    },
+    {
+      "id": 208660,
+      "x": -292.57,
+      "z": -429.67
+    },
+    {
+      "id": 246753,
+      "x": 33.46,
+      "z": -429.53
+    },
+    {
+      "id": 246754,
+      "x": 42.64,
+      "z": -429.53
+    },
+    {
+      "id": 300040,
+      "x": 327.51,
+      "z": -429.47
+    },
+    {
+      "id": 301223,
+      "x": 323.64,
+      "z": -349.95
+    },
+    {
+      "id": 310933,
+      "x": -1018.48,
+      "z": -349.99
+    },
+    {
+      "id": 310934,
+      "x": -1006.66,
+      "z": -350.01
+    },
+    {
+      "id": 310935,
+      "x": -976.48,
+      "z": -350.06
+    },
+    {
+      "id": 310936,
+      "x": -969.53,
+      "z": -350.08
+    },
+    {
+      "id": 310937,
+      "x": -961,
+      "z": -350.09
+    },
+    {
+      "id": 310938,
+      "x": -917.53,
+      "z": -350.17
+    },
+    {
+      "id": 348958,
+      "x": -1106.81,
+      "z": -416.54
+    },
+    {
+      "id": 348959,
+      "x": -1106.79,
+      "z": -408.55
+    },
+    {
+      "id": 348960,
+      "x": -1106.74,
+      "z": -388.5
+    },
+    {
+      "id": 348961,
+      "x": -1106.72,
+      "z": -377.77
+    },
+    {
+      "id": 349062,
+      "x": -811.28,
+      "z": -407.97
+    },
+    {
+      "id": 349063,
+      "x": -811.33,
+      "z": -417.6
+    },
+    {
+      "id": 349077,
+      "x": -848.46,
+      "z": -429.84
+    },
+    {
+      "id": 349078,
+      "x": -862.66,
+      "z": -429.84
+    },
+    {
+      "id": 349079,
+      "x": -901.38,
+      "z": -429.82
+    },
+    {
+      "id": 349081,
+      "x": -930.76,
+      "z": -429.81
+    },
+    {
+      "id": 349082,
+      "x": -941.49,
+      "z": -429.81
+    },
+    {
+      "id": 349083,
+      "x": -979.95,
+      "z": -429.79
+    },
+    {
+      "id": 349084,
+      "x": -994.34,
+      "z": -429.79
+    },
+    {
+      "id": 349085,
+      "x": -999.83,
+      "z": -429.79
+    },
+    {
+      "id": 349086,
+      "x": -1045.18,
+      "z": -429.77
+    },
+    {
+      "id": 349087,
+      "x": -1064.99,
+      "z": -429.76
+    },
+    {
+      "id": 349088,
+      "x": -1072.67,
+      "z": -429.76
+    },
+    {
+      "id": 349098,
+      "x": -1084.18,
+      "z": -413.82
+    },
+    {
+      "id": 349099,
+      "x": -1084.12,
+      "z": -399.98
+    },
+    {
+      "id": 349100,
+      "x": -1084.09,
+      "z": -390.71
+    },
+    {
+      "id": 349101,
+      "x": -1084.01,
+      "z": -369.87
+    },
+    {
+      "id": 349102,
+      "x": -811.21,
+      "z": -456.93
+    },
+    {
+      "id": 453733,
+      "x": -612.57,
+      "z": -429.7
+    },
+    {
+      "id": 453734,
+      "x": -621.35,
+      "z": -429.69
+    },
+    {
+      "id": 453735,
+      "x": -630.74,
+      "z": -429.68
+    },
+    {
+      "id": 453736,
+      "x": -642.51,
+      "z": -429.67
+    },
+    {
+      "id": 453737,
+      "x": -650.55,
+      "z": -429.66
+    },
+    {
+      "id": 453738,
+      "x": -677.31,
+      "z": -429.64
+    },
+    {
+      "id": 453739,
+      "x": -689.05,
+      "z": -429.62
+    },
+    {
+      "id": 453740,
+      "x": -704.14,
+      "z": -429.61
+    },
+    {
+      "id": 453741,
+      "x": -718.1,
+      "z": -429.59
+    },
+    {
+      "id": 453742,
+      "x": -727.98,
+      "z": -429.58
+    },
+    {
+      "id": 453743,
+      "x": -743.52,
+      "z": -429.57
+    },
+    {
+      "id": 453744,
+      "x": -752.58,
+      "z": -429.56
+    },
+    {
+      "id": 453745,
+      "x": -760.38,
+      "z": -429.55
+    }
+  ]
+}

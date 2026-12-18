@@ -15,6 +15,7 @@ export const BINDINGS = [
   { id: 'steer', group: 'In a car', keys: ['KeyA', 'KeyD'], pad: ['LStick'], label: 'Steer (on a phone: tilt it like a wheel)', where: 'player.js' },
   { id: 'handbrake', group: 'In a car', keys: ['Space'], pad: ['B'], hold: true, label: 'Handbrake', where: 'player.js' },
   { id: 'exit', group: 'In a car', keys: ['KeyF'], pad: ['Y'], label: 'Get out (when nearly stopped)', where: 'player.js' },
+  { id: 'right', group: 'In a car', keys: ['KeyR'], pad: ['X'], label: 'Right an overturned car', where: 'player.js' },
   { id: 'siren', group: 'In a car', keys: ['KeyE'], pad: ['L3'], label: 'Siren and lights on or off (in a police car)', where: 'player.js' },
   { id: 'aim', group: 'Weapons', keys: ['Mouse2'], pad: ['LT'], hold: true, label: 'Aim (the sniper rifle: scope)', where: 'player.js' },
   { id: 'fire', group: 'Weapons', keys: ['Mouse0'], pad: ['RT'], label: 'Fire, punch, slash, throw', where: 'player.js' },
