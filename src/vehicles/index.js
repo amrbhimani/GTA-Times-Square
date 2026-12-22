@@ -12,7 +12,7 @@ import { Geo, xf } from './body.js';
 import { makeMaterials, LAMP_OFF } from './materials.js';
 import { Vehicle } from './vehicle.js';
 import { createProbe } from './probe.js';
-import { stepVehicle, collidePair, H_STEP } from './physics.js';
+import { stepVehicle, collidePair, H_STEP, crashDamage } from './physics.js';
 import { installCrash } from './crash.js';
 import { loadMeshy, meshyModel, meshySpec, meshyLod, MESHY_CARS } from './meshy.js';
 import { loadAuthored, authoredCars, authoredSize } from './authored.js';
@@ -139,7 +139,10 @@ export async function create(G, opts = {}) {
       const s = o.shove || (o.shove = { vx: 0, vz: 0, w: 0 });
       s.vx -= nx * k; s.vz -= nz * k;
       const rx = x - o.pos.x, rz = z - o.pos.z; s.w += (rz * -nx - rx * -nz) * k * 0.12;
-      o.damage(impact, null);
+      if (o.ph.hitCool <= 0 && impact > 5) {
+        crashDamage(o, by, impact, null);
+        o.ph.hitCool = .22;
+      }
     },
   };
 
@@ -294,6 +297,7 @@ export async function create(G, opts = {}) {
     sys.crash.update(dt);
     for (let i = 0; i < list.length; i++) {
       const v = list[i];
+      if (!backend && v._parked && v.ph.hitCool > 0) v.ph.hitCool -= dt;
       if (!backend && v._parked && v.shove) { // a shoved parked car slides to rest (legacy only; Jolt shoves its body)
         const s = v.shove, sp = Math.hypot(s.vx, s.vz);
         v.pos.x += s.vx * dt; v.pos.z += s.vz * dt; v.heading += s.w * dt;

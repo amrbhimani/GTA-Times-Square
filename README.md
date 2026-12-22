@@ -27,6 +27,8 @@ The browser loads the compressed survey from `public/assets/world/manhattan.bin`
 
 To regenerate the asset, install Shapely 2.2 and pyproj 3.8 in a Python environment and run `python tools/citydata/manhattan.py` from the repository root. The first run fetches five NYC Open Data extracts into `citydata/raw`. If a live dataset has changed, review it against the pinned digests before updating the lock. Run `node tools/citydata/island-height.mjs` after regenerating the map to rebuild the terrain from the NOAA overviews. The terrain header records the input hashes. Both assets ship with the game and play offline.
 
+Vehicle collision damage uses closing speed perpendicular to the impact. Contacts through 5 m/s leave health unchanged. Stronger impacts cost progressively more health, and vehicles share damage according to mass. Collisions below 16 m/s cannot start an engine fire.
+
 ## Browser models and geometry
 
 `pnpm build` runs [meshoptimizer](https://github.com/zeux/meshoptimizer) on the character GLBs in

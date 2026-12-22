@@ -182,6 +182,7 @@ test('jolt high-speed impact with thin barrier does not tunnel', () => {
     assert.ok(maxNose < 120.3, `supercar tunnelled through thin barrier: maxNose=${maxNose.toFixed(2)}`);
     assert.ok(onHits >= 1, `expected onHit call, got ${onHits}`);
     assert.equal(onHits, events);
+    assert.ok(v.health < 50, 'high-speed barrier hit should cause major damage');
     assert.ok(maxImpact > 30, `expected high impact, got ${maxImpact.toFixed(1)}`);
     assert.ok(lastNormal && lastNormal.z < -0.5, `normal should push back (-Z)`);
     h.remove(v);
@@ -202,6 +203,7 @@ test('jolt car-to-car head-on, corner clip, and parked car settling', () => {
     h.stepFor(4);
     const gap = b.pos.z - a.pos.z;
     assert.ok(gap >= (a.dims.length + b.dims.length) / 2 - 0.5, `cars passed through each other: gap=${gap.toFixed(2)}`);
+    assert.ok(a.health<85 && b.health<85, 'head-on collision should damage both cars');
     assert.ok(hitsA >= 1 && hitsB >= 1, `expected hits on both cars: a=${hitsA}, b=${hitsB}`);
     h.remove(a); h.remove(b);
 
@@ -523,5 +525,61 @@ test('jolt breakables: easy bench snaps & tumbles, hard bollard stops slow car b
     assert.deepEqual(pipes, [{ x: 90, y: 0, z: 35 }]);
   } finally {
     backend.dispose();
+  }
+});
+
+test('parking-speed contact moves a parked car without taking health from either car',()=>{
+  const h=makeHarness();
+  try {
+    const driver=h.spawn('sedan',{driver:{}});
+    const parked=h.spawn('sedan',{z:6,parked:true});
+    driver.controls.throttle=.5;
+    h.stepFor(2,()=>{ if(driver.speed>3) driver.controls.throttle=0; });
+    assert.ok(parked.pos.z>6.01);
+    assert.equal(driver.health,100);
+    assert.equal(parked.health,100);
+  } finally { h.backend.dispose(); }
+});
+
+test('crash damage respects severity, mass and ignition threshold',async()=>{
+  const {crashDamage}=await import('../../src/vehicles/physics.js');
+  const car=(m=1500)=>({health:100,ph:{m},damage(n){this.health-=n;}});
+  const a=car(), b=car(), wall=car();
+  for(let i=0;i<100;i++) crashDamage(a,b,4.9);
+  assert.equal(a.health,100);
+  crashDamage(a,b,30);
+  crashDamage(wall,null,30);
+  assert.ok(wall.health<50 && a.health>60 && a.health<75);
+  const light=car(1000), heavy=car(2500);
+  crashDamage(light,heavy,25); crashDamage(heavy,light,25);
+  assert.ok(light.health<heavy.health);
+  for(let i=0;i<100;i++) crashDamage(a,b,10);
+  assert.ok(a.health>=15);
+  crashDamage(a,b,25);
+  assert.ok(a.health<15);
+  crashDamage(b,null,40);
+  assert.equal(b.health,0);
+});
+
+test('jolt breakables: driving through street furniture at speed is not a crash', () => {
+  const proto = mergePrototype([{ geo: new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), mat: new THREE.MeshBasicMaterial() }], 'p');
+  for (const kind of ['cone', 'can', 'bench', 'streetLamp']) {
+    const h = makeHarness();
+    h.backend.dispose();   // the backend picks up G.breakables when it is built
+    const br = ensureBreakables(h.G);
+    br.add(kind, proto, 0, 0, 12);
+    br.flushToGroup(new THREE.Group());
+    const backend = createJoltBackend(J, h.sys);
+    try {
+      const v = h.spawn('sedan', { driver: {} });
+      let worst = 0;
+      h.G.events.on('vehicle_hit', (e) => { worst = Math.max(worst, e.speed); });
+      backend.step(H_STEP);
+      v.ph.vx = v.speed = 33; v.vel.set(0, 0, 33); v.controls.throttle = 1;
+      for (let i = 0; i < Math.round(1.5 / H_STEP); i++) backend.step(H_STEP);
+      assert.equal(br.items[0].broken, true, `${kind} should snap`);
+      assert.equal(v.health, 100, `${kind} took car health`);
+      assert.equal(worst, 0, `${kind} reported a crash at ${worst.toFixed(1)} m/s`);
+    } finally { backend.dispose(); }
   }
 });

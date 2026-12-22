@@ -10,8 +10,8 @@
 // the body; a value the game changed since then (a teleport, a staged speed, a blast) is written back to the body.
 import * as THREE from 'three';
 import { angleDelta } from '../../core/util.js';
-import { reportHit } from '../physics.js';
-import { createWorld, VEHICLE, PARKED, TRAFFIC } from './world.js';
+import { reportHit, crashDamage } from '../physics.js';
+import { createWorld, VEHICLE, PARKED, TRAFFIC, PROP } from './world.js';
 import { createPatches } from './patches.js';
 import { createJoltBreakables } from './breakables.js';
 import { driveBody, wheelLayout } from './drive.js';
@@ -56,6 +56,9 @@ export function createJoltBackend(J, sys) {
   const onContact = (ptr1, ptr2, manifoldPtr) => {
     const b1 = J.wrapPointer(ptr1, J.Body), b2 = J.wrapPointer(ptr2, J.Body), a = b1.GetUserData(), b = b2.GetUserData();
     if (!a && !b) return;
+    // Snapped street furniture is loose debris: Jolt still pushes it (and the car) by mass, but it is not a crash.
+    // Without this it has no car id and would be scored like a wall at the full closing speed.
+    if (b1.GetObjectLayer() === PROP || b2.GetObjectLayer() === PROP) return;
     const m = J.wrapPointer(manifoldPtr, J.ContactManifold), count = m.mRelativeContactPointsOn1.size();
     if (!count) return;
     let x = 0, y = 0, z = 0;
@@ -92,13 +95,15 @@ export function createJoltBackend(J, sys) {
     if (Math.abs(ny) < 0.7) { const l = Math.hypot(nx, nz); nx /= l; nz /= l; ny = 0; } else { nx = 0; nz = 0; ny = Math.sign(ny); }
     if (c.speed > TRIP_SPEED && Math.abs(nx * rec.ahead.z - nz * rec.ahead.x) > 0.7) rec.trip = TRIP_TIME;
     // a parked car only takes the damage (what struck it reports the hit), as in the legacy model
-    if (v._parked) { if (p.hitCool <= 0) { p.hitCool = HIT_COOL; v.damage(c.speed, null); } return; }
+    if (v._parked) { if (p.hitCool <= 0) { p.hitCool = HIT_COOL; crashDamage(v, other?.v, c.speed, null); } return; }
     if (p.hitCool > 0) return;
     reports++;
     reportHit(v, sys, c.speed, nx, nz, c.x, c.z, other ? other.v : null, ny, c.y);
   }
   function dispatch() {
-    for (const c of contacts.values()) {
+    // Multiple manifolds may arrive together. Don't let a curb tap consume
+    // the cooldown before a harder collision in the same step.
+    for (const c of [...contacts.values()].sort((a,b) => b.speed - a.speed)) {
       const a = byId.get(c.a), b = byId.get(c.b);   // (the normal points from a to b)
       if (a) answer(a, b, c, -1);
       if (b) answer(b, a, c, 1);

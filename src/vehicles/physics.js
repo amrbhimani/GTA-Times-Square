@@ -188,13 +188,30 @@ export function stepVehicle(v, h, sys) {
   v.speed = p.vx; v.vel.set(sh * p.vx + ch * p.vy, 0, ch * p.vx - sh * p.vy);
 }
 
+// Game tuning in m/s of normal closing speed. Bodywork absorbs parking
+// knocks. Above that, energy grows quadratically. A movable target shares
+// the impact, with the lighter vehicle taking more of it.
+export function crashDamage(v, other, speed, point) {
+  const excess = Math.max(0, speed - 5);
+  if (!excess) return;
+  const m = v.ph.m || 1500, target = other?.ph?.m || m;
+  const share = other ? 0.25 + 0.75 * target / (m + target) : 1;
+  const loss = excess * excess * .085 * share;
+  // Flames start below 15 health. A minor collision cannot ignite a car
+  // even if previous crashes have already left it smoking.
+  const floor = speed < 16 ? 16 : 0;
+  const amount = Math.min(loss, v.health - floor);
+  if (amount > 0) v.damage(amount, point);
+}
+
 // A qualifying hit: cooldown, damage, the car's callback, the 'vehicle_hit' event and sparks. (nx, nz) points away
 // from what was hit; ny is only set by the Jolt backend, for a landing.
 export function reportHit(v, sys, impact, nx, nz, x, z, other, ny = 0, y = v.pos.y + 0.5) {
   const p = v.ph;
   if (impact < 1.2 || p.hitCool > 0) return;
   p.hitCool = 0.22; p.lastImpact = impact;
-  v.damage(impact * 1.5, _p.set(x, y, z));
+  _p.set(x, y, z);
+  crashDamage(v, other, impact, _p);
   _n.set(nx, ny, nz);
   if (v.onHit) { try { v.onHit({ speed: impact, normal: _n.clone(), other }); } catch (e) { console.error('[vehicles] onHit threw: ' + (e && e.stack || e)); } }
   sys.G.events.emit('vehicle_hit', { vehicle: v, speed: impact, other, pos: _p.clone(), normal: _n.clone() });
