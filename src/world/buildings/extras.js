@@ -1,3 +1,4 @@
+import { roofPolygon } from './footprint.js';
 // The things that sell it: fire escapes, downpipes, grime streaks, roofs (tar, bulkheads, water
 // tanks, AC plant, vents, masts) and the painted wall advert.
 import * as THREE from 'three';
@@ -132,12 +133,16 @@ export function makeExtras(ctx) {
         }
       }
     },
-    roof(frames, kinds) {
-      const W = worldFrame(B), yR = lot.height - 1.1, G = geos();
+    roof(frames, kinds, main) {
+      const W = worldFrame(B), yR = Math.max(0, lot.height - 1.1), G = geos();
+      if (lot.p && (lot.maxX - lot.minX < 6 || lot.maxZ - lot.minZ < 7)) {
+        roofPolygon(B, 'roof_tar', lot.p, yR);
+        return;
+      }
       // Round 2 (independent stream): a lit billboard on a steel frame at the street parapet of some
       // lower buildings, a red obstruction light on the tall ones, satellite dishes, a standing puddle or two.
       if (frames && kinds && atl) {
-        const rs = r.fork('roof2'), mf = ['S', 'N', 'E', 'W'].find((f) => kinds[f] === 'street');
+        const rs = r.fork('roof2'), mf = lot.p ? (kinds[main] === 'street' ? main : null) : ['S', 'N', 'E', 'W'].find((f) => kinds[f] === 'street');
         if (mf && !lot.outer && !lot.hero && lot.floors <= 9 && frames[mf].len > 12 && rs.chance(0.45)) {
           const F = frames[mf], L = F.len, w = Math.min(9, L - 4), hh = w / 2, u0 = rs.range(1.5, L - w - 1.5), by = lot.height + 1.3;
           for (const u of [u0 + 0.5, u0 + w / 2, u0 + w - 0.5]) {
@@ -168,7 +173,9 @@ export function makeExtras(ctx) {
         }
       }
       const x0 = lot.minX + 0.3, x1 = lot.maxX - 0.3, z0 = lot.minZ + 0.3, z1 = lot.maxZ - 0.3, w = x1 - x0, d = z1 - z0;
-      W.faceY(r.chance(0.3) ? 'gravel' : 'roof_tar', yR, lot.minX, lot.maxX, lot.minZ, lot.maxZ, 1);
+      const covering = r.chance(0.3) ? 'gravel' : 'roof_tar';
+      if (lot.p) roofPolygon(B, covering, lot.p, yR);
+      else W.faceY(covering, yR, lot.minX, lot.maxX, lot.minZ, lot.maxZ, 1);
       const rr = r.fork('roof');
       // membrane seams across the roof
       for (let x = x0 + 1.2 + rr() * 1.5; x < x1 - 0.5; x += rr.range(2.2, 3.4)) W.faceY('gravel', yR + 0.006, x, x + 0.1, lot.minZ + 0.3, lot.maxZ - 0.3, 1);

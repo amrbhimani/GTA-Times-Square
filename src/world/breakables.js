@@ -91,6 +91,7 @@ export function mergePrototype(entries, name = 'breakable') {
 }
 
 export function protoFromStreetBufs(ctx, bufs, name) {
+  if (ctx.prototypes?.has(name)) return ctx.prototypes.get(name);
   const entries = [];
   for (const [key, buf] of bufs.map) {
     if (!buf.count) continue;
@@ -98,7 +99,9 @@ export function protoFromStreetBufs(ctx, bufs, name) {
     if (!mat) continue;
     entries.push({ geo: buf.build(), mat });
   }
-  return mergePrototype(entries, name);
+  const proto=mergePrototype(entries,name);
+  ctx.prototypes?.set(name,proto);
+  return proto;
 }
 
 export function makeBreakables(G) {
@@ -114,15 +117,33 @@ export function makeBreakables(G) {
   const cand = [];
   let stamp = 0;
 
-  function file(item) {
+  function visit(item,fn) {
     const reach = item.spec.shape === 'cyl' ? item.spec.r : Math.hypot(item.spec.hx, item.spec.hz);
     for (let ix = Math.floor((item.x - reach) / CELL); ix <= Math.floor((item.x + reach) / CELL); ix++) {
       for (let iz = Math.floor((item.z - reach) / CELL); iz <= Math.floor((item.z + reach) / CELL); iz++) {
         const k = keyOf(ix, iz);
-        let a = grid.get(k);
-        if (!a) { a = []; grid.set(k, a); }
-        a.push(item);
+        fn(k);
       }
+    }
+  }
+
+  function file(item) {
+    visit(item,k=>{
+      if (!grid.has(k)) grid.set(k,[]);
+      grid.get(k).push(item);
+    });
+  }
+
+  function removeItems(list) {
+    for (const item of list) {
+      visit(item,k=>{
+        const bucket=grid.get(k), i=bucket?.indexOf(item) ?? -1;
+        if (i>=0) bucket.splice(i,1);
+        if (!bucket?.length) grid.delete(k);
+      });
+      const i=items.indexOf(item);
+      if (i>=0) items.splice(i,1);
+      item._im=null;
     }
   }
 
@@ -248,6 +269,7 @@ export function makeBreakables(G) {
     add,
     near,
     flushToGroup,
+    removeItems,
     breakItem,
     blast,
     blasts,

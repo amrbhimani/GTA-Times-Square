@@ -5,6 +5,41 @@ import * as THREE from 'three';
 const W = 2048, H = 2048;
 const rect = (x, y, w, h) => [x / W, 1 - (y + h) / H, (x + w) / W, 1 - y / H];
 
+const FONT = "'Helvetica Neue', 'Arial Narrow', Arial, sans-serif";
+const rounded = (g,x,y,w,h,r) => { g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); };
+
+function paintName(g,name) {
+  const rr=(...args)=>rounded(g,...args);
+    const x = 0, y = 0, w = 1024, h = 150;
+    g.fillStyle = '#0d5a38'; rr(x + 2, y + 2, w - 4, h - 4, 16); g.fill();
+    g.strokeStyle = '#e9efe9'; g.lineWidth = 7; rr(x + 10, y + 10, w - 20, h - 20, 12); g.stroke();
+    const m = name.match(/^(.*)\s(\S+)$/), main = m ? m[1] : name, suf = m ? m[2] : '';
+    g.fillStyle = '#f2f6f1'; g.textBaseline = 'alphabetic';
+    g.font = `600 104px ${FONT}`; const mw = g.measureText(main).width;
+    g.font = `600 58px ${FONT}`; const sw = g.measureText(suf).width;
+    const tot = mw + 22 + sw, x0 = x + (w - tot) / 2;
+    g.font = `600 104px ${FONT}`; g.textAlign = 'left'; g.fillText(main, x0, y + 112);
+    g.font = `600 58px ${FONT}`; g.fillText(suf, x0 + mw + 22, y + 112);
+    // a little road film along the bottom edge
+    const gr = g.createLinearGradient(0, y + 80, 0, y + h); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(10,8,4,0.28)');
+    g.fillStyle = gr; g.fillRect(x, y + 80, w, h - 80);
+}
+
+export function makeNameAtlas(streets) {
+  const names = [...new Set(streets.map(s=>s.name))];
+  const cols = names.length>1?2:1, w=1024*cols, h=160*Math.ceil(names.length/cols);
+  const c=document.createElement('canvas'); c.width=w;c.height=h;
+  const g=c.getContext('2d'), uv={};
+  g.fillStyle='#000';g.fillRect(0,0,w,h);
+  names.forEach((name,i)=>{
+    const x=1024*(i%cols), y=160*Math.floor(i/cols);
+    g.save();g.translate(x,y);paintName(g,name);g.restore();
+    uv[name]=[x/w,1-(y+150)/h,(x+1024)/w,1-y/h];
+  });
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
+  return {tex,uv};
+}
+
 export function makeAtlas(G) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
@@ -24,19 +59,8 @@ export function makeAtlas(G) {
     g.save();
     g.translate(left, top);
     g.scale(scale, scale);
-    const x = 0, y = 0, w = 1024, h = 150;
-    g.fillStyle = '#0d5a38'; rr(x + 2, y + 2, w - 4, h - 4, 16); g.fill();
-    g.strokeStyle = '#e9efe9'; g.lineWidth = 7; rr(x + 10, y + 10, w - 20, h - 20, 12); g.stroke();
-    const m = s.name.match(/^(.*)\s(\S+)$/), main = m ? m[1] : s.name, suf = m ? m[2] : '';
-    g.fillStyle = '#f2f6f1'; g.textBaseline = 'alphabetic';
-    g.font = `600 104px ${FONT}`; const mw = g.measureText(main).width;
-    g.font = `600 58px ${FONT}`; const sw = g.measureText(suf).width;
-    const tot = mw + 22 + sw, x0 = x + (w - tot) / 2;
-    g.font = `600 104px ${FONT}`; g.textAlign = 'left'; g.fillText(main, x0, y + 112);
-    g.font = `600 58px ${FONT}`; g.fillText(suf, x0 + mw + 22, y + 112);
-    // a little road film along the bottom edge
-    const gr = g.createLinearGradient(0, y + 80, 0, y + h); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(10,8,4,0.28)');
-    g.fillStyle = gr; g.fillRect(x, y + 80, w, h - 80);
+    const w=1024,h=150;
+    paintName(g,s.name);
     g.restore();
     uv['name_' + s.id] = rect(left, top, w * scale, h * scale);
   });

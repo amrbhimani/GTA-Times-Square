@@ -18,15 +18,22 @@ const CAN_COLS = [0xb8bcc0, 0xa82820, 0x2a6a3a, 0xd8d4c8, 0x1c4a9a, 0xc8a020, 0x
 
 export async function makeContext(G) {
   const rng = G.rng.fork('props');
-  const group = new THREE.Group(); group.name = 'props';
-  const atlas = makeAtlas(G, rng), foliage = makeFoliage(G, rng), leafSheet = makeLeafSheet(G, rng), chain = makeChainlink();
-  const custom = { '@atlas': atlas.mat, '@atlas_lit': atlas.lit, '@decal': atlas.decal, '@foliage': foliage.mat, '@chain': chain.mat };
-  const batch = new Batch(G, custom);
-  const kit = { atlas, foliage };
-  const F = makeFurniture(kit), A = makeAlleyKit(kit), C = makeClosureKit(kit), K = makeClutterKit(kit, A);
-  const models = await loadModels(G);
+  const atlas = makeAtlas(G,rng), foliage = makeFoliage(G,rng), leafSheet = makeLeafSheet(G,rng), chain = makeChainlink();
+  const custom = { '@atlas':atlas.mat, '@atlas_lit':atlas.lit, '@decal':atlas.decal, '@foliage':foliage.mat, '@chain':chain.mat };
+  const kit = {atlas,foliage}, F = makeFurniture(kit), A = makeAlleyKit(kit), C = makeClosureKit(kit), K = makeClutterKit(kit,A);
+  const models = await loadModels(G), trees = [];
+  for (let i=0;i<4;i++) trees.push(makeTree(rng.fork('tree'+i),foliage));
+  const assets = {atlas,foliage,leafSheet,custom,F,A,C,K,models,trees,cache:new Map(),protoCache:new Map()};
+  const ctx = context(G,assets);
+  ctx.fork = (world,target) => context(world,assets,target);
+  return ctx;
+}
 
-  const cache = new Map(), protoCache = new Map();
+function context(G, assets, target) {
+  const rng = G.rng.fork('props'), group = new THREE.Group(); group.name = 'props';
+  const {atlas,foliage,leafSheet,custom,F,A,C,K,trees,cache,protoCache} = assets;
+  const models = target ? Object.fromEntries(Object.entries(assets.models).map(([id,model])=>[id,{...model,mats:[]}])) : assets.models;
+  const batch = new Batch(G,custom);
   const cached = (key, fn) => { let p = cache.get(key); if (!p) { p = fn(); cache.set(key, p); } return p; };
   const protoOf = (parts, name) => {
     let pr = protoCache.get(parts);
@@ -39,15 +46,14 @@ export async function makeContext(G) {
   };
   const modelProto = (id) => {
     const mod = models[id]; if (!mod) return null;
-    let pr = protoCache.get(mod);
+    let pr = protoCache.get(mod.parts);
     if (!pr) {
       const entries = mod.parts.map((p) => ({ geo: p.geometry.clone().applyMatrix4(p.matrix), mat: p.material }));
       pr = mergePrototype(entries, id);
-      protoCache.set(mod, pr);
+      protoCache.set(mod.parts, pr);
     }
     return pr;
   };
-  const trees = []; for (let i = 0; i < 4; i++) trees.push(makeTree(rng.fork('tree' + i), foliage));
 
   const grade = G.gradeY;
   const ctx = {
@@ -170,7 +176,7 @@ export async function makeContext(G) {
         ctx.beacons.forEach((b, i) => { m.copy(xf(b.x, b.y, b.z, 0, 0, 0, b.size)); im.setMatrixAt(i, m); im.setColorAt(i, col.setRGB(0.22, 0.09, 0.01)); });
         im.name = 'props_beacons'; im.computeBoundingSphere(); group.add(im); ctx.beaconMesh = im; ctx.stats.tris += ctx.beacons.length * 64;
       }
-      G.scene.add(group);
+      (target ?? G.scene).add(group);
       return group;
     },
 

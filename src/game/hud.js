@@ -1,3 +1,4 @@
+import { paint } from '../world/island.js';
 // Heads-up display, drawn in the DOM over the canvas. the game's own look, one system for everything:
 //
 //   scale    1em of the HUD is 1% of the window's height, so every size below is a fraction of the screen and the
@@ -16,18 +17,30 @@ export const RADAR_HALF = 116;
 // The whole map of a big level, drawn once (see radar): the same streets, alleys and blocks the plate draws for a
 // small level, plus the river (a dark blue-grey) and the piers. MAP_PPM pixels a metre: twice what the plate shows.
 const MAP_PPM = 2;
-function drawMap(G) {
+function drawMap(G, local) {
   const L = G.level, B = L.bounds, R = L.river, pad = 120;
-  const x0 = Math.min(B.minX, R ? Math.min(...R.piers.map((p) => p.minX)) : B.minX) - pad, x1 = B.maxX + pad, z0 = B.minZ - pad, z1 = B.maxZ + pad;
-  const c = document.createElement('canvas'); c.width = Math.ceil((x1 - x0) * MAP_PPM); c.height = Math.ceil((z1 - z0) * MAP_PPM);
+  let x0 = Math.min(B.minX, R ? Math.min(...R.piers.map((p) => p.minX)) : B.minX) - pad, x1 = B.maxX + pad, z0 = B.minZ - pad, z1 = B.maxZ + pad;
+  const island=L.island;
+  if (island) {
+    ({minX:x0,maxX:x1,minZ:z0,maxZ:z1}=L.playable);
+    if (local) { x0=local.x-440; x1=local.x+440; z0=local.z-440; z1=local.z+440; }
+    else { x0-=pad; z0-=pad; x1+=pad; z1+=pad; }
+  }
+  const ppm=island ? (local ? 1.5 : .25) : MAP_PPM;
+  const c = document.createElement('canvas'); c.width = Math.ceil((x1 - x0) * ppm); c.height = Math.ceil((z1 - z0) * ppm);
   const g = c.getContext('2d');
-  g.setTransform(MAP_PPM, 0, 0, MAP_PPM, -x0 * MAP_PPM, -z0 * MAP_PPM);
+  g.setTransform(ppm, 0, 0, ppm, -x0 * ppm, -z0 * ppm);
+  if (island) {
+    g.fillStyle='#293c48'; g.fillRect(x0,z0,x1-x0,z1-z0);
+    const roads=local ? island.roads.filter(r=>r.minX<x1 && r.maxX>x0 && r.minZ<z1 && r.maxZ>z0) : island.roads;
+    paint(g,island,roads,island.parks,true);
+  }
   if (L.brand) { g.fillStyle='#34383a'; g.fillRect(B.minX,B.minZ,B.maxX-B.minX,B.maxZ-B.minZ); }
-  if (R) { g.fillStyle = L.brand ? '#293c48' : 'rgba(52,72,92,.9)'; g.fillRect(x0, z0, R.shore - x0, z1 - z0); }
+  if (R && !island) { g.fillStyle = L.brand ? '#293c48' : 'rgba(52,72,92,.9)'; g.fillRect(x0, z0, R.shore - x0, z1 - z0); }
   g.strokeStyle = L.brand ? '#909697' : 'rgba(244,241,234,.34)'; g.lineCap = 'butt';
   for (const s of L.streets) { g.lineWidth = s.half * 2 + (s.sidewalk || 0) * 0.8; g.beginPath(); if (s.axis === 'x') { g.moveTo(s.from, s.c); g.lineTo(s.to, s.c); } else { g.moveTo(s.c, s.from); g.lineTo(s.c, s.to); } g.stroke(); }
   // the streets go on beyond the level a little (the backdrop's city), but not into the river
-  for (const s of L.streets) { g.lineWidth = s.half * 2; g.beginPath(); if (s.axis === 'z') { g.moveTo(s.c, z0); g.lineTo(s.c, B.minZ); g.moveTo(s.c, B.maxZ); g.lineTo(s.c, z1); } else if (s.to >= B.maxX - 1) { g.moveTo(B.maxX, s.c); g.lineTo(x1, s.c); } g.stroke(); }
+  if (!island) for (const s of L.streets) { g.lineWidth = s.half * 2; g.beginPath(); if (s.axis === 'z') { g.moveTo(s.c, z0); g.lineTo(s.c, B.minZ); g.moveTo(s.c, B.maxZ); g.lineTo(s.c, z1); } else if (s.to >= B.maxX - 1) { g.moveTo(B.maxX, s.c); g.lineTo(x1, s.c); } g.stroke(); }
   const bw = L.broadway; if (bw) { g.lineWidth = 16; g.beginPath(); g.moveTo(bw.mid(-400), -400); g.lineTo(bw.mid(400), 400); g.stroke(); }
   if (R) { g.fillStyle = 'rgba(244,241,234,.30)'; for (const p of R.piers) g.fillRect(p.minX, p.minZ, p.maxX - p.minX, p.maxZ - p.minZ); g.fillStyle = 'rgba(244,241,234,.16)'; g.fillRect(R.park.minX, R.park.minZ, R.park.maxX - R.park.minX, R.park.maxZ - R.park.minZ); }
   g.fillStyle = '#45604e';
@@ -210,6 +223,8 @@ export function makeHud(G) {
       const d = Math.hypot(across - road.c, Math.max(road.from - along, 0, along - road.to));
       if (d < distance) { distance = d; street = road; }
     }
+    const island=G.level.island;
+    if (island && !island.core(x,z)) street=island.roadAt(x,z).street;
     const district = G.level.districtAt?.(x,z)?.name || G.level.name;
     const label = street?.name || district;
     if (location.firstChild.textContent !== label || location.lastChild.textContent !== district) {
@@ -277,8 +292,9 @@ export function makeHud(G) {
       // A big level (the city: a thousand lots) is drawn once into a picture of the whole map at MAP_PPM pixels a
       // metre, water and piers included, and that picture is laid under the plate each frame.
       if (G.level.lots.length > 300) {
-        if (!api.mapPic) api.mapPic = drawMap(G);
-        const m = api.mapPic; ctx.imageSmoothingEnabled = true; ctx.drawImage(m.canvas, m.x0, m.z0, m.w, m.h);
+        if (G.level.island && (!api.local || Math.abs(cx-api.local.x0-440)>150 || Math.abs(cz-api.local.z0-440)>150))
+          api.local=drawMap(G,{x:cx,z:cz});
+        const m = api.local || api.overview(); ctx.imageSmoothingEnabled = true; ctx.drawImage(m.canvas, m.x0, m.z0, m.w, m.h);
         ctx.restore();
       } else {
       ctx.strokeStyle = 'rgba(244,241,234,.34)'; ctx.lineCap = 'butt';

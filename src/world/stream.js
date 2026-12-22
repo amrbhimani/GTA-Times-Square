@@ -3,7 +3,7 @@ import { rectangleIndex } from '../core/rectangle_index.js';
 
 // Metres beyond the existing full-detail distance. Same policy as CellStreamer.
 const FADE = 40, PREFETCH = 155, RELEASE = 240, LOOK = 180;
-const UPLOAD_BYTES = 4 * 1024 * 1024;
+const UPLOAD_BYTES = 4 * 1024 * 1024, GENERATION_MS = 6;
 const distance = (c,x,z) => Math.hypot(Math.max(c.minX-x,x-c.maxX,0),Math.max(c.minZ-z,z-c.maxZ,0));
 
 export function coverage(distance, range, ready) {
@@ -66,6 +66,7 @@ export function makeStreaming(G, cells, store = makeCellStore()) {
     c.mix = {value:0};
     c.ready = 0;
     c.dist = Infinity;
+    if (c.generate) { c.active = false; continue; }
     c.detail = c.objs.filter(e=>e.mode==='detail');
     c.buffers = [];
     for (const e of c.objs) {
@@ -94,6 +95,17 @@ export function makeStreaming(G, cells, store = makeCellStore()) {
   function evict(c) {
     c.active = false;
     c.ready = 0;
+    if (c.generate) {
+      c.job?.return();
+      c.job = null;
+      c.payload?.dispose();
+      c.payload = null;
+      c.objs = c.far ? [c.far] : [];
+      if (c.far) display(c);
+      active.delete(c);
+      stats.evictions++;
+      return;
+    }
     display(c);
     for (const e of c.detail) e.obj.removeFromParent();
     for (const b of c.buffers) b.geometry.dispose();
@@ -130,14 +142,26 @@ export function makeStreaming(G, cells, store = makeCellStore()) {
         unsaved.delete(c);
         c.dist = distance(c,x,z);
         c.upload = 0;
-        if (!c.buffers.length) for (const e of c.detail) e.parent.add(e.obj);
+        if (!c.generate && !c.buffers.length) for (const e of c.detail) e.parent.add(e.obj);
         stats.activations++;
       }
-      if (first) { c.ready = 1; c.upload = c.buffers.length; }
+      if (first && !c.generate) { c.ready = 1; c.upload = c.buffers.length; }
     }
-    const pending = [];
+    const pending = [], generation = [];
     stats.ready = 0;
     for (const c of active) {
+      if (c.generate) {
+        if (c.payload) {
+          c.ready = Math.min(1,c.ready+dt/.35);
+          c.payload.update?.(dt);
+          if (c.ready===1) stats.ready++;
+        }
+        const ahead = Math.hypot(vx,vz)>6 ? distance(c,ax,az)+FADE : Infinity;
+        const score = Math.min(c.dist,ahead)-c.range;
+        if (score<FADE && !c.payload && !c.failed) generation.push({c,score});
+        display(c);
+        continue;
+      }
       if (c.ready < 1 && (c.cold || c.upload < c.buffers.length)) {
         c.score = Math.min(c.dist,distance(c,ax,az)+FADE)-c.range;
         pending.push(c);
@@ -161,11 +185,32 @@ export function makeStreaming(G, cells, store = makeCellStore()) {
       }
     }
     if (uploads.length) G.render?.uploadCell?.(uploads);
+    generation.sort((a,b)=>a.score-b.score);
+    const deadline = performance.now()+GENERATION_MS;
+    for (const {c} of generation) {
+      c.job ??= c.generate();
+      try {
+        let stage;
+        do { stage=c.job.next(); } while (!stage.done && performance.now()<deadline);
+        if (stage.done) {
+          c.job=null;
+          c.payload=stage.value;
+          c.objs = c.far ? [...c.payload.objs,c.far] : c.payload.objs;
+          if (first || c.dist===0) c.ready = 1;
+          display(c);
+        }
+      } catch (e) {
+        c.failed=true;
+        c.job=null;
+        throw e;
+      }
+      if (performance.now()>=deadline) break;
+    }
     stats.active = active.size;
     for (const c of unsaved) {
       if (c.file || !c.layout.bytes) unsaved.delete(c);
       else { store.save(c); break; }
     }
   }
-  return {update,stats};
+  return {update,stats,active};
 }

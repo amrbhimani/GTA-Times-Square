@@ -209,14 +209,32 @@ export function makePeds(G, world, createWalkWorker) {
     _a.x = cam.x; _a.y = Math.max(groundY(cam.x, cam.z) + 1.7, cam.y); _a.z = cam.z; _b.x = x; _b.y = groundY(x, z) + 1.6; _b.z = z;
     return G.collision.lineOfSight(_a, _b);
   };
+  // Walk a straight portion of a surveyed block, offset to either pavement.
+  function islandWalk(cam) {
+    const map=level.island;
+    const roads=map.nearby(cam.x+rng.range(-170,170),cam.z+rng.range(-170,170));
+    if (!roads.length) return;
+    const {p,width}=rng.pick(roads), i=2*rng.int(1,p.length/2-1);
+    const dx=p[i]-p[i-2], dz=p[i+1]-p[i-1], length=Math.hypot(dx,dz);
+    if (length<38) return;
+    const horizontal=Math.abs(dx)>Math.abs(dz), along=horizontal?dx:dz;
+    const s0=p[i-(horizontal?2:1)], k=(horizontal?dz:dx)/along;
+    const offset=(rng()<.5?1:-1)*(width <= 3 ? .4 : width/2+1.6)*Math.hypot(1,k);
+    return {axis:horizontal?'x':'z',lat:p[i-(horizontal?1:2)]+offset,
+      s0,k,min:Math.min(s0,s0+along)+9,max:Math.max(s0,s0+along)-9,w:.45,cross:[]};
+  }
   function relocate(ped) {
     const cam = G.camera.position;
     for (let tries = 0; tries < 10; tries++) {
-      const L = poolLines[(rng() * poolLines.length) | 0], along = L.axis === 'x' ? cam.x : cam.z, across = L.axis === 'x' ? cam.z : cam.x;
-      if (Math.abs(L.lat - across) > 200) continue;
-      const s = along + (rng() < 0.5 ? -1 : 1) * (60 + rng() * 150); if (s < L.min || s > L.max) continue;
+      const outside=level.island && !level.island.core(cam.x,cam.z);
+      const L = outside ? islandWalk(cam) : rng.pick(poolLines);
+      if (!L) continue;
+      const along = L.axis === 'x' ? cam.x : cam.z, across = L.axis === 'x' ? cam.z : cam.x;
+      if (!outside && Math.abs(L.lat - across) > 200) continue;
+      const s = outside ? rng.range(L.min,L.max) : along + (rng() < 0.5 ? -1 : 1) * (60 + rng() * 150); if (s < L.min || s > L.max) continue;
       const o = (rng() * 2 - 1) * L.w, x = L.axis === 'x' ? s : latAt(L, s) + o, z = L.axis === 'x' ? latAt(L, s) + o : s, d = Math.hypot(x - cam.x, z - cam.z);
       if (d < 70 || d > 230 || inSight(x, z)) continue;
+      if (outside && G.collision.resolveCircle({x,z},.5,{y:groundY(x,z),height:1.8}).hit) continue;
       const c = ped.char; c.pos.set(x, groundY(x, z), z); ped.line = L; ped.off = o; ped.dir = rng() < 0.5 ? 1 : -1; ped.state = 'walk'; ped.lead = null; ped.speed = ped.walk;
       ped.trip = null; ped.route = null; ped.nextRoute = 0;
       c.heading = L.axis === 'x' ? ped.dir * Math.PI / 2 : ped.dir > 0 ? 0 : Math.PI;

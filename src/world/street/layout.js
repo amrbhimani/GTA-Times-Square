@@ -105,15 +105,7 @@ export function buildLayout(level, grid = null) {
       const nx = cs * e.o[0] + sn * e.d[0], nz = cs * e.o[1] + sn * e.d[1];
       return { x: e.c[0] + R * nx, z: e.c[1] + R * nz, nx, nz, e };
     };
-    const lipAt = (sv) => {
-      let h = level.curbH;
-      for (const r of ramps) {
-        let t = Math.abs(sv - r.s0); if (closed) t = Math.min(t, total - t);
-        if (t <= r.hw) h = Math.min(h, r.lip);
-        else if (t < r.hw + r.fl) { const u = (t - r.hw) / r.fl; h = Math.min(h, r.lip + (level.curbH - r.lip) * (u * u * (3 - 2 * u))); }
-      }
-      return h;
-    };
+    const lipAt = sv => kerbLip(level.curbH, ramps, sv, closed ? total : 0);
     chain.evalAt = evalAt; chain.lipAt = lipAt;
     chain.stations = ss.map((sv) => {
       const p = evalAt(sv);
@@ -130,6 +122,7 @@ export function buildLayout(level, grid = null) {
 // Free kerb runs along one side of a street, between the corners of consecutive cross streets
 // (or the level edge). side = +1 (the +z / +x kerb) or -1. Returns [{ a, b }] along-street spans.
 export function kerbRuns(level, street, margin = 0) {
+  if (street.runs) return margin ? street.runs.map(r=>({ ...r,a:r.a0+margin,b:r.b0-margin })) : street.runs;
   const cross = level.streets.filter((s) => s.axis !== street.axis).sort((a, b) => a.c - b.c);
   const runs = []; let a = street.from;
   for (const c of cross) { const b = c.c - c.half; if (b - a > 1) runs.push({ a: a + (a === street.from ? 0 : margin), b: b - margin, a0: a, b0: b }); a = c.c + c.half; }
@@ -182,7 +175,7 @@ export function alleyMouths(level, street, side) {
 // the road / sidewalk step. Export these few triangles from the same stations as
 // the mesh. Each triple is x, z, local height in millimetres. Ignore the tiny
 // bevel on the lip so a wheel sees a continuous ramp up to the pavement.
-export function kerbTriangles(layout) {
+export function kerbTriangles(layout, full = false) {
   const triangles = [], H = layout.level.curbH;
   const point = (x, z, h) => [Math.round(x * 1000), Math.round(z * 1000), Math.round(h * 1000)];
   for (const { chain } of layout.blocks) {
@@ -190,16 +183,32 @@ export function kerbTriangles(layout) {
     for (const a of chain.stations) {
       const lip = point(a.x, a.z, a.h);
       const back = point(a.x - a.nx * BAND, a.z - a.nz * BAND, H);
+      const edge = full ? point(a.ax,a.az,H) : null;
       if (prev) {
-        if (a.h < H || prev.h < H) {
+        if (full || a.h < H || prev.h < H) {
           triangles.push([...prev.lip, ...lip, ...back], [...prev.lip, ...back, ...prev.back]);
         }
+        if (full) triangles.push([...prev.back,...back,...edge],[...prev.back,...edge,...prev.edge]);
         if (a.e.type === 'arc') {
           triangles.push([...point(...a.e.q, 0), ...point(prev.x, prev.z, 0), ...point(a.x, a.z, 0)]);
         }
       }
-      prev = { lip, back, h: a.h, x: a.x, z: a.z };
+      prev = { lip, back, edge, h: a.h, x: a.x, z: a.z };
     }
   }
   return triangles;
+}
+
+export function kerbLip(H,ramps,sv,loop = 0) {
+  let h = H;
+  for (const r of ramps) {
+    let t = Math.abs(sv-r.s0);
+    if (loop) t = Math.min(t,loop-t);
+    if (t<=r.hw) h = Math.min(h,r.lip);
+    else if (t<r.hw+r.fl) {
+      const u = (t-r.hw)/r.fl;
+      h = Math.min(h,r.lip+(H-r.lip)*u*u*(3-2*u));
+    }
+  }
+  return h;
 }

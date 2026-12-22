@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "region": "manhattan",
+  "kind": "terrain",
+  "encoding": "int16le-cm",
+  "bin": "manhattan.bin",
+  "binSha256": "55ce2e437c35ebf91852c888dde1f1c0022af2d967e4848ba5ea927e86d93f86",
+  "x0": -2816,
+  "z0": -14848,
+  "cols": 812,
+  "rows": 2768,
+  "cellM": 8,
+  "noData": -32768,
+  "navd88AtY0M": 14.74,
+  "dataset": "9307",
+  "inputs": {
+    "be_NYC_020.tif": "8993de0283c92edb019872e86ba4fec69f38c565ac0b38a546558890cbc78a5e",
+    "be_NYC_025.tif": "4309c470062ea52da8b6734f038acc0c838deaad04cabfa513913851116e04f0",
+    "be_NYC_026.tif": "4f3a0fc1af0c94dd1cb33690ef55199ac032368b74e2feb4ce10bb674fe6eb5e",
+    "be_NYC_029.tif": "53b3e654d2c567266099c8921d34df0a4e05ed0ac5df8bb9ed3705f11ee851f5",
+    "be_NYC_030.tif": "45fa5b51e04c6c90510b95c96e4cde02d65b5430d43e54c692d4218a7b248220",
+    "be_NYC_033.tif": "2296a7d8c6fdc3e93e08d239747986b1d3c2e724fb1388a0b2458e5e5467f90e",
+    "be_NYC_034.tif": "189cfd19cbde9c17ae8a271eabaa29ed0364dad53f8873fdc9896c3184262e47"
+  }
+}

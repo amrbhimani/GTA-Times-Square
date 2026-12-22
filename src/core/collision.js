@@ -57,6 +57,24 @@ export function makeCollision(groundY = null) {
     }
   }
 
+  // Synthesize immutable island walls only in cells visited by a query.
+  // Each provider returns stable objects shared by adjacent cells so the
+  // query stamp and the vehicle physics body's reference count still work.
+  let staticCell;
+  function cellAt(ix,iz) {
+    const k=key(ix,iz);
+    let bucket=grid.get(k);
+    if (staticCell && !bucket?.loaded) {
+      const walls=staticCell(ix*CELL,iz*CELL,CELL);
+      if (!bucket) grid.set(k,bucket=[]);
+      for (const wall of walls) {
+        if (wall._id===undefined) { wall._id=seq++; wall._box=true; }
+        bucket.push(wall);
+      }
+      bucket.loaded=true;
+    }
+    return bucket;
+  }
   function build() {
     grid = new Map();
     const put = (o, x0, x1, z0, z1) => {
@@ -72,7 +90,7 @@ export function makeCollision(groundY = null) {
     if (!grid) build();
     stamp++; cand.length = 0;
     for (let ix = Math.floor(x0 / CELL); ix <= Math.floor(x1 / CELL); ix++) for (let iz = Math.floor(z0 / CELL); iz <= Math.floor(z1 / CELL); iz++) {
-      const a = grid.get(key(ix, iz)); if (!a) continue;
+      const a = cellAt(ix,iz); if (!a) continue;
       for (let i = 0; i < a.length; i++) { const o = a[i]; if (o._st !== stamp) { o._st = stamp; cand.push(o); } }
     }
     if (withMoving) gatherMoving(x0, x1, z0, z1);
@@ -90,7 +108,7 @@ export function makeCollision(groundY = null) {
     let tx = Math.abs(dx) > 1e-9 ? ((dx > 0 ? (ix + 1) * CELL - ox : ox - ix * CELL) / Math.abs(dx)) : Infinity;
     let tz = Math.abs(dz) > 1e-9 ? ((dz > 0 ? (iz + 1) * CELL - oz : oz - iz * CELL) / Math.abs(dz)) : Infinity;
     for (let n = 0; n < 100000; n++) {
-      const a = grid.get(key(ix, iz));
+      const a = cellAt(ix,iz);
       if (a) for (let i = 0; i < a.length; i++) { const o = a[i]; if (o._st !== stamp) { o._st = stamp; cand.push(o); } }
       if (ix === ex && iz === ez) break;
       if (tx < tz) { if (tx > len) break; tx += tdx; ix += sx; } else { if (tz > len) break; tz += tdz; iz += sz; }
@@ -102,6 +120,7 @@ export function makeCollision(groundY = null) {
 
   const api = {
     boxes, circles, targets,
+    setStaticCellProvider(provider) { staticCell=provider; grid=null; revision++; },
     get revision() { return revision; },
     // tag: 'building' | 'barrier' | 'prop' | 'pole' | ... ; ref: anything you want back from a hit.
     addBox(b) { const o = { y0: 0, y1: 100, tag: 'building', ref: null, ...b, _id: seq++, _box: true }; boxes.push(o); if (o.tag === 'vehicle') { moving.push(o); mFrame = -1; } else { grid = null; revision++; } return o; },

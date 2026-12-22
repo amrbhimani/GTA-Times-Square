@@ -2,7 +2,7 @@
 // parked cars, silt along the gutters, stains and patches in the alleys. All thin decal geometry.
 import * as THREE from 'three';
 import { kerbRuns, alleyMouths, BAND } from './layout.js';
-import { onStreet, vnoise } from './markings.js';
+import { onStreet, streetForward, vnoise } from './markings.js';
 import { alleyY } from '../../core/ground.js';
 
 const Y = 0.0035;
@@ -95,7 +95,7 @@ export function buildWear(ctx) {
       const dark = r.chance(0.6), g = dark ? r.range(0.008, 0.02) : r.range(0.1, 0.17);
       patch.col = [g, g, g * 1.04, dark ? r.range(0.4, 0.62) : r.range(0.2, 0.36)];
       const c = onStreet(s, t + pl / 2, o);
-      patch.rectO(c[0], c[1], s.axis === 'x' ? 1 : 0, s.axis === 'x' ? 0 : 1, pl / 2, pw / 2, Y - 0.001);
+      patch.rectO(c[0], c[1], ...streetForward(s), pl / 2, pw / 2, Y - 0.001);
       const cs = [[t, o - pw / 2], [t + pl, o - pw / 2], [t + pl, o + pw / 2], [t, o + pw / 2], [t, o - pw / 2]];
       for (let e = 0; e < 4; e++) {
         if (r.chance(0.12)) continue;
@@ -222,17 +222,20 @@ export function buildWear(ctx) {
   // ---- alleys: wet line down the drain, patches, stains, small grates ---------------------------------------
   const iron = B.get('@iron'), uv = ctx.iron.uv;
   for (const a of level.alleys) {
-    const yf = (x, z) => alleyY(level, a, x, z) + Y + 0.002;
+    const at = a.point ?? ((o,t)=>[a.c+o,t]);
+    const profile = (x,z) => a.local ? alleyY(level,a,...a.local(x,z)) : alleyY(level,a,x,z);
+    const yf = (x, z) => profile(x,z) + Y + 0.002;
     // the drain line itself: a scored channel that stays wet
-    const pts = []; for (let z = a.from + 2.2; z <= a.to - 2.2; z += 0.9) pts.push([a.c + 0.03 * Math.sin(z * 0.6), z]);
-    ribbon(tar, pts, () => 0.045, (x, z) => alleyY(level, a, a.c, z) + Y + 0.004);
+    const pts = []; for (let z = a.from + 2.2; z <= a.to - 2.2; z += 0.9) pts.push(at(.03*Math.sin(z*.6),z));
+    ribbon(tar, pts, () => 0.045, (x, z) => profile(x,z) + Y + 0.004);
     let prev = null;
     for (let z = a.from + 1.8; z <= a.to - 1.8; z += 1.1) {
       const w = 0.35 + 0.5 * vnoise(z * 0.4, a.c);
       const al = 0.34 + 0.3 * vnoise(z * 0.23, a.c + 9);
-      patch.col = [0.012, 0.012, 0.014, 0]; const l = patch.v(a.c - w, yf(a.c - w, z), z);
-      patch.col[3] = al; const m = patch.v(a.c, yf(a.c, z), z);
-      patch.col[3] = 0; const rr = patch.v(a.c + w, yf(a.c + w, z), z);
+      const vertex=(o)=>{const [x,w]=at(o,z);return patch.v(x,yf(x,w),w);};
+      patch.col = [.012,.012,.014,0]; const l=vertex(-w);
+      patch.col[3]=al; const m=vertex(0);
+      patch.col[3]=0; const rr=vertex(w);
       if (prev) { patch.quad(prev[0], l, m, prev[1]); patch.quad(prev[1], m, rr, prev[2]); }
       prev = [l, m, rr];
     }
@@ -242,10 +245,10 @@ export function buildWear(ctx) {
         const g = r.range(0.2, 0.3); patch.col = [g, g * 0.98, g * 0.94, r.range(0.25, 0.45)];
         const hw = r.range(0.4, 1.1), hl = r.range(0.5, 1.6);
         const x0 = Math.max(a.c - a.half + 0.05, x - hw), x1 = Math.min(a.c + a.half - 0.05, x + hw);
-        const ids = [[x0, z - hl], [x0, z + hl], [x1, z + hl], [x1, z - hl]].map(([px, pz]) => patch.v(px, yf(px, pz), pz));
+        const ids = [[x0,z-hl],[x0,z+hl],[x1,z+hl],[x1,z-hl]].map(([o,t])=>{const [x,w]=at(o-a.c,t);return patch.v(x,yf(x,w),w);});
         patch.quad(ids[0], ids[1], ids[2], ids[3]);
-      } else if (k < 0.75) blob(patch, x, z, r.range(0.3, 1.0), r.range(0.25, 0.7), r() * 3, [0.014, 0.012, 0.01], r.range(0.3, 0.6), yf, z * 1.9);
-      else blob(patch, a.c + (r.chance(0.5) ? 1 : -1) * (a.half - 0.25), z, 0.35, r.range(0.6, 1.6), 0, [0.03, 0.02, 0.012], 0.55, yf, z * 2.3); // rust run-off at the wall
+      } else if (k < 0.75) blob(patch, ...at(x-a.c,z), r.range(0.3, 1.0), r.range(0.25, 0.7), r() * 3, [0.014, 0.012, 0.01], r.range(0.3, 0.6), yf, z * 1.9);
+      else blob(patch, ...at((r.chance(0.5)?1:-1)*(a.half-.25),z), 0.35, r.range(0.6, 1.6), 0, [0.03, 0.02, 0.012], 0.55, yf, z * 2.3); // rust run-off at the wall
     }
     // standing water in the dish: a level film that the sloping concrete cuts into a shoreline
     const wet = B.get('@wet');
@@ -257,13 +260,17 @@ export function buildWear(ctx) {
       // where a level surface at lvl meets the dish, then an uneven edge either side of that
       const wn = lvl < -0.034 ? 0.28 * (lvl + 0.05) / 0.016 : lvl < -0.012 ? 0.28 + 0.92 * (lvl + 0.034) / 0.022 : 1.2;
       const wl = wn * (0.6 + 0.9 * vnoise(z * 1.3, a.c + 1.7)) + 0.03, wr = wn * (0.6 + 0.9 * vnoise(z * 1.3, a.c + 8.1)) + 0.03;
-      const row = [-wl, -wl * 0.55, 0, wr * 0.55, wr].map((o) => wet.v(a.c + o, Math.max(lvl, alleyY(level, a, a.c + o, z)) + 0.003, z));
+      const row = [-wl,-wl*.55,0,wr*.55,wr].map(o=>{
+        const [x,w]=at(o,z);
+        return wet.v(x,Math.max(lvl,alleyY(level,a,a.c+o,z))+.003,w);
+      });
       if (pw) for (let i = 0; i < 4; i++) wet.quad(pw[i], row[i], row[i + 1], pw[i + 1]);
       pw = row;
     }
     for (let z = a.from + 9; z < a.to - 6; z += 17) {
       const y = alleyY(level, a, a.c, z) + 0.012, g = uv.grate;
-      iron.flat([a.c - 0.2, y, z - 0.34], [a.c - 0.2, y, z + 0.34], [a.c + 0.2, y, z + 0.34], [a.c + 0.2, y, z - 0.34], [0, 1, 0], [[g[0], g[1]], [g[2], g[1]], [g[2], g[3]], [g[0], g[3]]]);
+      const p=(o,t)=>{const [x,w]=at(o,t); return [x,y,w];};
+      iron.flat(p(-.2,z-.34),p(-.2,z+.34),p(.2,z+.34),p(.2,z-.34), [0, 1, 0], [[g[0], g[1]], [g[2], g[1]], [g[2], g[3]], [g[0], g[3]]]);
     }
   }
 }

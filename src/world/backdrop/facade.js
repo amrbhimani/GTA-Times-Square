@@ -15,6 +15,9 @@ import { TOWER_SURFACE, TOWER_MATERIALS, TOWER_ROOMS } from './tower-surface.js'
 import { COMMON, HAZE, OUTPUT, TRAVEL, hazeDefines } from './glsl.js';
 
 const VERT = /* glsl */`
+#ifdef POLYGON_FACADE
+attribute vec3 facadeLocal;
+#endif
 attribute vec4 iCol; attribute vec4 iPar; attribute vec4 iExt; attribute vec4 iMov;
 uniform float uTime;
 varying vec3 vW; varying vec3 vL; varying vec3 vNl; varying vec3 vN; varying vec3 vSc;
@@ -22,6 +25,13 @@ varying vec4 vCol; varying vec4 vPar; varying vec4 vExt;
 ${TRAVEL}
 #include <fog_pars_vertex>
 void main() {
+  #ifdef POLYGON_FACADE
+  vec4 w = modelMatrix * vec4(position,1.0);
+  vL = vec3(facadeLocal.xy,0.0);
+  vSc = vec3(iExt.z,iExt.y,1.0);
+  vNl = facadeLocal.z > .5 ? vec3(0,1,0) : vec3(0,0,1);
+  vN = normalize(mat3(modelMatrix)*normal);
+  #else
   vec3 p = position;
   p.xz *= mix(1.0, iExt.y, p.y);
   vSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
@@ -40,8 +50,9 @@ void main() {
     vec3 c = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     w.xyz = c + (w.xyz - c) * smoothstep(1.0, 9.0, t.w) + t.xyz;
   }
-  vW = w.xyz;
   vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (wallNormal / vSc));
+  #endif
+  vW = w.xyz;
   vCol = iCol; vPar = iPar; vExt = iExt;
   vec4 mvPosition = viewMatrix * w;
   gl_Position = projectionMatrix * mvPosition;
@@ -364,9 +375,9 @@ void main() {
   ${OUTPUT}
 }`;
 
-export function makeFacadeMaterial(uniforms, sceneFog, tower = false) {
+export function makeFacadeMaterial(uniforms, sceneFog, tower = false, polygon = false) {
   return new THREE.ShaderMaterial({
-    name: tower ? 'tower_facade' : 'backdrop_facade', uniforms, defines: {...hazeDefines(sceneFog), ...(tower ? {TOWER_FACADE:1} : {})},
+    name: tower ? 'tower_facade' : 'backdrop_facade', uniforms, defines: {...hazeDefines(sceneFog), ...(tower ? {TOWER_FACADE:1} : {}), ...(polygon ? {POLYGON_FACADE:1} : {})},
     vertexShader: VERT, fragmentShader: FRAG,
     transparent: true, premultipliedAlpha: true, depthWrite: true, fog: !!sceneFog,
   });

@@ -66,10 +66,11 @@ export function makeAtlases(G) {
     if (opts.cacheKey) { const out = fasciaDraw(text, rr, opts); fasciaCache.set(opts.cacheKey, out); return out; }
     return fasciaDraw(text, rr, opts);
   }
-  function fasciaDraw(text, rr, opts) {
+  function fasciaDraw(text, rr, opts, page) {
     const hero = !opts.small && opts.hero && allocHero.room(HERO_W, HERO_H);
     const big = !hero && !opts.small && allocBig.room(BIG_W, BIG_H);
-    const c = hero ? allocHero(HERO_W, HERO_H) : big ? allocBig(BIG_W, BIG_H) : allocSmall(320, 40), type = opts.type || rr.pick(['lit', 'lit', 'goose', 'goose', 'neon', 'channel']);
+    const sx = page?.ctx ?? sc.getContext('2d');
+    const c = page ? page.slot : hero ? allocHero(HERO_W, HERO_H) : big ? allocBig(BIG_W, BIG_H) : allocSmall(320, 40), type = opts.type || rr.pick(['lit', 'lit', 'goose', 'goose', 'neon', 'channel']);
     const pal = opts.pal || rr.pick(PALETTES), font = opts.font || rr.pick(FONTS);
     sx.save(); sx.beginPath(); sx.rect(c.x, c.y, c.w, c.h); sx.clip();
     // everything below is drawn in a 768 x 96 design space, whatever the cell's real size
@@ -111,18 +112,19 @@ export function makeAtlases(G) {
       }
     }
     sx.restore();
-    return { uv: c.uv, type, pal, glow };
+    return { uv: c.uv, type, pal, glow, material: page?.key };
   }
-  function blade(text, rr, pal) {
-    if (++blades > 12) return null;
-    const c = allocS(160, 224); pal = pal || rr.pick(PALETTES);
+  function blade(text, rr, pal, page) {
+    if (!page && ++blades > 12) return null;
+    const sx = page?.ctx ?? sc.getContext('2d'), c = page ? page.slot : allocS(160, 224);
+    pal = pal || rr.pick(PALETTES);
     sx.save(); sx.beginPath(); sx.rect(c.x, c.y, c.w, c.h); sx.clip();
     sx.fillStyle = pal[0]; sx.fillRect(c.x, c.y, c.w, c.h); sx.strokeStyle = pal[1]; sx.lineWidth = 4; sx.strokeRect(c.x + 7, c.y + 7, c.w - 14, c.h - 14);
     const words = text.split(' ').slice(0, 3); sx.fillStyle = pal[1]; sx.textAlign = 'center'; sx.textBaseline = 'middle';
     const font = rr.pick(FONTS); const lh = (c.h - 40) / words.length;
     words.forEach((w, i) => { fitText(sx, w, font, c.w - 30, Math.min(52, lh * 0.8)); sx.fillText(w, c.x + c.w / 2, c.y + 20 + lh * (i + 0.5)); });
     grime(sx, c, 0.3); sx.restore();
-    return { uv: c.uv };
+    return { uv: c.uv, material: page?.key };
   }
   function number(n) {
     n = 100 + ((n * 37) % 30) * 29 + (n % 7);
@@ -452,6 +454,7 @@ export function makeAtlases(G) {
   const billTex = new THREE.CanvasTexture(bc); billTex.colorSpace = THREE.SRGBColorSpace; billTex.anisotropy = 8;
   const billMat = new THREE.MeshStandardMaterial({ map: billTex, emissiveMap: billTex, emissive: 0xffffff, emissiveIntensity: 2.6, roughness: 0.6, metalness: 0 }); billMat.name = 'bld_billboard';
   // time of day: lit signs, billboards and shop interiors follow the preset (src/data/tod.js)
+  const signIntensity = signMat.emissiveIntensity;
   G.tod?.bindEmissive(signMat, 'signs'); G.tod?.bindEmissive(billMat, 'signs'); G.tod?.bindEmissive(intMat, 'interiors');
   const billUv = (i) => { const u0 = (i % 2) * 0.5 + 0.002, v1 = 1 - (i >> 1) * 0.5 - 0.004; return [u0, v1 - 0.492, u0 + 0.496, v1]; };
 
@@ -466,12 +469,42 @@ export function makeAtlases(G) {
   const I = { backs: Object.fromEntries(Object.entries(backs).map(([k, c]) => [k, uvOf(c)])), strips: strips.map((c) => uvOf(c)), floors: Object.fromEntries(Object.entries(floors).map(([k, c]) => [k, uvOf(c)])),
     ceils: Object.fromEntries(Object.entries(ceils).map(([k, c]) => [k, uvOf(c)])), counter: uvOf(counter), wall: uvOf(wallPlain), lamp: uvOf(lampCell), dark: uvOf(darkCell), hang: hang.map((c) => uvOf(c)) };
 
-  return {
-    fascia, blade, number, posters, neon, swatches, interior: I, awningRow, billUv,
-    materials: {
+  const materials = {
       '@sign': { material: signMat, colors: true }, '@neon': { material: neonMat, order: 6 }, '@int': { material: intMat, colors: true }, '@spill': { material: spillMat, colors: true, order: 3 }, '@refl': { material: reflMat, order: 4 }, '@bill': { material: billMat },
       '@awning': { material: awnMat, cast: true }, '@shutter': { material: shutMat, colors: true, cast: true }, '@advert': { material: adMat, order: 1 }, '@grime': { material: grMat, order: 1 },
-    },
-    acMaterial, acGeometry,
   };
+
+  // Persistent, append-only pages for brands shared between streamed cells.
+  // The artist's full-resolution fascia and blade drawing routines are shared.
+  const pages = new Map(), tiled = new Map();
+  function drawOnPage(kind, w, h, key, draw) {
+    const cached = tiled.get(key);
+    if (cached) return cached;
+    let page = pages.get(kind);
+    if (!page?.alloc.room(w, h)) {
+      const seq = (page?.seq ?? -1) + 1, W = w * (w > 500 ? 2 : 8), H = h * 8;
+      const c = canvas(W,H), tex = new THREE.CanvasTexture(c), mat = signMat.clone();
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+      mat.map = mat.emissiveMap = tex;
+      G.tod?.bindEmissive(mat, 'signs', signIntensity);
+      page = { seq, tex, ctx:c.getContext('2d'), alloc:shelfPacker(W,H), key:'@sign_' + kind + seq };
+      materials[page.key] = { material:mat, colors:true };
+      pages.set(kind,page);
+    }
+    const result = draw({ ...page, slot:page.alloc(w,h) });
+    page.tex.needsUpdate = true;
+    tiled.set(key,result);
+    return result;
+  }
+  const streamed = {
+    fascia(text, rr, opts = {}) {
+      const key = opts.cacheKey ?? text + '|' + opts.type;
+      const small = opts.small, w = small ? 320 : BIG_W, h = small ? 40 : BIG_H;
+      return drawOnPage(small ? 'small' : 'fascia', w,h,key, page => fasciaDraw(text,rr,opts,page));
+    },
+    blade(text, rr, pal) {
+      return drawOnPage('blade',160,224,'blade|' + text + '|' + pal.join('|'),page => blade(text,rr,pal,page));
+    },
+  };
+  return { fascia, blade, streamed, number, posters, neon, swatches, interior:I, awningRow, billUv, materials, acMaterial, acGeometry };
 }

@@ -1,3 +1,5 @@
+import { signalPlan, signalOffset } from '../world/street/signals.js';
+import { islandLanes } from './island-lanes.js';
 // Civilian traffic: ordinary cars driving the streets with their lights on.
 // Interface used by src/game/index.js:  const traffic = makeTraffic(G, world);  traffic.update(dt);
 // traffic.cars is the list of Vehicle objects it controls (read by the playthrough bot and the police AI).
@@ -34,6 +36,7 @@ export function makeTraffic(G, world) {
 
   // ---- lanes ---------------------------------------------------------------------------------
   const lanes = [];
+  const island = level.island, network = island && islandLanes(island);
   for (const st of level.streets) {
     // (a street may end inside the level, at a T-junction: on the city the cross streets end at the riverside highway.
     // A lane that starts there is no place for cars to arrive, and one that ends there must turn.)
@@ -68,7 +71,8 @@ export function makeTraffic(G, world) {
   // ---- adding and removing cars ----------------------------------------------------------------
   let serial = 0;
   function add(ln, s, speed, straight = 0, vehicleType) {
-    const x = ln.ax === 'x' ? s : ln.lat, z = ln.ax === 'x' ? ln.lat : s;
+    const x = ln.road ? ln.x+ln.ux*s : ln.ax === 'x' ? s : ln.lat;
+    const z = ln.road ? ln.z+ln.uz*s : ln.ax === 'x' ? ln.lat : s;
     const zone = LT.taxiZone;
     const nearTerminal = zone && Math.abs(x-zone.x) < zone.range && Math.abs(z-zone.z) < zone.range;
     const type = vehicleType || (nearTerminal && serial % 3 === 1 ? 'taxi' : TYPES[serial % TYPES.length]);
@@ -175,7 +179,9 @@ export function makeTraffic(G, world) {
   const movers = [], sirens = [], people = [];   // people: x, z, standoff, how far to the side still counts
   const info = { spawned: 0, left: 0, crashed: 0, warn: '', recs };   // for debugging: world.traffic.info
   let pcar = null, spawnT = 1.5;
-  const roadBand = (x, z) => { for (const s of level.streets) if (Math.abs((s.axis === 'x' ? z : x) - s.c) < s.half + 0.2) return true; return false; };
+  const roadBand = (x, z) => {
+    if (island && !island.core(x,z)) return island.roadAt(x,z).d < .2;
+    for (const s of level.streets) if (Math.abs((s.axis === 'x' ? z : x) - s.c) < s.half + 0.2) return true; return false; };
 
   function threatened(t, fx, fz) {
     const v = t.v;
@@ -223,7 +229,36 @@ export function makeTraffic(G, world) {
     if (threatened(t, fx, fz)) t.yieldT = 2.5; else if (t.yieldT > 0) t.yieldT -= dt;
     const yielding = t.yieldT > 0;
 
-    if (t.turn) {
+    if (ln.road) {
+      const remaining=ln.length-(pos.x-ln.x)*ln.ux-(pos.z-ln.z)*ln.uz;
+      const it=ln.junction;
+      if (it && remaining>1) {
+        const [x,z]=it.world;
+        const [u,v]=it.frame.from(x+ln.ux,z+ln.uz), along=Math.abs(u)>=Math.abs(v)?0:1;
+        const state=signalPlan(31+G.time.t+signalOffset(x,z))[along];
+        const stop=remaining-(along===0?it.halfX:it.halfZ)-STOP_BACK-t.L2;
+        if (stop>-1.5 && (state==='red' || state==='amber' && stop>sp*sp/7)) {
+          hold=true;
+          target=Math.min(target,stopSpeed(stop));
+        }
+      }
+      if (remaining<1 && ln.next) t.lane=ln.next;
+      if (!ln.next) {
+        if (remaining<6 && !seen(pos.x,pos.z)) return false;
+        target=Math.min(target,stopSpeed(remaining-4));
+      }
+      let ahead=ln.length-remaining+look;
+      for (let i=0;i<12 && ahead>ln.length && ln.next;i++) {
+        if (ln.ux*ln.next.ux+ln.uz*ln.next.uz<.8) target=Math.min(target,5);
+        ahead-=ln.length; ln=ln.next;
+      }
+      cx=ln.x+ln.ux*ahead; cz=ln.z+ln.uz*ahead;
+      if (G.collision.near(cx,cz,2).some(b=>b._box && b.tag!=='vehicle' &&
+          cx>b.minX-1 && cx<b.maxX+1 && cz>b.minZ-1 && cz<b.maxZ+1)) {
+        if (!seen(pos.x,pos.z)) return false;
+        target=0;
+      }
+    } else if (t.turn) {
       const p = t.turn, l2 = Math.min(look, 4.2) ** 2;
       let px = p.ax, pz = p.az;
       for (let i = 0; i < 30; i++) {
@@ -370,6 +405,19 @@ export function makeTraffic(G, world) {
   const ROAM = !!LT.roam, FAR_GONE = 330;
   function trySpawnNear() {
     const pl = world.player.pos;
+    if (island && !island.core(pl.x,pl.z)) {
+      for(let i=0;i<24;i++) {
+        const road=rng.pick(island.nearby(pl.x+rng.range(-210,210),pl.z+rng.range(-210,210)));
+        const ln=rng.pick(network.get(road) || []);
+        if (!ln?.next || ln.length<35) continue;
+        const s=rng.range(12,ln.length-12), x=ln.x+ln.ux*s,z=ln.z+ln.uz*s;
+        const d=Math.hypot(x-pl.x,z-pl.z);
+        if(d<85 || d>235 || seenFar(x,z) || movers.some(o=>Math.hypot(o.pos.x-x,o.pos.z-z)<20)) continue;
+        if(G.collision.resolveCircle({x,z},2,{y:G.groundY(x,z),height:2}).hit) continue;
+        add(ln,s,7); info.spawned++; return true;
+      }
+      return false;
+    }
     for (let tries = 0; tries < 14; tries++) {
       const ln = lanes[rng.int(0, lanes.length - 1)];
       const lat = ln.lat, along = ln.ax === 'x' ? pl.x : pl.z, across = ln.ax === 'x' ? pl.z : pl.x;

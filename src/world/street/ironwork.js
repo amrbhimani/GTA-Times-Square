@@ -2,7 +2,7 @@
 // kerb inlets, utility covers on the sidewalk, tactile pads on the kerb ramps, tree pits.
 import { T, mat } from './geom.js';
 import { kerbRuns, alleyMouths, BAND, inShotLine } from './layout.js';
-import { onStreet } from './markings.js';
+import { onStreet, streetForward } from './markings.js';
 
 const YR = 0.005;      // above the road
 export function buildIronwork(ctx) {
@@ -28,8 +28,9 @@ export function buildIronwork(ctx) {
 
   // ---- manholes: a few in every intersection, then along the lanes --------------------------------
   for (const it of level.intersections) {
-    manhole(it.x + r.range(-2.5, 2.5), it.z + r.range(-2.5, 2.5), 0);
-    if (r.chance(0.7)) manhole(it.x + r.range(-0.8, 0.8) * it.halfX, it.z + r.range(-0.8, 0.8) * it.halfZ, 1);
+    const [x,z] = it.world ?? [it.x,it.z];
+    manhole(x + r.range(-2.5, 2.5), z + r.range(-2.5, 2.5), 0);
+    if (r.chance(0.7)) manhole(x + r.range(-0.8, 0.8) * it.halfX, z + r.range(-0.8, 0.8) * it.halfZ, 1);
   }
   for (const s of level.streets) {
     for (const run of kerbRuns(level, s)) {
@@ -98,8 +99,8 @@ export function buildIronwork(ctx) {
         const [x, z] = onStreet(s, t, lat);
         const k = r(), ry = s.axis === 'x' ? 0 : Math.PI / 2;
         if (k < 0.4) iron.addGeo(T.disc16, mat(x, YS, z, r() * 6.28, 0.11, 1, 0.11), uv.valve);
-        else if (k < 0.8) { iron.rectO(x, z, s.axis === 'x' ? 1 : 0, s.axis === 'x' ? 0 : 1, 0.25, 0.18, YS, [uv.cover_small[0], uv.cover_small[3], uv.cover_small[2], uv.cover_small[1]]); }
-        else { const [x2, z2] = onStreet(s, t, side * (s.half + Math.min(d, s.sidewalk - 1.1))); iron.rectO(x2, z2, s.axis === 'x' ? 1 : 0, s.axis === 'x' ? 0 : 1, 0.6, 0.375, YS, uv.vault); }
+        else if (k < 0.8) { iron.rectO(x, z, ...streetForward(s), 0.25, 0.18, YS, [uv.cover_small[0], uv.cover_small[3], uv.cover_small[2], uv.cover_small[1]]); }
+        else { const [x2, z2] = onStreet(s, t, side * (s.half + Math.min(d, s.sidewalk - 1.1))); iron.rectO(x2, z2, ...streetForward(s), 0.6, 0.375, YS, uv.vault); }
         void ry;
       }
     }
@@ -113,6 +114,7 @@ export function buildTreePits(ctx) {
   const iron = B.get('@iron'), soil = B.get('soil_planter');
   const SIZE = 1.5, HOLE = 0.33;
   const pit = (x, z) => {
+    if (ctx.clear && !ctx.clear(x,z,.73)) return;
     if (ctx.taken.some((p) => Math.abs(p.x - x) < 1.5 && Math.abs(p.z - z) < 1.5)) return;
     if (inShotLine(level, x, z)) return;                 // a tree here would stand in a composed camera shot
     // square grate with a round hole: a ring of quads from the hole to the square's edge
@@ -149,7 +151,7 @@ export function buildTreePits(ctx) {
           const t = a + (b - a) * i / n + (side > 0 ? 2.2 : -2.2);
           if (mouths.some((m) => Math.abs(t - m.t) < 5.2)) continue;
           const [x, z] = onStreet(s, t, side * (s.half + 1.22));
-          pit(x, z);
+          if (!s.point || t>=run.a0+2 && t<=run.b0-2) pit(x, z);
         }
         void ri;
       });

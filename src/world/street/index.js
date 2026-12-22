@@ -5,7 +5,7 @@ import { Bufs } from './geom.js';
 import { buildLayout } from './layout.js';
 import { buildGround } from './ground.js';
 import { buildMarkings, buildKerbPaint } from './markings.js';
-import { makeAtlas } from './atlas.js';
+import { makeAtlas, makeNameAtlas } from './atlas.js';
 import { buildLamps, buildPedLamps } from './lamps.js';
 import { buildSignals } from './signals.js';
 import { makeIronAtlas, makeLeafAtlas } from './iron_atlas.js';
@@ -14,15 +14,25 @@ import { buildWear, makeWaterFilm } from './wear.js';
 import { buildSigns } from './signs.js';
 import { followSun, offMirror } from '../sunshadow.js';
 
-export async function create(G) {
+function build(G, options = {}) {
   const group = new THREE.Group(); group.name = 'street';
-  const L = G.layout ?? buildLayout(G.level);
+  const L = options.layout ?? G.layout ?? buildLayout(G.level);
   const B = new Bufs(G);
-  const custom = new Map();          // '@name' -> material made by this module
-  const ctx = { G, L, B, custom, rng: G.rng.fork('street'), updaters: [], lamps: [], signals: [], treePits: [], group, meshes: {} };
+  const custom = new Map(options.custom);          // '@name' -> material made by this module
+  const ctx = { G, L, B, custom, rng: G.rng.fork('street'), updaters: [], lamps: [], signals: [], treePits: [], group, meshes: {}, ...options, prototypes:options.prototypes ?? new Map() };
 
   // ---- materials this module makes itself (printed and lit things) ---------------------------
-  const atlas = ctx.atlas = makeAtlas(G);
+  const atlas = ctx.atlas = options.atlas ?? makeAtlas(G);
+  let nameAtlas;
+  if (options.streamed && L.corners.length) {
+    nameAtlas = makeNameAtlas(L.corners.flatMap(c=>[c.streetA,c.streetB]));
+    ctx.names = nameAtlas.uv;
+    B.get('@street_names',{uv:true});
+    const m = options.custom.get('@signs').clone();
+    m.map = m.emissiveMap = nameAtlas.tex;
+    custom.set('@street_names',m);
+  }
+  if (!options.custom) {
   custom.set('@signs', new THREE.MeshStandardMaterial({ map: atlas.tex, roughness: 0.5, metalness: 0, emissive: 0xffffff, emissiveMap: atlas.tex, emissiveIntensity: 0.1 }));
   const sl = new THREE.MeshBasicMaterial({ map: atlas.tex, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
   sl.userData = { noShadow: true, noCast: true, renderOrder: 5 };
@@ -30,28 +40,32 @@ export async function create(G) {
   custom.set('@lamp_lens', G.mats.emissive(0xffc27a, 14));
   custom.set('@lamp_globe', G.mats.emissive(0xffb874, 2.6));
   for (const n of ['@lamp_lens', '@lamp_globe']) { const m = custom.get(n); m.userData = { ...(m.userData || {}), noCast: true }; }
+  }
   B.get('@signs', { uv: true }); B.get('@signal_lights', { uv: true, color: true });
-  const iron = ctx.iron = makeIronAtlas();
+  const iron = ctx.iron = options.iron ?? makeIronAtlas();
   const decal = (m, f = -2, u = -4) => { m.polygonOffset = true; m.polygonOffsetFactor = f; m.polygonOffsetUnits = u; m.userData = { noCast: true }; return m; };
+  if (!options.custom) {
   custom.set('@iron', decal(new THREE.MeshStandardMaterial({ map: iron.map, normalMap: iron.normalMap, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.42, metalness: 0.55, envMapIntensity: 0.7 }), -3, -8));
   custom.set('@tar', decal(new THREE.MeshStandardMaterial({ color: 0x070708, roughness: 0.2, metalness: 0, envMapIntensity: 0.8 }), -2, -6));
   custom.set('@patch', decal(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.34, metalness: 0, envMapIntensity: 0.6 }), -1, -3));
   custom.get('@patch').userData.renderOrder = -10;
   custom.set('@leaves', decal(new THREE.MeshStandardMaterial({ map: makeLeafAtlas().map, alphaTest: 0.5, roughness: 0.38, metalness: 0, envMapIntensity: 0.6 }), -3, -8));
-  B.get('@leaves', { uv: true });
   const wet = makeWaterFilm(G);
   wet.userData = { noCast: true, noShadow: true, renderOrder: -9 };
   custom.set('@wet', wet);
   custom.set('@void',decal(new THREE.MeshBasicMaterial({ color: 0x030303 }), -2, -4));
   custom.set('@sign_back', new THREE.MeshStandardMaterial({ color: 0x6f7376, roughness: 0.58, metalness: 0.55, envMapIntensity: 0.6 }));
   custom.set('@plate_edge',G.mats.get('metal_painted_yellow', { color: 0x6e570e }));
-  B.get('@iron', { uv: true }); B.get('@tar'); B.get('@patch', { color: true });
   custom.set('@plaza', G.mats.get('asphalt_wet'));   // plaza paving (levels with open blocks): dark wet stone, mirrors like the road
 
+  }
+  B.get('@iron', { uv:true }); B.get('@tar'); B.get('@patch', { color:true }); B.get('@leaves',{uv:true});
   buildGround(G, B, L);
   // Each remaining part is optional: if one throws, the streets still load without it.
-  const part = (label, fn) => { try { return fn(); } catch (e) { console.error('[street] ' + label + ' failed: ' + (e && e.stack || e)); return null; } };
-  ctx.marks = part('markings', () => buildMarkings(G, B, L));
+  const part = (label, fn) => { try { return fn(); } catch (e) { if (options.streamed) throw e; console.error('[street] ' + label + ' failed: ' + (e && e.stack || e)); return null; } };
+  const streetWorld = options.streamed ? {...G,level:{...G.level,streets:G.level.streets.filter(s=>!s.pathOnly && !s.limited)}} : G;
+  if (options.streamed) ctx.G = streetWorld;
+  ctx.marks = part('markings', () => buildMarkings(streetWorld, B, L));
   part('kerb paint', () => buildKerbPaint(G, B, L));
   const lampInfo = part('lamps', () => buildLamps(ctx)) || { poles: [] };
   const sigInfo = part('signals', () => buildSignals(ctx)) || { poles: [] };
@@ -84,14 +98,15 @@ export async function create(G) {
     if (m.userData.renderOrder) mesh.renderOrder = m.userData.renderOrder;
     group.add(mesh); tris += buf.tris; ctx.meshes[name] = mesh; mesh.userData.streetKey = name;
   }
+  B.map.clear();
   G.breakables?.flushToGroup(group, { castShadow: true, receiveShadow: true });
   // a city cut into cells (src/world/lod.js): every mesh split along them; the road, the pavements and what is
   // painted on them are drawn at any distance, the street furniture only near (the signal lenses stay one mesh:
   // the signal plan recolours them by vertex range)
   const GROUND = new Set(['asphalt_wet', 'sidewalk_concrete', 'alley_concrete', '@plaza', 'road_paint_white', 'road_paint_yellow']);
   G.lod?.splitGroup(group, (m) => (m.userData.streetKey === '@signal_lights' ? null : GROUND.has(m.userData.streetKey) ? 'ground' : 'detail'), 120);
-  G.scene.add(group);
-  followSun(G, group);
+  if (options.target) options.target.add(group);
+  else { G.scene.add(group); followSun(G,group); }
   // a level may ask for the road surface and what lies flat on it to be left out of the road's own mirror (level.leanMirror)
   if (G.level.leanMirror) { const off = new Set(['asphalt_wet', '@plaza', 'road_paint_white', 'road_paint_yellow', '@iron', '@tar', '@patch', '@wet', '@leaves', '@void']); for (const m of group.children) if (off.has(m.userData.streetKey)) offMirror(G, m); }
 
@@ -99,7 +114,8 @@ export async function create(G) {
   for (const u of ctx.updaters) { try { u(0); } catch (e) { console.error('[street] first update failed: ' + (e && e.stack || e)); } }
 
   return {
-    group, lamps: ctx.lamps, signals: ctx.signals, treePits: ctx.treePits, tris,
+    group, custom, atlas, iron, prototypes:ctx.prototypes, releaseNames() { nameAtlas?.tex.dispose(); custom.get('@street_names')?.dispose(); }, lamps: ctx.lamps, signals: ctx.signals, treePits: ctx.treePits, tris,
+    ironwork: { uv:iron.uv, material:custom.get('@iron') },
     // Extras beyond the contract (see the module report):
     layout: L,                                              // kerb chains, corners, alley aprons
     poles: ctx.taken,                                       // [{ x, z }] every pole, post and tree pit this module placed
@@ -115,4 +131,10 @@ export async function create(G) {
     },
     update(dt) { for (const u of ctx.updaters) u(dt); },
   };
+}
+
+export async function create(G) {
+  const api = build(G);
+  api.buildCell = (world,layout,target,clear) => build(world,{layout,target,clear,custom:api.custom,atlas:api.atlas,iron:api.iron,prototypes:api.prototypes,streamed:true});
+  return api;
 }

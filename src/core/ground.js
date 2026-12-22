@@ -2,7 +2,7 @@ import { buildLayout, kerbTriangles } from '../world/street/layout.js';
 
 // Index the sparse ramp triangles by 4 m cell. Only a query on the pavement
 // needs to check this index. Coordinates and offsets are millimetres in level.json.
-function kerbHeight(triangles, curbH) {
+export function kerbHeight(triangles, curbH) {
   const cells = new Map();
   const cell = mm => Math.floor(mm / 4000);
   const key = (i, j) => i * 65536 + j;

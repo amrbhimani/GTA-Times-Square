@@ -16,6 +16,16 @@ export class Buf {
     this.col = [1, 1, 1, 1];
   }
   v(x, y, z, nx = 0, ny = 1, nz = 0, u = 0, w = 0) {
+    const frame = this.frame?.();
+    if (frame) {
+      [x,z] = frame.to(x,z);
+      // Inverse transpose of the horizontal change of basis.
+      if (nx || nz) {
+        const [a,b]=frame.dir(1,0), [c,d]=frame.dir(0,1), det=a*d-b*c;
+        [nx,nz]=[(d*nx-b*nz)/det,(a*nz-c*nx)/det];
+        const m = Math.hypot(nx,ny,nz); nx/=m; ny/=m; nz/=m;
+      }
+    }
     if (this.gradeY) {
       const grade = this.gradeY;
       y += grade(x, z);
@@ -121,7 +131,9 @@ export class Bufs {
     if (!this.map.has(name)) {
       // Furniture is rigid and positioned at its foot. Surface layers follow every vertex.
       const grid = this.G?.terrain && SURFACES.has(name) ? this.G.terrain : null;
-      this.map.set(name, new Buf({ ...opts, grid, gradeY: grid ? this.G.gradeY : null }));
+      const buf = new Buf({ ...opts, grid, gradeY: grid ? this.G.gradeY : null });
+      buf.frame = () => this.frame;
+      this.map.set(name,buf);
     }
     return this.map.get(name);
   }

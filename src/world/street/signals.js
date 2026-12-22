@@ -12,6 +12,24 @@ const G1 = 20, A1 = 3.5, R1 = 2, G2 = 19, A2 = 3.5, R2 = 2;
 export const CYCLE = G1 + A1 + R1 + G2 + A2 + R2;
 const WALK_CLEAR = 8;            // flashing don't-walk before the parallel green ends
 
+export function signalOffset(x,z) {
+  const offset=x/100*7+z/80*11+200;
+  return (offset%CYCLE+CYCLE)%CYCLE;
+}
+export function signalPlan(t, out = []) {
+  t = ((t % CYCLE) + CYCLE) % CYCLE;
+  let ew='red', ns='red', walkEW=0, walkNS=0;
+  if (t<G1) { ew='green'; walkEW=t<G1-WALK_CLEAR ? 1 : 2; }
+  else if (t<G1+A1) ew='amber';
+  else if (t>=G1+A1+R1) {
+    const u=t-G1-A1-R1;
+    if (u<G2) { ns='green'; walkNS=u<G2-WALK_CLEAR ? 1 : 2; }
+    else if (u<G2+A2) ns='amber';
+  }
+  out[0]=ew;out[1]=ns;out[2]=walkEW;out[3]=walkNS;
+  return out;
+}
+
 const LIT = { red: [11, 0.5, 0.16], amber: [10, 4.4, 0.2], green: [0.3, 9, 4.6] };
 const HEX = { red: 0xff2a14, amber: 0xffa21e, green: 0x2cffa4 };
 const HAND = [6, 1.9, 0.1], WALK = [4.6, 4.8, 4.6];
@@ -31,9 +49,16 @@ function visorGeo() {
 }
 
 export function buildSignals(ctx) {
-  const { G, B, L } = ctx, level = G.level, H = level.curbH, uv = ctx.atlas.uv;
+  const { B, L } = ctx, world = ctx.G;
+  let G = world;
+  const level = G.level, H = level.curbH, uv = ctx.atlas.uv;
   const steel = B.get('metal_galvanized'), black = B.get('metal_painted_black'), yellow = B.get('@plate_edge'), alu = B.get('@sign_back');
   const signs = B.get('@signs'), lights = B.get('@signal_lights');
+  const namePanel = (street, transform) => {
+    const u = ctx.names?.[street.name];
+    if (u) B.get('@street_names').addGeo(T.plane,transform,u);
+    else signs.addGeo(T.plane,transform,uv['name_' + street.id]);
+  };
   const VISOR = visorGeo();
   const rs = ctx.rng.fork('signals');
   const poles = [];
@@ -46,7 +71,9 @@ export function buildSignals(ctx) {
       stateFor(axis) { return axis === 'x' ? this.ew : this.ns; },
     };
     // a rough green wave along Meridian, half a cycle out of step between neighbours elsewhere
-    S.offset = ((it.x / 100) * 7 + (it.z / 80) * 11 + 200) % CYCLE;
+    const [wx,wz] = it.world ?? [it.x,it.z];
+    S.offset = signalOffset(wx,wz);
+    if (it.world) [S.x,S.z] = it.world;
     byInter.set(it.id, S); ctx.signals.push(S);
   }
 
@@ -88,6 +115,17 @@ export function buildSignals(ctx) {
   };
 
   for (const c of L.corners) {
+    const frame = c.inter.frame;
+    B.frame = frame;
+    G = frame ? {
+      ...world,
+      groundY:(x,z)=>world.groundY(...frame.to(x,z)),
+      collision:{addCircle(o) { const [x,z] = frame.to(o.x,o.z); return world.collision.addCircle({...o,x,z}); }},
+      render:{addLight(o) {
+        const [x,z]=frame.to(o.pos[0],o.pos[2]), [dx,dz]=o.dir ? frame.dir(o.dir[0],o.dir[2]) : [];
+        return world.render.addLight({...o,pos:[x,o.pos[1],z],dir:o.dir?[dx,o.dir[1],dz]:undefined});
+      }},
+    } : world;
     const it = c.inter, S = byInter.get(it.id), { sx, sz } = c;
     const k = (R_CORNER - 0.78) * Math.SQRT1_2;
     const px = c.c[0] + (c.o[0] + c.d[0]) * k, pz = c.c[1] + (c.o[1] + c.d[1]) * k;
@@ -111,8 +149,9 @@ export function buildSignals(ctx) {
     steel.addGeo(T.cyl8c, mat(px, y0 + poleH, pz, 0, 0.12, 0.05, 0.12));
     for (let b = 0; b < 4; b++) { const a = b * Math.PI / 2 + 0.4 + Math.PI / 4; steel.addGeo(T.cyl8c, mat(px + Math.cos(a) * 0.29, y0 + 0.04, pz + Math.sin(a) * 0.29, 0, 0.022, 0.05, 0.022)); }
     G.collision.addCircle({ x: px, z: pz, r: 0.26, y0, y1: y0 + poleH, tag: 'pole' });
-    poles.push({ x: px, z: pz });
-    S.poles.push({ x: px, z: pz, axis });
+    const [wx,wz] = frame ? frame.to(px,pz) : [px,pz];
+    poles.push({ x:wx, z:wz });
+    S.poles.push({ x:wx, z:wz, axis });
 
     // flyers and tape ghosts at hand height, pressed round the pole
     for (let f = 0, nf = rs.int(1, 3); f < nf; f++) {
@@ -191,7 +230,7 @@ export function buildSignals(ctx) {
       const dist = Math.min(2.25, dists[0] - 1.6), u = dist / armLen, ay = ya(u) - 0.36;
       const cx = px + arm[0] * dist + face[0] * 0.13, cz = pz + arm[1] * dist + face[1] * 0.13, ry = Math.atan2(face[0], face[1]);
       alu.addGeo(T.box, mat(cx, ay, cz, ry, 2.06, 0.34, 0.02));
-      signs.addGeo(T.plane, mat(cx + face[0] * 0.012, ay, cz + face[1] * 0.012, ry, 2.0, 0.293, 1), uv['name_' + cross.id]);
+      namePanel(cross,mat(cx + face[0] * 0.012, ay, cz + face[1] * 0.012, ry, 2.0, 0.293, 1));
       for (const o of [-0.7, 0.7]) steel.addGeo(T.box, mat(px + arm[0] * (dist + o), ay + 0.22, pz + arm[1] * (dist + o), ry, 0.04, 0.34, 0.14));
     }
     // blades on the pole, each parallel to the street it names, readable from both sides
@@ -200,7 +239,7 @@ export function buildSignals(ctx) {
       const off = 0.62 * (st.axis === 'x' ? sx : sz);
       const cx = px + along[0] * off, cz = pz + along[1] * off;
       alu.addGeo(T.box, mat(cx, y0 + by, cz, Math.atan2(nrm[0], nrm[1]), 0.96, 0.16, 0.008));
-      for (const sgn of [1, -1]) signs.addGeo(T.plane, mat(cx + nrm[0] * 0.006 * sgn, y0 + by, cz + nrm[1] * 0.006 * sgn, Math.atan2(nrm[0] * sgn, nrm[1] * sgn), 0.94, 0.138, 1), uv['name_' + st.id]);
+      for (const sgn of [1, -1]) namePanel(st,mat(cx + nrm[0] * 0.006 * sgn, y0 + by, cz + nrm[1] * 0.006 * sgn, Math.atan2(nrm[0] * sgn, nrm[1] * sgn), 0.94, 0.138, 1));
       steel.addGeo(T.box, mat(px + along[0] * off * 0.2, y0 + by, pz + along[1] * off * 0.2, Math.atan2(nrm[0], nrm[1]), 0.36, 0.05, 0.03));
     }
     // regulation sign on the mast
@@ -231,19 +270,12 @@ export function buildSignals(ctx) {
     }
   }
 
+  B.frame = undefined;
+  G = world;
+
   // ---- timing ------------------------------------------------------------------------------------
   let time = 31, colorAttr = null, flash = false;
   const ST = ['red', 'red', 0, 0];   // reused every frame: [ew, ns, walkAlongEW, walkAlongNS]; walk: 0 don't walk, 1 walk, 2 flashing
-  const set = (a, b, c, d) => { ST[0] = a; ST[1] = b; ST[2] = c; ST[3] = d; return ST; };
-  const stateAt = (t) => {
-    if (t < G1) return set('green', 'red', t < G1 - WALK_CLEAR ? 1 : 2, 0);
-    if (t < G1 + A1) return set('amber', 'red', 0, 0);
-    if (t < G1 + A1 + R1) return set('red', 'red', 0, 0);
-    const u = t - (G1 + A1 + R1);
-    if (u < G2) return set('red', 'green', 0, u < G2 - WALK_CLEAR ? 1 : 2);
-    if (u < G2 + A2) return set('red', 'amber', 0, 0);
-    return set('red', 'red', 0, 0);
-  };
   const apply = (S) => {
     const arr = colorAttr.array;
     for (const l of S.lenses) {
@@ -263,12 +295,12 @@ export function buildSignals(ctx) {
     }
   };
   ctx.updaters.push((dt) => {
-    time += dt;
+    time = ctx.streamed ? 31+(G.time?.t ?? 0) : time+dt;
     if (!colorAttr) { const mesh = ctx.meshes && ctx.meshes['@signal_lights']; if (!mesh) return; colorAttr = mesh.geometry.attributes.color; }
     flash = (time % 1) < 0.5;
     let dirty = false;
     for (const S of ctx.signals) {
-      const t = (time + S.offset) % CYCLE, st = stateAt(t);
+      const t = (time + S.offset) % CYCLE, st = signalPlan(t,ST);
       S.t = t; S.ew = st[0]; S.ns = st[1]; S.walkEW = st[2]; S.walkNS = st[3];
       const key = 'rag'.indexOf(st[0][0]) + 3 * 'rag'.indexOf(st[1][0]) + 9 * st[2] + 27 * st[3] + (flash && (st[2] === 2 || st[3] === 2) ? 81 : 0);
       if (key !== S.key) { S.key = key; apply(S); dirty = true; }

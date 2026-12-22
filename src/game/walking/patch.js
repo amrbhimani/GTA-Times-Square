@@ -31,7 +31,7 @@ export function snapshot(G, start, pursuit = false) {
   for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) {
     heights[j * SIDE + i] = G.gradeY(x0 + i * STEP, z0 + j * STEP);
   }
-  const river = G.level.river;
+  const river = G.level.island && !G.level.island.core(x,z) ? null : G.level.river;
   const piers = x0 < river?.shore ? river.piers.map(p => [p.minX, p.maxX, p.minZ, p.maxZ]) : [];
   return { x0, z0, pursuit, obstacles, heights, bounds: G.level.playable, shore: river?.shore, piers };
 }

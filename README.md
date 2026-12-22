@@ -1,6 +1,6 @@
 # GTA Times Square
 
-An open-world driving and shooting game set in Times Square, New York, that runs in the browser. It is built with [three.js](https://threejs.org/).
+An open-world driving and shooting game set on Manhattan Island, New York, that runs in the browser. It is built with [three.js](https://threejs.org/).
 
 ![Driving down 42nd Street](screenshots/driving.jpg)
 ![Times Square at night](screenshots/times-square-night.jpg)
@@ -18,6 +18,14 @@ pnpm dev
 ```
 
 Open the address that `pnpm dev` prints, usually http://localhost:5173, and click **Enter Times Square**. The first load takes a few seconds.
+
+## Manhattan in the browser
+
+The default city connects Midtown West to the rest of Manhattan Island. Press **Esc** and use **−** to see the full island. Zoom in with **+** and drag to explore. To start beside your car in a different district, append `?autostart=1&start=inwood` to the game URL. Other starts include `heights`, `harlem`, `upper-west`, `park`, `east`, `chelsea`, `village`, `soho` and `battery`.
+
+The browser loads the compressed survey from `public/assets/world/manhattan.bin`. Outside the authored district it builds nearby 256 m tiles, simplified building shells and streets on an 8 m terrain grid derived from the 2017 NYC lidar survey. The grid blends into Midtown’s detailed street model over 64 m. The game smooths steep changes near roads for driving. Outside Midtown, bridges and elevated roads follow the ground and tunnels are omitted. Outlying islands and mainland neighborhoods are excluded. The Godot level remains separate.
+
+To regenerate the asset, install Shapely 2.2 and pyproj 3.8 in a Python environment and run `python tools/citydata/manhattan.py` from the repository root. The first run fetches five NYC Open Data extracts into `citydata/raw`. If a live dataset has changed, review it against the pinned digests before updating the lock. Run `node tools/citydata/island-height.mjs` after regenerating the map to rebuild the terrain from the NOAA overviews. The terrain header records the input hashes. Both assets ship with the game and play offline.
 
 ## Browser models and geometry
 

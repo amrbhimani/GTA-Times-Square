@@ -63,7 +63,7 @@ export function makeGround(ctx) {
   const _sc = new THREE.Color(), _sg = new THREE.Color();
   function spill(F, a, b, hex, k, glow) {
     if (!(F.gy > 0) || k <= 0) return;
-    const swk = Math.abs(Math.abs(F.oz) - 14) < 0.01 && F.rz === 0 ? 5 : 4, tot = swk + 4.2;
+    const swk = F.sidewalk ?? (Math.abs(Math.abs(F.oz) - 14) < 0.01 && F.rz === 0 ? 5 : 4), tot = swk + 4.2;
     _sc.set(hex); if (glow) { _sg.set(glow); _sc.lerp(_sg, 0.28); }
     const cr = _sc.r * k, cg = _sc.g * k, cb = _sc.b * k;
     const strip = (y, d0, d1, v0, v1, gain) => lay(F, '@spill', y, a - 0.5, b + 0.5, d0, d1, v0, v1, () => F.tint('@spill', cr * gain, cg * gain, cb * gain));
@@ -223,14 +223,16 @@ export function makeGround(ctx) {
     // A shop on a lot that asks for it (lot.neonP: the west side of the city) wears its name's own sign, the same
     // wherever the name recurs, lit or painted (neonP: the share that are lit); the sign atlas draws each look once.
     const brand = lot.neonP !== undefined && !o.hero ? brandSign(name, r() < lot.neonP) : null;
-    const signType = o.signType || (brand ? brand.type : r.pick(['lit', 'lit', 'goose', 'goose', 'neon', 'channel']));
+    let signType = o.signType || (brand ? brand.type : r.pick(['lit', 'lit', 'goose', 'goose', 'neon', 'channel']));
     const band = fas - top, shh = Math.min(band - 0.1, (b - a - 0.7) / 8), sw = shh * 8, sy = (top + fas) / 2;
     const lamps = Math.max(2, Math.round(sw / 1.7));
     const sg = atl.fascia(name, brand ? brand.rr() : r, { type: signType, sub: o.sub, lamps: brand ? 4 : lamps, pal: o.pal, font: o.font, small: lod === 1, hero: o.hero, cacheKey: brand ? brand.key + (lod === 1 ? '|s' : '') : undefined });
-    if (signType === 'lit') { F.box('metal_dark', c - sw / 2 - 0.03, c + sw / 2 + 0.03, sy - shh / 2 - 0.03, sy + shh / 2 + 0.03, 0.12, 0.2, 'kf'); F.faceD('@sign', 0.2, c - sw / 2, c + sw / 2, sy - shh / 2, sy + shh / 2, 1, sg.uv); }
-    else F.faceD('@sign', 0.125, c - sw / 2, c + sw / 2, sy - shh / 2, sy + shh / 2, 1, sg.uv);
+    const signMaterial = sg.material || '@sign';
+    signType = sg.type;
+    if (signType === 'lit') { F.box('metal_dark', c - sw / 2 - 0.03, c + sw / 2 + 0.03, sy - shh / 2 - 0.03, sy + shh / 2 + 0.03, 0.12, 0.2, 'kf'); F.faceD(signMaterial, 0.2, c - sw / 2, c + sw / 2, sy - shh / 2, sy + shh / 2, 1, sg.uv); }
+    else F.faceD(signMaterial, 0.125, c - sw / 2, c + sw / 2, sy - shh / 2, sy + shh / 2, 1, sg.uv);
     const signGain = signType === 'goose' ? 1 : (closed ? 0.5 : (o.signGain ?? (signType === 'lit' ? 2.3 : signType === 'neon' ? 3.2 : 2.6)));
-    if (signGain !== 1) F.tint('@sign', signGain, signGain, signGain);
+    if (signGain !== 1) F.tint(signMaterial, signGain, signGain, signGain);
     // the sign's own colour washing up the wall above it
     if (!closed && lod === 0 && signType !== 'goose') { _sc.set(sg.glow); const q = o.hero ? 2.0 : 1.0; F.faceD('@spill', 0.016, c - sw / 2 - 0.9, c + sw / 2 + 0.9, fas, fas + 2.6, 1, [0, 0, 1, 1]); F.tint('@spill', _sc.r * q, _sc.g * q, _sc.b * q); }
     if (!closed && lod === 0 && signType !== 'goose' && G.render?.kind === 'full') light({ type: 'point', pos: F.world(c, sy, 0.45), color: sg.glow, intensity: o.hero ? 110 : 45, distance: 1, haloOnly: true, haloSize: Math.max(1.2, sw * 0.4), haloCore: 0 });
@@ -316,7 +318,8 @@ export function makeGround(ctx) {
     if (lod === 0 && (o.blade ?? r.chance(0.3))) {
       const bu = a + 0.16, bl = atl.blade(name, r, sg.pal);
       if (bl) { F.box('metal_dark', bu - 0.035, bu + 0.035, 2.8, 3.78, 0.3, 1.0, 'lr');
-      F.faceU('@sign', bu + 0.036, 2.83, 3.75, 0.33, 0.97, 1, bl.uv); F.tint('@sign', 2.2, 2.2, 2.2); F.faceU('@sign', bu - 0.036, 2.83, 3.75, 0.33, 0.97, -1, bl.uv); F.tint('@sign', 2.2, 2.2, 2.2);
+      const key = bl.material || '@sign';
+      F.faceU(key, bu + 0.036, 2.83, 3.75, 0.33, 0.97, 1, bl.uv); F.tint(key, 2.2, 2.2, 2.2); F.faceU(key, bu - 0.036, 2.83, 3.75, 0.33, 0.97, -1, bl.uv); F.tint(key, 2.2, 2.2, 2.2);
       F.box('metal_dark', bu - 0.02, bu + 0.02, 3.8, 3.84, 0, 1.03, ''); }
     }
     // interior + light spill
@@ -378,8 +381,8 @@ export function makeGround(ctx) {
     F.box('metal_rusty', u0 - 0.2, u1 + 0.2, gy + h, gy + h + 0.22, 0, 0.04, 'k');
     const gText = r.pick(['PARKING', 'PUBLIC PARKING', 'GARAGE ENTRANCE', 'PARK & LOCK · 24 HR']), gPi = r.int(0, 2);
     const sg = atl.fascia(gText, r, { type: 'lit', small: lod === 1, pal: [['#184f8a', '#ffffff'], ['#101010', '#ffd23a'], ['#0d5a34', '#ffffff']][gPi], cacheKey: lot.neonP !== undefined ? 'garage|' + gText + '|' + gPi + (lod === 1 ? '|s' : '') : undefined });
-    F.faceD('@sign', 0.045, c - 1.7, c + 1.7, gy + h + 0.32, gy + h + 0.745, 1, sg.uv); F.tint('@sign', 2.2, 2.2, 2.2);
-    const swk = Math.abs(Math.abs(F.oz) - 14) < 0.01 && F.rz === 0 ? 5 : 4;
+    F.faceD(sg.material || '@sign', 0.045, c - 1.7, c + 1.7, gy + h + 0.32, gy + h + 0.745, 1, sg.uv); F.tint(sg.material || '@sign', 2.2, 2.2, 2.2);
+    const swk = F.sidewalk ?? (Math.abs(Math.abs(F.oz) - 14) < 0.01 && F.rz === 0 ? 5 : 4);
     lay(F, 'alley_concrete', gy + 0.014, u0 - 0.25, u1 + 0.25, 0, swk - 0.05, 0, 1);
     light({ type: 'spot', pos: F.world(c, gy + h + 0.2, 0.3), dir: [F.nx * 0.4, -0.9, F.nz * 0.4], color: 0xdfeaff, intensity: 200, distance: 12, angle: 1.0, penumbra: 0.9 });
   }
@@ -452,7 +455,7 @@ export function makeGround(ctx) {
       const L = F.len;
       if (lot.hero) return hero(F, opt);
       const fd = (opt.face === 'N' || opt.face === 'S') ? lot.maxZ - lot.minZ : lot.maxX - lot.minX;
-      const depth = Math.min(5.4, fd * 0.42);
+      const depth = Math.min(5.4, (opt.depth ?? fd) * 0.42);
       let a = 0, b = L;
       if (!opt.isMain) {
         const adj = adjoinEnd(F, opt.mainFrame), res = Math.min(L * 0.5, Math.min(6.5, L * 0.42) + 0.5);
@@ -467,9 +470,11 @@ export function makeGround(ctx) {
         else if (lot.groundFloor === 'lobby') type = r.chance(0.6) ? 'retail' : 'office';
         else type = opt.isMain ? 'retail' : (r.chance(0.65) ? 'retail' : 'wall');
         const U = F.unit(u0, u1);
-        if (type === 'retail') shop(U, u0, u1, { name: i === mainIdx && lot.sign ? lot.sign : EXTRA_NAMES[extraI++ % EXTRA_NAMES.length], depth });
+        const names = lot.extraSigns ?? EXTRA_NAMES;
+        if (type === 'retail') shop(U, u0, u1, { name: i === mainIdx && lot.sign ? lot.sign : names[extraI++ % names.length], depth });
         else if (type === 'lobby') lobby(U, u0, u1, { depth });
         else if (type === 'garage') garage(U, u0, u1);
+        else if (type === 'residential') wallUnit(U, u0, u1, { windows: true, door: (u0 + u1) / 2, skip: (u0 + u1) / 2 });
         else wallUnit(U, u0, u1, { windows: true, lit: type === 'office' });
         U.faceD(P.wall, 0, u0, u1, FAS, GROUND_H);
       }

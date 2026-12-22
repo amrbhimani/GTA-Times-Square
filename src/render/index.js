@@ -155,7 +155,7 @@ export async function create(G, canvas) {
   // shadow coordinate to every vertex of every lit mesh, and with 7 M triangles a frame that, not the
   // shadow maps themselves, is what they cost (measured with no pixels to fill: 1.9 ms for the four).
   const dense = (window.devicePixelRatio || 1) >= 1.5;
-  const shadowSpots = Math.min(nSpots, Math.max(0, num('spotshadows', q.name === 'low' ? 0 : q.name === 'medium' || (dense && q.name !== 'ultra') ? 2 : 4)));
+  const shadowSpots = Math.min(nSpots, Math.max(0, num('spotshadows', (G.level.island && renderer.capabilities.maxTextures <= 16) || q.name === 'low' ? 0 : q.name === 'medium' || (dense && q.name !== 'ultra') ? 2 : 4)));
   const lights = createLights(G, scene, { points: nPoints, spots: nSpots, fog: fogOpts, shadowSpots, shadowSize: q.name === 'medium' ? 512 : 1024, casterLayer: DETAIL_LAYER });
 
   // ---- targets ---------------------------------------------------------------------------------

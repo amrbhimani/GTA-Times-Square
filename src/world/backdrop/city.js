@@ -293,6 +293,8 @@ export function buildCity(G) {
     }
   }
 
+  if (L.island) return buildCore();
+
   // ---- landmark towers: a few silhouettes you could draw from memory ---------------------------
   const reserved = [];
   function reserve(x, z, w, d) { reserved.push({ x0: x - w / 2 - 3, x1: x + w / 2 + 3, z0: z - d / 2 - 3, z1: z + d / 2 + 3 }); }
@@ -525,51 +527,55 @@ export function buildCity(G) {
     for (const q of points) if (q.x >= B.minX) q.y += G.gradeY(q.x, q.z);
   }
 
-  // ---- the level's own towers: a lot with a tower goes on up above its modelled floors as a plain shaft ----
-  for (const l of L.lots) if (l.tower) {
-    const t = l.tower, r = rng.fork('tower' + l.id), dg = l.diag;
-    let x0 = l.minX, x1 = l.maxX, yaw = 0;
-    if (dg) { const a = (dg.xN + dg.xS) / 2; if (dg.f === 'W') x0 = a; else x1 = a; yaw = Math.atan2(dg.xS - dg.xN, l.maxZ - l.minZ) * 0.5; }
-    if (dg) { if (dg.f === 'W') x0 = Math.max(dg.xN, dg.xS); else x1 = Math.min(dg.xN, dg.xS); }
-    const y0 = l.height - 0.4, H = t.h - y0;
-    if (x1 - x0 - 2 * t.inset < 8 || l.maxZ - l.minZ - 2 * t.inset < 8 || H < 10) continue;
-    // the same builder as the towers beyond the level (setbacks, wings, crowns, tanks, plant), in the archetype's material
-    yBase = y0 + (l.grade ?? 0); shaft = true;
-    const inSquare = L.grid && Math.abs(l.minX) < 340 && Math.abs(l.minZ) < 340;
-    if (inSquare) towerProfile = ({bertelsmann:1, astor:2, paramount:3})[l.id] || 4;
-    const footprint = [x0 + t.inset, x1 - t.inset, l.minZ + t.inset, l.maxZ - t.inset, H];
-    if (!buildTimesSquareTower(l.id, box, ...footprint)) building(r, ...footprint, 0, t.kind || 'glass');
-    yBase = 0; shaft = false; towerProfile = 0;
-    stats.buildings++;
-  }
+  return { ...buildCore(), EL_X };
 
-  // ---- stand-ins for the level's own buildings, for a level cut into cells (src/world/lod.js) -----------------
-  // A cell the camera is far from has its modelled buildings hidden; these boxes take their place, one per lot,
-  // in the lot's own family of facade (masonry, strip windows, glass), height and roughly its wall colour.
-  const proxies = new Map();   // cell index -> boxes
-  if (G.lod?.on) {
-    const pr = rng.fork('proxies');
-    const fam = (s) => (/curtain|glass/.test(s) ? 'glass' : /modern|slab|concrete/.test(s) ? 'concrete' : /stone|lime|deco/.test(s) ? 'stone' : 'brick');
-    for (const l of L.lots) {
-      if (l.custom) continue;
-      let x0 = l.minX, x1 = l.maxX; const dg = l.diag;
-      if (dg) { const a = (dg.xN + dg.xS) / 2; if (dg.f === 'W') x0 = a; else x1 = a; }
-      const k = G.lod.lotCell(l), r = pr.fork(l.id), f = fam(l.style || '');
-      const col = lin(r.pick(f === 'glass' ? WALLS.glass : f === 'concrete' ? WALLS.concrete : f === 'stone' ? WALLS.stone : WALLS.brick));
-      const b = { x: (x0 + x1) / 2, y: 0, z: (l.minZ + l.maxZ) / 2, sx: x1 - x0, sy: l.height, sz: l.maxZ - l.minZ, yaw: 0, col, style: f === 'glass' ? 2 : f === 'concrete' ? 1 : 0,
-        seed: r() * 97 + 1, fH: 3.5, bW: f === 'glass' ? 2.2 : f === 'concrete' ? 3.8 : r.range(2.6, 3.4), lit: r.range(0.18, 0.32) * (l.litK || 1), gH: 4.6, taper: 1, shadowH: 30 };
-      // Match the slanted street wall during the detail fade. Use the full
-      // rectangle for culling and move just the two corners on the diagonal.
-      if (dg && G.params?.stream !== '0') {
-        const west = dg.f === 'W', edge = west ? l.minX : l.maxX;
-        b.x = (l.minX + l.maxX) / 2;
-        b.sx = l.maxX - l.minX;
-        b.diagonal = [(dg.xN - edge) / b.sx, (dg.xS - edge) / b.sx, west ? -1 : 1, -1];
-      }
-      if (l.footing != null) { b.y = l.footing; b.sy += l.grade - l.footing; }
-      if (!proxies.has(k)) proxies.set(k, []);
-      proxies.get(k).push(b);
+  function buildCore() {
+    // ---- the level's own towers: a lot with a tower goes on up above its modelled floors as a plain shaft ----
+    for (const l of L.lots) if (l.tower) {
+      const t = l.tower, r = rng.fork('tower' + l.id), dg = l.diag;
+      let x0 = l.minX, x1 = l.maxX, yaw = 0;
+      if (dg) { const a = (dg.xN + dg.xS) / 2; if (dg.f === 'W') x0 = a; else x1 = a; yaw = Math.atan2(dg.xS - dg.xN, l.maxZ - l.minZ) * 0.5; }
+      if (dg) { if (dg.f === 'W') x0 = Math.max(dg.xN, dg.xS); else x1 = Math.min(dg.xN, dg.xS); }
+      const y0 = l.height - 0.4, H = t.h - y0;
+      if (x1 - x0 - 2 * t.inset < 8 || l.maxZ - l.minZ - 2 * t.inset < 8 || H < 10) continue;
+      // the same builder as the towers beyond the level (setbacks, wings, crowns, tanks, plant), in the archetype's material
+      yBase = y0 + (l.grade ?? 0); shaft = true;
+      const inSquare = L.grid && Math.abs(l.minX) < 340 && Math.abs(l.minZ) < 340;
+      if (inSquare) towerProfile = ({bertelsmann:1, astor:2, paramount:3})[l.id] || 4;
+      const footprint = [x0 + t.inset, x1 - t.inset, l.minZ + t.inset, l.maxZ - t.inset, H];
+      if (!buildTimesSquareTower(l.id, box, ...footprint)) building(r, ...footprint, 0, t.kind || 'glass');
+      yBase = 0; shaft = false; towerProfile = 0;
+      stats.buildings++;
     }
+
+    // ---- stand-ins for the level's own buildings, for a level cut into cells (src/world/lod.js) -----------------
+    // A cell the camera is far from has its modelled buildings hidden; these boxes take their place, one per lot,
+    // in the lot's own family of facade (masonry, strip windows, glass), height and roughly its wall colour.
+    const proxies = new Map();   // cell index -> boxes
+    if (G.lod?.on) {
+      const pr = rng.fork('proxies');
+      const fam = (s) => (/curtain|glass/.test(s) ? 'glass' : /modern|slab|concrete/.test(s) ? 'concrete' : /stone|lime|deco/.test(s) ? 'stone' : 'brick');
+      for (const l of L.lots) {
+        if (l.custom) continue;
+        let x0 = l.minX, x1 = l.maxX; const dg = l.diag;
+        if (dg) { const a = (dg.xN + dg.xS) / 2; if (dg.f === 'W') x0 = a; else x1 = a; }
+        const k = G.lod.lotCell(l), r = pr.fork(l.id), f = fam(l.style || '');
+        const col = lin(r.pick(f === 'glass' ? WALLS.glass : f === 'concrete' ? WALLS.concrete : f === 'stone' ? WALLS.stone : WALLS.brick));
+        const b = { x: (x0 + x1) / 2, y: 0, z: (l.minZ + l.maxZ) / 2, sx: x1 - x0, sy: l.height, sz: l.maxZ - l.minZ, yaw: 0, col, style: f === 'glass' ? 2 : f === 'concrete' ? 1 : 0,
+          seed: r() * 97 + 1, fH: 3.5, bW: f === 'glass' ? 2.2 : f === 'concrete' ? 3.8 : r.range(2.6, 3.4), lit: r.range(0.18, 0.32) * (l.litK || 1), gH: 4.6, taper: 1, shadowH: 30 };
+        // Match the slanted street wall during the detail fade. Use the full
+        // rectangle for culling and move just the two corners on the diagonal.
+        if (dg && G.params?.stream !== '0') {
+          const west = dg.f === 'W', edge = west ? l.minX : l.maxX;
+          b.x = (l.minX + l.maxX) / 2;
+          b.sx = l.maxX - l.minX;
+          b.diagonal = [(dg.xN - edge) / b.sx, (dg.xS - edge) / b.sx, west ? -1 : 1, -1];
+        }
+        if (l.footing != null) { b.y = l.footing; b.sy += l.grade - l.footing; }
+        if (!proxies.has(k)) proxies.set(k, []);
+        proxies.get(k).push(b);
+      }
+    }
+    return { boxes, points, stats, proxies };
   }
-  return { boxes, points, stats, EL_X, proxies };
 }

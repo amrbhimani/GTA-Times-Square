@@ -54,7 +54,8 @@ export async function create(G) {
 
   // ---- the bulkhead: a concrete wall down to the water, a granite coping on top -------------------------
   // (it runs on past both ends of the level, as the real shore does, so the edge never just stops)
-  const Z0 = G.level.bounds.minZ - 900, Z1 = G.level.bounds.maxZ + 900;
+  const extra = G.level.island ? 0 : 900;
+  const Z0 = G.level.bounds.minZ - extra, Z1 = G.level.bounds.maxZ + extra;
   box('concrete_dirty', S - 0.9, S, WY - 1.2, H - 0.02, Z0, Z1);
   box('stone_granite', S - 0.35, S + 0.55, H - 0.02, H + 0.06, Z0, Z1);
   // a dark band of weed and wet at the waterline

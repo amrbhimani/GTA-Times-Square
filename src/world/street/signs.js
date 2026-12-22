@@ -1,7 +1,7 @@
 // Regulation signs on posts along the kerbs: parking rules, loading zones, a speed limit per street.
 import { T, mat, Bufs } from './geom.js';
 import { kerbRuns, alleyMouths, distToRobberPath, inShotLine } from './layout.js';
-import { onStreet } from './markings.js';
+import { onStreet, streetForward } from './markings.js';
 import { ensureBreakables, protoFromStreetBufs } from '../breakables.js';
 
 export function buildSigns(ctx) {
@@ -42,7 +42,7 @@ export function buildSigns(ctx) {
       const mouths = alleyMouths(level, s, side);
       // signs face the traffic on their side of the street
       const tdir = s.axis === 'x' ? side : -side;                 // travel direction along the axis on this side
-      const face = s.axis === 'x' ? [-tdir, 0] : [0, -tdir];
+      const face = streetForward(s).map(v=>-tdir*v);
       kerbRuns(level, s).forEach((run, ri) => {
         const a = run.a0 === s.from ? run.a0 + 8 : run.a0 + 12.5, b = run.b0 === s.to ? run.b0 - 8 : run.b0 - 12.5;
         const n = Math.max(1, Math.round((b - a) / 23));
@@ -60,6 +60,7 @@ export function buildSigns(ctx) {
           if (inShotLine(level, px, pz)) continue;                   // and the level's composed shots
           const first = (i === 0 && ri === 0) || (i === n && ri === 3);
           const kinds = first && tdir > 0 === (i === 0) ? ['speed'] : (r.chance(0.3) ? [r.pick(KINDS), r.pick(KINDS)] : [r.pick(KINDS)]);
+          if (ctx.clear && (t<run.a0 || t>run.b0 || !ctx.clear(px,pz,.08))) continue;
           post(px, pz, fx, fz, kinds, r.range(-0.03, 0.03));
         }
       });

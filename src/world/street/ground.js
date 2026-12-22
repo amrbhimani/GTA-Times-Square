@@ -8,8 +8,16 @@ export function buildGround(G, B, L) {
   const road = B.get('asphalt_wet'), curb = B.get('curb'), sw = B.get('sidewalk_concrete'), alleyB = B.get('alley_concrete');
 
   // ---- roads: north-south strips whole, east-west streets in the pieces between them --------
-  const zs = level.streets.filter((s) => s.axis === 'z').sort((a, b) => a.c - b.c);
-  const xs = level.streets.filter((s) => s.axis === 'x').sort((a, b) => a.c - b.c);
+  for (const s of level.streets) if (s.point) {
+    const step = (G.terrain?.cellM ?? 4)/2, n = Math.ceil(s.to/step), cross = Math.ceil(2*s.half/step);
+    const buf = s.pathOnly ? alleyB : road;
+    gridSurface(buf, Array.from({length:n+1},(_,i)=>Array.from({length:cross+1},(_,j)=>{
+      const [x,z]=s.point(s.to*i/n,-s.half+2*s.half*j/cross);
+      return [x,s.pathOnly ? .003 : 0,z];
+    })));
+  }
+  const zs = level.streets.filter((s) => !s.point && s.axis === 'z').sort((a, b) => a.c - b.c);
+  const xs = level.streets.filter((s) => !s.point && s.axis === 'x').sort((a, b) => a.c - b.c);
   for (const s of zs) {
     const cuts = [s.from]; for (const x of xs) cuts.push(x.c - x.half, x.c + x.half); cuts.push(s.to);
     for (let i = 0; i < cuts.length - 1; i++) road.rectY(s.c - s.half, cuts[i], s.c + s.half, cuts[i + 1], 0);
@@ -90,7 +98,7 @@ export function buildGround(G, B, L) {
     for (let i = 1; i < n; i++) rows.push(a.from + RAMP + (a.to - a.from - 2 * RAMP) * i / n);
     rows.push(a.to - RAMP, a.to - RAMP * 0.75, a.to - RAMP * 0.5, a.to - RAMP * 0.25, a.to);
     // Keep both the drain profile and every bend in the underlying bilinear grid.
-    if (G.terrain) {
+    if (G.terrain && !a.point) {
       const { x0, z0, cellM } = G.terrain;
       const split = (cuts, origin) => {
         const first = Math.floor((cuts[0] - origin) / cellM) + 1, last = cuts.at(-1);
@@ -103,6 +111,14 @@ export function buildGround(G, B, L) {
       split(rows, z0);
       split(cols, x0 - a.c);
     }
-    gridSurface(alleyB, rows.map((z) => cols.map((c) => [a.c + c, alleyY(level, a, a.c + c, z), z])));
+    if (a.point) {
+      const n = Math.ceil((a.to-a.from)/2);
+      for(let j=1;j<n;j++) rows.push(a.from+(a.to-a.from)*j/n);
+      rows.sort((a,b)=>a-b);
+    }
+    gridSurface(alleyB, rows.map((t) => cols.map((c) => {
+      const [x,z] = a.point ? a.point(c,t) : [a.c+c,t];
+      return [x,alleyY(level,a,a.c+c,t),z];
+    })));
   }
 }

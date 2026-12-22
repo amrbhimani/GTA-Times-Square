@@ -2,8 +2,8 @@
 // See styles.js (what each style is), facade.js (upper floors), ground.js (shopfronts, lobbies,
 // garages, service walls), extras.js (fire escapes, roofs, pipes), signs.js (canvas atlases).
 import * as THREE from 'three';
-import { Batch, faceFrame, worldFrame, buildMeshes } from './batch.js';
-import { STYLES, lotParams, varyStyle, GROUND_H, FLOOR_H, PARAPET } from './styles.js';
+import { Batch, Frame, faceFrame, worldFrame, buildMeshes } from './batch.js';
+import { STYLES, lotParams, varyStyle, GROUND_H, PARAPET } from './styles.js';
 import { makeCardMaterial } from './windows.js';
 import { buildUpper, buildBlank } from './facade.js';
 import { makeGround } from './ground.js';
@@ -12,6 +12,7 @@ import { makeAtlases } from './signs.js';
 import { createBillboards } from '../billboards/index.js';
 import { createLandmarks } from '../landmarks/index.js';
 import { rectangleIndex } from '../../core/rectangle_index.js';
+import { polygonFaces, roofInterior } from './footprint.js';
 import { followSun } from '../sunshadow.js';
 
 const FACES = ['S', 'E', 'N', 'W'];
@@ -31,7 +32,6 @@ export async function create(G) {
     const s = G.surfaceAt(x, z); return s === 'lot' ? 'party' : s === 'alley' ? 'alley' : 'street';
   }
   const nearbyLots = rectangleIndex(level.lots, 40);
-  const builtByBlock = new Map();
   function neighbourHeight(lot, f) {
     let x = (lot.minX + lot.maxX) / 2, z = (lot.minZ + lot.maxZ) / 2;
     if (f === 'N') z = lot.minZ - 1.2; else if (f === 'S') z = lot.maxZ + 1.2; else if (f === 'W') x = lot.minX - 1.2; else x = lot.maxX + 1.2;
@@ -53,32 +53,11 @@ export async function create(G) {
     return { material: m, cast: !noCast, order: name.startsWith('glass') ? 2 : 0 };
   }
 
-  // Build whole lots in their proxy's cell. Flush the raw arrays after its last
-  // lot, preserving the original order for neighbours, collision and lights.
-  const batches = new Map(), remaining = new Map();
-  const owner = lot => G.lod?.on ? G.lod.lotCell(lot) : 0;
-  let triangles = 0;
-  function flush(i, batch) {
-    triangles += batch.tris();
-    // Keep the full-float scene for the unstreamed export/comparison path.
-    for (const mesh of buildMeshes(batch, resolve, group, 'all', G.params.stream !== '0')) {
-      if (i) mesh.name += '@' + G.lod.cells[i].id;
-      G.lod?.track(mesh, i, 'detail');
-    }
-    batch.map.clear();
-  }
-  for (const lot of level.lots) {
-    if (lot.custom) continue;
-    const i = owner(lot);
-    remaining.set(i, (remaining.get(i) || 0) + 1);
-  }
-  const advertCandidates = [];
-  for (const lot of level.lots) {
-    if (lot.custom) continue;                     // built by src/world/landmarks (a one-off, not a facade from the kit)
-    const cell = owner(lot);
-    if (!batches.has(cell)) batches.set(cell, new Batch());
-    const batch = batches.get(cell);
-    const B = new Batch(batch.map, lot.grade, G.gradeY), W0 = worldFrame(B);
+  const makeState = () => ({ lights: [], steamVents: [], ac: [], store: null, doors: [], stats: {}, lots: [] });
+
+  function buildLot(lot, batch, state, builtByBlock, advertCandidates, options = {}) {
+    const world = options.world ?? G;
+    const B = new Batch(batch.map, lot.grade, world.gradeY), W0 = worldFrame(B);
     const lod = lot.outer || (G.params.wslod && lot.district === 'west_side') ? 1 : 0;
     const r = G.rng.fork('bld_' + lot.id + '_' + lot.seed);
     const S0 = STYLES[lot.style] || STYLES.brick_commercial, S1 = level.variety ? varyStyle(S0, G.rng.fork('vary_' + lot.id + '_' + lot.seed)) : S0;
@@ -101,30 +80,49 @@ export async function create(G) {
     }
     state.lots.push({ id: lot.id, block: lot.block, style: lot.style, wall: S.curtain ? S.spandrel || 'glass_dark' : P.wall, trim: P.trim, bayW: +P.bayW.toFixed(2), winH: +(S.winH || 0).toFixed(2), divX: S.divX, minX: lot.minX, maxX: lot.maxX, minZ: lot.minZ, maxZ: lot.maxZ, signs: !!lot.signs });
     neighbours.push(state.lots.at(-1));
-    const ctx = { G, B, r, lot, S, P, lod, atl, state, ac: state.ac, uniforms };
-    const kinds = {}; for (const f of FACES) kinds[f] = classify(lot, f);
+    const ctx = { G: world, B, r, lot, S, P, lod, atl: options.atlas ?? atl, state, ac: state.ac, uniforms };
+    const sides = lot.p ? polygonFaces(lot.p) : FACES;
+    const faces = lot.p ? sides.map((_,i) => String(i)) : sides;
+    const surface = options.faceAt ?? classify;
+    const frames = {};
+    const kinds = {};
+    faces.forEach((f,i) => {
+      const side = sides[i];
+      const face = lot.p ? new Frame(B, side.x, side.z, side.rx, side.rz, side.nx, side.nz, side.len) : side;
+      const result = surface(lot, face);
+      kinds[f] = typeof result === 'string' ? result : result.kind;
+      const curb = kinds[f] === 'street' ? level.curbH : 0;
+      if (lot.p) {
+        face.gy = curb;
+        face.sidewalk = result.sidewalk;
+        frames[f] = face;
+      } else frames[f] = faceFrame(B, lot, f, curb);
+    });
     // main face: the first listed front that really is on a street, else any street face
-    const main = [...lot.fronts, ...FACES].find((f) => kinds[f] === 'street') || lot.fronts[0];
+    const main = [...lot.fronts, ...faces].find((f) => kinds[f] === 'street') || lot.fronts[0] || faces[0];
     // a lot with a diagonal face: roof furniture keeps to the rectangle that lies wholly inside the footprint
     const dg = lot.diag, lotR = !dg ? lot : dg.f === 'W' ? { ...lot, minX: Math.max(dg.xN, dg.xS) } : { ...lot, maxX: Math.min(dg.xN, dg.xS) };
-    const ground = makeGround(ctx), extras = makeExtras(dg ? { ...ctx, lot: lotR } : ctx);
-    const frames = {}; for (const f of FACES) frames[f] = faceFrame(B, lot, f, kinds[f] === 'street' ? level.curbH : 0);
+    const ground = makeGround(ctx);
+    const roof = lot.p ? { ...lot, ...roofInterior(lot.p, lot) } : lotR;
+    const extras = makeExtras(roof === lot ? ctx : { ...ctx, lot: roof });
     const exposed = (f) => kinds[f] === 'street' || kinds[f] === 'alley';
-    const info = {};
-    for (let i = 0; i < 4; i++) {
-      const f = FACES[i], F = frames[f], kind = kinds[f];
+    for (let i = 0; i < faces.length; i++) {
+      const f = faces[i], F = frames[f], kind = kinds[f];
       // Foundation from the lot's lowest ground up to the grade under the wall, cut to the pavement's
       // half-cell drape. It shows only where the ground dips below a wall's straight foot.
       if (lot.footing != null) {
-        const R = F.raw(), n = Math.ceil(F.len / (G.terrain.cellM / 2)), lo = lot.footing - B.grade;
+        const R = F.raw(), n = Math.ceil(F.len / ((options.terrain ?? G.terrain).cellM / 2)), lo = lot.footing - B.grade;
         for (let j = 0; j < n; j++) { const u0 = F.len * j / n, u1 = F.len * (j + 1) / n; R.quad('concrete_dirty', [u0, lo, 0], [u1, lo, 0], [u1, F.drop(u1), 0], [u0, F.drop(u0), 0], [0, 0, 1]); }
       }
       // Seen from outside, the face to the left of this one is the next in S,E,N,W order reversed.
-      const left = FACES[(i + 3) % 4], right = FACES[(i + 1) % 4];
-      const opt = { lod, extL: exposed(left), extR: exposed(right), kind, isMain: f === main, face: f, mainFrame: frames[main], main };
+      if (lot.p && (lot.height < GROUND_H + PARAPET || F.len < 2.6)) {
+        buildBlank(F, lot, P.wall);
+        continue;
+      }
+      const left = faces[(i + faces.length - 1) % faces.length], right = faces[(i + 1) % faces.length];
+      const opt = { lod, extL: exposed(left), extR: exposed(right), kind, isMain: f === main, face: f, mainFrame: frames[main], main, depth: lot.p ? Math.min(roof.maxX - roof.minX, roof.maxZ - roof.minZ) : undefined };
       if (kind === 'street') {
         const up = buildUpper(ctx, F, lot, S, P, opt);
-        info[f] = up;
         ground.street(F, opt, up);
         extras.streetFace(F, opt, up);
       } else if (kind === 'alley') {
@@ -134,19 +132,22 @@ export async function create(G) {
       } else {
         buildBlank(F, lot, P.sideWall);
         if (kind === 'party') {
-          const nh = neighbourHeight(lot, f);
+          const nh = (options.neighbourHeight ?? neighbourHeight)(lot, lot.p ? F : f);
           if (lot.height - nh > 4 && nh > 0) extras.partyFace(F, nh);
-          if (!lot.outer && (f === 'E' || f === 'W') && lot.height - nh > 9.5 && nh > 0) advertCandidates.push({ lot, F, nh, f, atStart: (f === 'W') === (main === 'N') });
+          if (!lot.outer && (lot.p || f === 'E' || f === 'W') && lot.height - nh > 9.5 && nh > 0) advertCandidates.push({ lot, F, nh, f, atStart: (f === 'W') === (main === 'N') });
         }
       }
     }
     const yRoof = lot.height - PARAPET;
     if (lot.tower) W0.faceY('roof_tar', yRoof, lotR.minX, lotR.maxX, lot.minZ, lot.maxZ, 1);   // the shaft stands on it: no roof furniture
-    else extras.roof(frames, kinds);
+    else extras.roof(frames, kinds, main);
     if (dg) {
       // the wedge of roof between that rectangle and the diagonal face
       const xa = dg.f === 'W' ? lotR.minX : lotR.maxX, pN = [dg.xN, yRoof, lot.minZ], pS = [dg.xS, yRoof, lot.maxZ], qN = [xa, yRoof, lot.minZ], qS = [xa, yRoof, lot.maxZ];
       if (dg.f === 'W') W0.quad('roof_tar', pN, pS, qS, qN, [0, 1, 0]); else W0.quad('roof_tar', qN, qS, pS, pN, [0, 1, 0]);
+    }
+    if (lot.p) return; // Surveyed lots provide collision independently of visible cells.
+    if (dg) {
       // collision: a staircase of boxes that never stands proud of the facade
       const n = Math.max(2, Math.ceil((lot.maxZ - lot.minZ) / 5)), xd = (z) => dg.xN + (dg.xS - dg.xN) * (z - lot.minZ) / (lot.maxZ - lot.minZ);
       for (let i = 0; i < n; i++) {
@@ -156,16 +157,10 @@ export async function create(G) {
         G.collision.addBox(box);
       }
     } else G.collision.addBox({ minX: lot.minX, maxX: lot.maxX, minZ: lot.minZ, maxZ: lot.maxZ, y0: lot.footing ?? 0, y1: B.grade + lot.height, tag: 'building', ref: lot });
-    remaining.set(cell, remaining.get(cell) - 1);
-    if (remaining.get(cell) === 0) flush(cell, batch);
   }
-  // The selected wall frames still point at their original cell's cleared map.
-  makeExtras({ G, r: G.rng.fork('bld_advert'), atl, state }).wallAdvert(advertCandidates);
-  for (const [i,batch] of batches) if (batch.map.size) flush(i, batch);
-  const meshes = group.children.filter((o) => o.isMesh && !o.isInstancedMesh);
 
-  // ---- instanced window AC units ---------------------------------------------------------------
-  if (state.ac.length) {
+  function addAC(state, target) {
+    if (!state.ac.length) return null;
     const geo = atl.acGeometry();
     const im = new THREE.InstancedMesh(geo, atl.acMaterial, state.ac.length);
     const m4 = new THREE.Matrix4(), col = new THREE.Color();
@@ -175,9 +170,60 @@ export async function create(G) {
       im.setMatrixAt(i, m4); const v = 0.55 + a.s * 0.4; col.setRGB(v, v * 0.98, v * 0.93); im.setColorAt(i, col);
     });
     im.instanceMatrix.needsUpdate = true; im.castShadow = true; im.receiveShadow = true; im.name = 'bld_ac_units';
-    im.computeBoundingSphere(); group.add(im);
-    G.lod?.splitGroup(group, (m) => (m === im ? 'detail' : null));
+    im.computeBoundingSphere(); target.add(im);
+    return im;
   }
+
+  function* buildCell(lots, target, options) {
+    const batch = new Batch(), state = makeState(), builtByBlock = new Map(), adverts = [];
+    const cellOptions={...options,atlas:{...atl,...atl.streamed}};
+    for (const lot of lots) {
+      buildLot(lot,batch,state,builtByBlock,adverts,cellOptions);
+      yield;
+    }
+    makeExtras({ G, r: G.rng.fork('bld_advert'), atl, state }).wallAdvert(adverts);
+    buildMeshes(batch, resolve, target, 'all', G.params.stream !== '0');
+    addAC(state, target);
+    batch.map.clear();
+    return state;
+  }
+
+  // Build whole lots in their proxy's cell. Flush the raw arrays after its last
+  // lot, preserving the original order for neighbours, collision and lights.
+  const batches = new Map(), remaining = new Map();
+  const owner = lot => G.lod?.on ? G.lod.lotCell(lot) : 0;
+  let triangles = 0;
+  function flush(i, batch) {
+    triangles += batch.tris();
+    // Keep the full-float scene for the unstreamed export/comparison path.
+    for (const mesh of buildMeshes(batch, resolve, group, 'all', G.params.stream !== '0')) {
+      if (i) mesh.name += '@' + G.lod.cells[i].id;
+      G.lod?.track(mesh, i, 'detail');
+    }
+    batch.map.clear();
+  }
+  for (const lot of level.lots) {
+    if (lot.custom) continue;
+    const i = owner(lot);
+    remaining.set(i, (remaining.get(i) || 0) + 1);
+  }
+  const advertCandidates = [], builtByBlock = new Map();
+  for (const lot of level.lots) {
+    if (lot.custom) continue;
+    const cell = owner(lot);
+    if (!batches.has(cell)) batches.set(cell, new Batch());
+    const batch = batches.get(cell);
+    buildLot(lot, batch, state, builtByBlock, advertCandidates);
+    remaining.set(cell, remaining.get(cell) - 1);
+    if (remaining.get(cell) === 0) flush(cell, batch);
+  }
+  // The selected wall frames still point at their original cell's cleared map.
+  makeExtras({ G, r: G.rng.fork('bld_advert'), atl, state }).wallAdvert(advertCandidates);
+  for (const [i,batch] of batches) if (batch.map.size) flush(i, batch);
+  const meshes = group.children.filter((o) => o.isMesh && !o.isInstancedMesh);
+
+  const im = addAC(state, group);
+  if (im) G.lod?.splitGroup(group, (m) => (m === im ? 'detail' : null));
 
   G.scene.add(group);
   // One-off buildings (lots marked `custom`) and the screens on the walls (lots with `signs`): a level
@@ -190,6 +236,7 @@ export async function create(G) {
   const tris = triangles + state.ac.length * 12;
   const api = {
     group, meshes, lots: state.lots, lights: state.lights, steamVents: state.steamVents, doors: state.doors, adverts: state.advert || [],
+    facadeKit: { buildCell },
     store: state.store || { door: new THREE.Vector3(level.store.door.x, G.gradeY(level.store.door.x, level.store.door.z) + level.curbH, level.store.door.z), inside: new THREE.Vector3(level.store.door.x, G.gradeY(level.store.door.x, level.store.door.z) + level.curbH, level.store.door.z - 4) },
     stats: { triangles: tris, meshes: meshes.length + (state.ac.length ? 1 : 0), lots: level.lots.length, acUnits: state.ac.length, lights: state.lights.length },
     update(dt) { uniforms.uTime.value += dt; G.world.billboards?.update(dt); G.world.landmarks?.update?.(dt); },

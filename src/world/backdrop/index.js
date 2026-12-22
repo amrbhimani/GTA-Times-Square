@@ -25,6 +25,7 @@ import { makeTowerHeights } from './tower-reflections.js';
 // that move in the vertex shader (iMov), and a reflection smear under every car lamp and signal.
 import * as THREE from 'three';
 import { skylineBatches, boundSkyline } from './skyline.js';
+import { polygonProxy } from './polygon-proxy.js';
 import { buildCity } from './city.js';
 import { makeFacadeMaterial, makeUnitBox } from './facade.js';
 import { makeGround, makeLightPoints } from './ground.js';
@@ -69,6 +70,8 @@ export async function create(G) {
   city.boxes.sort((a, b) => a._d - b._d || a._i - b._i);
   const n = city.boxes.length;
   const facadeMat = makeFacadeMaterial(U, sceneFog);
+  const polygonMat = G.level.island && makeFacadeMaterial(U,sceneFog,false,true);
+  const island = G.level.island && (await import('../island.js')).create(G, lots => polygonProxy(lots,polygonMat));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scl = new THREE.Vector3();
   const boxMesh = (list, geo = makeUnitBox(), material = facadeMat) => {
     const n = list.length;
@@ -130,9 +133,9 @@ export async function create(G) {
     G.lod.track(pm, k, 'far'); group.add(pm);
   }
 
-  const ground = makeGround(G, U, sceneFog);
   const lights = makeLightPoints(city.points, U, sceneFog);
-  group.add(ground, ...skyline, lights);
+  if (!island) group.add(makeGround(G, U, sceneFog));
+  group.add(...skyline, lights);
 
   // ---- afterglow at the west end of Meridian: the sun has just gone down behind the far towers,
   // and the damp air down the avenue still holds its light.
@@ -158,7 +161,7 @@ export async function create(G) {
   glow.position.set(gx, 0, (sd[2] / -sd[0]) * -gx * 0.35);
   glow.rotation.y = Math.PI / 2; glow.scale.set(900, 330, 1); glow.position.y = 165;
   glow.name = 'backdrop_glow'; glow.frustumCulled = false; glow.renderOrder = -9;
-  group.add(glow);
+  if (!island) group.add(glow);
 
   G.scene.add(group);
 
@@ -202,13 +205,14 @@ export async function create(G) {
 
   const tris = (n - globes.length) * 10 + globes.length * (16 * 2 * 9) + 8 + 2;
   return {
-    group,
+    group, island,
     uniforms: U,                       // tune haze / window gain / light gain from outside if needed
     counts: { instances: n, buildings: city.stats.buildings, points: city.points.length, triangles: tris, drawCalls: 3 + skyline.length + Number(upperWalls.length > 0) + Number(globes.length > 0) },
     haze: sceneFog ? 'scene' : 'own',
     update(dt) {
       U.uTime.value = G.time ? G.time.t : U.uTime.value + dt;
       sync();
+      island?.update(dt);
     },
   };
 }

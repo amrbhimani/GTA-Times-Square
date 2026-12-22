@@ -8,14 +8,16 @@ import { frame, addClosure, alleyCluster, addTree, addWorksArea } from './place.
 import { xf } from './kit.js';
 import { clutterEarly, clutterLate } from './clutter.js';
 import { followSun, offMirror } from '../sunshadow.js';
+import { kerbRuns } from '../street/layout.js';
+import { onStreet, streetLateral } from '../street/markings.js';
 import { makeSteamStacks } from './steamstacks.js';
 
 const PI = Math.PI;
 // Police spawn points sit on (4th St: 1 m beyond) the playable line, so the closures stand this far outside it.
 const CLOSURE_OUT = 6.5;
 
-export async function create(G) {
-  const ctx = await makeContext(G), { F, A, cached, rng } = ctx, L = G.level, CH = L.curbH;
+function build(ctx, options = {}) {
+  const { G, F, A, cached, rng } = ctx, L = G.level, CH = L.curbH;
   // Kits take local offsets. The placement context applies grade exactly once.
   const yAt = (x, z) => G.groundY(x, z) - G.gradeY(x, z);
 
@@ -28,9 +30,12 @@ export async function create(G) {
   const sp = L.spawn, door = L.store.door, path = sp.robberPath || [];
   const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); };
   function clear(x, z, r) {
-    if (!ctx.free(x, z, r)) return false;
+    if (!ctx.free(x, z, r) || (options.clear && !options.clear(x,z,r))) return false;
     { const c = L.anchors?.player_car; if (c && Math.abs(x - c.x) < 3.1 + r && Math.abs(z - c.z) < 4.5 + r) return false; }   // (a 2 m apron round the lead's car: both doors open onto clear ground)
-    for (const a of L.alleys) if (Math.abs(x - a.c) < a.half + 1.1 + r && (Math.abs(z - a.from) < 6.5 || Math.abs(z - a.to) < 6.5)) return false;
+    for (const a of L.alleys) {
+      const [o,t] = a.local ? a.local(x,z) : [x-a.c,z];
+      if (Math.abs(o)<a.half+1.1+r && (Math.abs(t-a.from)<6.5 || Math.abs(t-a.to)<6.5)) return false;
+    }
     if (Math.abs(x - door.x) < 2.3 + r && Math.abs(z - door.z) < 6) return false;
     if (Math.hypot(x - sp.player.x, z - sp.player.z) < 2.2 + r || Math.hypot(x - sp.robber.x, z - sp.robber.z) < 2 + r) return false;
     if (sp.getawayCar && Math.hypot(x - sp.getawayCar.x, z - sp.getawayCar.z) < 2.6 + r) return false;
@@ -43,6 +48,13 @@ export async function create(G) {
   const sides = [];
   for (const s of L.streets) for (const sg of [-1, 1]) {
     // (along the street, within the playable area and the street's own length: on the city the cross streets end at the highway)
+    if (s.point) {
+      const toRoad = streetLateral(s).map(v=>-sg*v), faceRoad = Math.atan2(...toRoad);
+      const at = (t,inset) => onStreet(s,t,sg*(s.half+inset));
+      const faces = kerbRuns(L,s).map(r=>[r.a0+3,r.b0-3]).filter(([a,b])=>b-a>8);
+      sides.push({s,sg,faceRoad,at,faces,toRoad,key:s.id+sg});
+      continue;
+    }
     const kerb = s.c + sg * s.half, lim = Math.min(s.axis === 'x' ? L.playable.maxX - 3 : L.playable.maxZ - 3, s.to - 3), lim0 = Math.max((s.axis === 'x' ? L.playable.minX : L.playable.minZ) + 3, s.from + 3);
     const faceRoad = s.axis === 'x' ? (sg < 0 ? 0 : PI) : (sg < 0 ? PI / 2 : -PI / 2);
     const at = (t, inset) => (s.axis === 'x' ? [t, kerb + sg * inset] : [kerb + sg * inset, t]);
@@ -150,7 +162,13 @@ export async function create(G) {
   if (L.trees === false && !pits?.length) { /* a level without street trees */ } else if (pits && pits.length) {
     for (const p of pits) {
       if (!ctx.free(p.x, p.z, 0.6, 0)) continue;
-      const distance = side => Math.abs((side.s.axis === 'x' ? p.z : p.x) - side.kerb);
+      const distance = side => {
+        if (!side.s.point) return Math.abs((side.s.axis === 'x' ? p.z : p.x) - side.kerb);
+        const [x,z]=side.s.point(0,0), [dx,dz]=side.s.forward;
+        const t=Math.max(side.s.from,Math.min(side.s.to,(p.x-x)*dx+(p.z-z)*dz));
+        const q=side.at(t,0); return Math.hypot(p.x-q[0],p.z-q[1]);
+      };
+      if (!sides.length) continue;
       const side = sides.reduce((a,b) => distance(a) < distance(b) ? a : b);
       addTree(ctx, rng.fork('tree' + treeN), treeN++, p.x, yAt(p.x, p.z), p.z, side.toRoad, distance(side), false);
       ctx.occupy(p.x, p.z, 0.8);
@@ -160,6 +178,10 @@ export async function create(G) {
       const p = spot(side, face, t, 1.0, 0.8); if (!p) continue;
       addTree(ctx, rng.fork('tree' + treeN), treeN++, p[0], CH, p[1], side.toRoad, 1.0); ctx.occupy(p[0], p[1], 0.8);
     }
+  }
+
+  for (const s of options.parkSites ?? []) {
+    addTree(ctx,rng.fork('park tree '+treeN),treeN++,s.x,s.y-G.gradeY(s.x,s.z),s.z,null,0,false);
   }
 
   // ---- a level's riverside park (level.river.park): trees down the lawn, benches facing the water, bins -----------
@@ -231,7 +253,9 @@ export async function create(G) {
 
   // ---- bollards on the corners -----------------------------------------------------------------
   for (const it of L.intersections) for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const [a, b] of [[1.15, 1.15], [0.62, 2.75], [2.75, 0.62]]) {
-    const x = it.x + sx * (it.halfX + a), z = it.z + sz * (it.halfZ + b);
+    const x0=it.x+sx*(it.halfX+a), z0=it.z+sz*(it.halfZ+b);
+    const [x,z]=it.frame ? it.frame.to(x0,z0) : [x0,z0];
+    if (options.clear && !options.clear(x,z,.09)) continue;
     let ok = true; for (let i = 0; i < path.length - 1; i++) if (segDist(x, z, path[i], path[i + 1]) < 0.75) ok = false;
     for (let i = 0; i < avoid.length; i += 2) if (Math.hypot(x - avoid[i], z - avoid[i + 1]) < 0.7) ok = false;
     if (!ok) continue;
@@ -283,31 +307,46 @@ export async function create(G) {
   // ---- alleys -----------------------------------------------------------------------------------
   L.alleys.forEach((a, ai) => {
     const r = rng.fork('alley' + a.id), dir = a.from < 0 ? -1 : 1; // walk from the Meridian mouth toward the ring street
-    const z0 = a.from < 0 ? a.to : a.from, alen = a.to - a.from, hero = a.hero ?? (a.c < 0 && a.from < 0);   // (a level may say which alleys get the scanned models)
+    const z0 = a.from < 0 ? a.to : a.from, alen = a.to - a.from, hero = a.hero ?? (a.c < 0 && a.from < 0);
+    const at = a.point ?? ((o,t)=>[a.c+o,t]), localAngle=a.point ? Math.atan2(a.forward[0],a.forward[1]) : 0;   // (a level may say which alleys get the scanned models)
     const kinds = hero ? ['dumpsters', 'pallets', 'bins', 'boxes', 'dumpsters', 'pallets'] : ['dumpsters', 'boxes', 'pallets', 'bins', 'dumpsters', 'boxes'].sort(() => r() - 0.5);
     const stations = [8, 15.5, 22, 34, 42, 50];
     stations.forEach((d, i) => {
       if (d > alen - 5) return;
       const west = (i + ai) % 2 === 0, z = z0 + dir * (d + r.range(-0.8, 0.8));
-      alleyCluster(ctx, r, frame(a.c + (west ? -a.half : a.half), z, west ? PI / 2 : -PI / 2), 0, kinds[i], hero && i < 3);
+      const [wx,wz]=at(west?-a.half:a.half,z), heading=(west?PI/2:-PI/2)*(a.point?-1:1)+localAngle;
+      alleyCluster(ctx,r,frame(wx,wz,heading),0,kinds[i],hero&&i<3);
     });
     // steam grate and cables overhead
-    const gz = z0 + dir * 19, gx = a.c + r.range(-0.5, 0.5);
-    ctx.place(cached('ventGrate', A.ventGrate), gx, 0, gz, r.range(-0.1, 0.1)); ctx.steamVents.push({ x: gx, y: 0.05, z: gz });
-    for (let i = 0; i < 4; i++) { const z = z0 + dir * r.range(6, alen - 6), h = r.range(5.5, 10); ctx.wire(A.cable([a.c - a.half, h, z], [a.c + a.half, h + r.range(-1, 1), z + r.range(-3, 3)], r.range(0.3, 0.9), r.range(0.01, 0.02))); }
-    if (hero || ai === 1) ctx.model('utility_box_01', a.c - a.half + 0.13, 1.25, z0 + dir * 17.5, PI / 2, 1); // scanned switch box on the wall
+    if (alen>=24) {
+      const [gx,gz]=at(r.range(-.5,.5),z0+dir*19);
+      ctx.place(cached('ventGrate',A.ventGrate),gx,0,gz,localAngle+r.range(-.1,.1));
+      ctx.steamVents.push({x:gx,y:.05,z:gz});
+    }
+    if (alen>=13) for (let i=0;i<4;i++) {
+      const t=z0+dir*r.range(6,alen-6), h=r.range(5.5,10);
+      const [x0,z0a]=at(-a.half,t), [x1,z1]=at(a.half,t+r.range(-3,3));
+      ctx.wire(A.cable([x0,h,z0a],[x1,h+r.range(-1,1),z1],r.range(.3,.9),r.range(.01,.02)));
+    }
+    if ((hero||ai===1)&&alen>=20) {
+      const [x,z]=at(-a.half+.13,z0+dir*17.5);
+      ctx.model('utility_box_01',x,1.25,z,localAngle+(a.point?-PI/2:PI/2),1);
+    }
     if (hero) { // chain-link gate part-way down, one leaf standing open
       const z = z0 + dir * 28.5;
       ctx.place(cached('gate', () => A.gate(1.25)), a.c, 0, z, PI);
       ctx.circle(a.c - 2.42, z, 0.07, 0, 2.5); ctx.circle(a.c + 2.42, z, 0.07, 0, 2.5); ctx.box(a.c + 1.2, z, 2.36, 0.08, 0, 0, 2.3);
       ctx.place(cached('trolley', A.trolley), a.c + 1.5, 0, z0 + dir * 11.5, 0.5);
-    } else if (ai === 2) ctx.place(cached('trolley', A.trolley), a.c - 1.4, 0, z0 + dir * 26, 2.2);
-    for (let d = 3; d < alen - 2; d += r.range(1.5, 4)) { const x = a.c + r.pick([-1, 1]) * r.range(1.2, 2.35), z = z0 + dir * d; if (r.chance(0.25)) ctx.can(r, x, 0, z); else ctx.scrap(r, x, 0, z); if (r.chance(0.3)) ctx.leafDrift(r, x, 0, z, 3, 0.5, 0.8); }
+    } else if (ai === 2 && alen>=30) {
+      const [x,z]=at(-1.4,z0+dir*26);
+      ctx.place(cached('trolley',A.trolley),x,0,z,2.2+localAngle);
+    }
+    for (let d = 3; d < alen - 2; d += r.range(1.5, 4)) { const [x,z] = at(r.pick([-1,1])*r.range(1.2,2.35),z0+dir*d); if (r.chance(0.25)) ctx.can(r, x, 0, z); else ctx.scrap(r, x, 0, z); if (r.chance(0.3)) ctx.leafDrift(r, x, 0, z, 3, 0.5, 0.8); }
   });
 
   // ---- road closures where the streets leave the playable area ----------------------------------
   let cn = 0;
-  for (const s of L.streets) for (const sg of [-1, 1]) {
+  for (const s of L.streets.filter(s=>!s.point)) for (const sg of [-1, 1]) {
     const r = rng.fork('closure' + s.id + sg);
     const pl = L.playable, edge = s.axis === 'x' ? (sg > 0 ? pl.maxX + CLOSURE_OUT : pl.minX - CLOSURE_OUT) : (sg > 0 ? pl.maxZ + CLOSURE_OUT : pl.minZ - CLOSURE_OUT);
     if (sg > 0 ? s.to < edge - 1 : s.from > edge + 1) continue;   // (the street ends inside the level, at a cross street: no closure)
@@ -321,15 +360,22 @@ export async function create(G) {
   // (the road-works beacons stay one mesh: their lamps are recoloured by instance every frame)
   G.lod?.splitGroup(ctx.group, (m) => (m === ctx.beaconMesh ? null : 'detail'), 100);   // (within 100 m of their cell)
   // steam stacks over manholes in the roadway (steamstacks.js; fx draws their plumes)
-  const stacks = makeSteamStacks(G, ctx.group);
-  followSun(G, ctx.group);
+  const stacks = options.streamed ? null : makeSteamStacks(G,ctx.group);
+  if (!options.streamed) followSun(G,ctx.group);
   // (level.leanMirror) street furniture and litter are not drawn a second time for the road's mirror, except what is lit
   if (L.leanMirror) ctx.group.traverse((o) => { if (o.isMesh && !/lit|emissive|beacon|lamp|glow/i.test(o.name + ' ' + (o.material?.name || ''))) offMirror(G, o); });
   if (G.params.propstats) console.log('[props] ' + JSON.stringify(ctx.batch.perKey));
   if (G.params.propstats) console.log('[props] models ' + Object.values(ctx.models).map((m) => m.id + ':' + m.mats.length + 'x' + m.tris).join(' ') + ' leaves ' + ctx.leaves.length / 6 + ' scraps ' + ctx.scraps.length / 6 + ' tree0 ' + ctx.trees[0].tris() + ' [props] tris ' + Math.round(ctx.stats.tris) + ', meshes ' + ctx.group.children.length + ', trees ' + treeN + ', lights ' + (ctx.lights.length + ctx.beacons.length) + ', beacons ' + ctx.beacons.length);
   return {
     group: ctx.group, steamVents: ctx.steamVents, stacks,
+    streetKit: { furniture: F, trees: ctx.trees, materials: ctx.batch.custom },
     stats: { tris: Math.round(ctx.stats.tris), drawCalls: ctx.group.children.length, trees: treeN, beacons: ctx.beacons.length },
-    update(dt) { ctx.update(dt); stacks.update(dt); },
+    update(dt) { ctx.update(dt); stacks?.update(dt); },
   };
+}
+
+export async function create(G) {
+  const ctx = await makeContext(G), api = build(ctx);
+  api.buildCell = (world,target,options) => build(ctx.fork(world,target),{...options,streamed:true});
+  return api;
 }

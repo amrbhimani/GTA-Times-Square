@@ -142,3 +142,5 @@ Poly Haven: https://polyhaven.com/license · ambientCG: https://docs.ambientcg.c
 | turn_r180 | 69_14 frames 905-1160 at 120 Hz |
 | turn_r90 | 69_14 frames 440-600 at 120 Hz, mirrored |
 | turn_l180 | 69_14 frames 905-1160 at 120 Hz, mirrored |
+
+The browser map also uses NYC Open Data [Borough Boundaries](https://data.cityofnewyork.us/d/gthc-hcne) and [2020 Neighborhood Tabulation Areas](https://data.cityofnewyork.us/d/9nt8-h7nd), alongside Building Footprints, CSCL and planimetric parks. The browser island import records its queries in `tools/citydata/manhattan.py` and SHA-256 digests in `tools/citydata/manhattan.lock.json`.

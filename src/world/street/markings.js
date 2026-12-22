@@ -39,14 +39,16 @@ export function paintStrip(buf, ax, az, bx, bz, w, wear = 0.06, cell = 0.9, y = 
 }
 
 // A point on a street: along-coordinate t, lateral offset o -> world [x, z].
-export const onStreet = (s, t, o) => (s.axis === 'x' ? [t, s.c + o] : [s.c + o, t]);
+export const onStreet = (s, t, o) => (s.point ? s.point(t,o) : s.axis === 'x' ? [t, s.c + o] : [s.c + o, t]);
+export const streetForward = s => s.forward ?? (s.axis === 'x' ? [1,0] : [0,1]);
+export const streetLateral = s => s.lateral ?? (s.axis === 'x' ? [0,1] : [1,0]);
 // Travel direction (+1 / -1 along the street axis) of a lane at lateral offset o.
 // Which way traffic in the lane at offset o travels along the street's axis (+1 or -1). A one-way street says so itself.
 export const travelSign = (s, o) => s.oneway || (s.axis === 'x' ? (o > 0 ? 1 : -1) : (o > 0 ? -1 : 1));
 
 function arrow(buf, s, t, o, sign, kind) {
   // local frame: forward f, left l
-  const f = s.axis === 'x' ? [sign, 0] : [0, sign], l = [f[1], -f[0]];
+  const f = streetForward(s).map(v=>v*sign), l = [f[1], -f[0]];
   const [cx, cz] = onStreet(s, t, o);
   const P = (u, v) => [cx + l[0] * u + f[0] * v, cz + l[1] * u + f[1] * v];
   const seg = (u0, v0, u1, v1, w) => { const a = P(u0, v0), b = P(u1, v1); paintStrip(buf, a[0], a[1], b[0], b[1], w, 0.1, 0.45, Y + 0.001); };
@@ -114,7 +116,7 @@ export function buildMarkings(G, B, L) {
       const atA = r.a0 !== s.from, atB = r.b0 !== s.to;           // is there an intersection at this end
       const a = atA ? r.a0 + CW_OUT + 1.15 : r.a0, b = atB ? r.b0 - CW_OUT - 1.15 : r.b0;
       // centre: double yellow (a one-way street has none)
-      if (!s.oneway) for (const o of [-0.115, 0.115]) { const p = onStreet(s, a, o), q = onStreet(s, b, o); paintStrip(yellow, p[0], p[1], q[0], q[1], 0.11, 0.05, 1.2); }
+      if (!s.oneway && (!s.point || b > a)) for (const o of [-0.115, 0.115]) { const p = onStreet(s, a, o), q = onStreet(s, b, o); paintStrip(yellow, p[0], p[1], q[0], q[1], 0.11, 0.05, 1.2); }
       // lane dashes between same-direction lanes
       const lanes = s.lanes.slice().sort((x, y) => x - y);
       for (let i = 0; i < lanes.length - 1; i++) {
@@ -135,6 +137,7 @@ export function buildMarkings(G, B, L) {
           }
         }
         for (const [x0, x1] of spans) {
+          if (s.point && x1 <= x0) continue;
           const p = onStreet(s, x0, sd * edge), q = onStreet(s, x1, sd * edge);
           paintStrip(white, p[0], p[1], q[0], q[1], 0.1, 0.09, 1.2);
           const nb = Math.max(1, Math.round((x1 - x0) / 6.2));
@@ -147,7 +150,7 @@ export function buildMarkings(G, B, L) {
       }
       // intersection ends: crosswalk, stop bar, arrows
       for (const end of [0, 1]) {
-        if (!(end ? atB : atA)) continue;
+        if (!(end ? atB : atA) || (s.point && r.b0-r.a0 < 10)) continue;
         const dir = end ? -1 : 1, k = end ? r.b0 : r.a0;         // dir points from the intersection into the run
         const terminal = landmark && (s.axis === 'x'
           ? s.c === landmark.z && Math.abs(k-landmark.x) <= landmark.halfX+.1
@@ -179,7 +182,7 @@ export function buildMarkings(G, B, L) {
           paintStrip(white, p[0], p[1], q[0], q[1], 0.3, 0.2, 1.6);
         }
         stops.push({ street: s, t: tb, sign: -dir, lanes: os });
-        if (s.major) {
+        if (s.major && (!s.point || r.b0-r.a0 >= 28)) {
           const ta = tb + dir * 11.5; // arrow base, pointing toward the intersection
           // left-turn arrow in the lane furthest left of the direction of travel, right-turn arrow in the one furthest right
           const rs = s.oneway ? (s.axis === 'x' ? -dir : dir) : 0;
