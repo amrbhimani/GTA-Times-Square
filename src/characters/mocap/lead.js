@@ -28,12 +28,12 @@ const _x = new THREE.Vector3(1, 0, 0), _q = new THREE.Quaternion(), _q2 = new TH
 const JUMP_IN = 0.05;          // s, blend into a fall from a ledge
 const JUMP_OUT_STAND = 0.25;   // s at the end of a standing landing over which the clip is let go. DESIGN
 const JUMP_OUT_RUN = 0.45;     // the share of a running landing over which it is. DESIGN
-const JUMP_LAND_PHASE = 0.5; // left push, right touchdown
+const JUMP_LAND_PHASE = 0.95;    // the leap off the left foot lands on both and runs on over the left: a hair before its touch-down (phase 0)
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 function newState(s, g) {
   return {
-    idleT: s.seed * 2.3, still: 0, tr: null, legYaw: 0, back: 0, standYaw: g ? g.rotation.y : 0, yawOff: 0, tilt: .04,
+    idleT: s.seed * 2.3, still: 0, tr: null, legYaw: 0, back: 0, standYaw: g ? g.rotation.y : 0, yawOff: 0,
     jumpW: 0, jumpPh: null, jumpClip: null, jumpX: 0, jumpMirror: false, cw: [1, 1],
     feet: [0, 1].map(() => ({ pin: 0, lock: false, wx: 0, wz: 0, ox: 0, oz: 0, step: -1, sx: 0, sz: 0, tx: 0, tz: 0 })), lead: 0,
     // Secondary weight/inertia springs (GTA V flexibility layer)
@@ -183,7 +183,7 @@ export function leadPose(ch, s, b, ctx) {
   // ---- write the bones ----
   for (let k = 0; k < NB; k++) b[BONES[k]].quaternion.fromArray(pL.q, k * 4);
   b.hips.position.fromArray(pL.p);
-  alignTorso(M, b, dt, v, holdW, ctx.guardW || 0);
+  steadyTorso(b, holdW * (1 - M.jumpW), (ctx.guardW || 0) * (1 - M.jumpW));
   const sprint = Math.max(0, v - fastest.speed) * (1 - holdW) * (1 - M.jumpW);
   if (sprint > 0) {
     const sFac = clamp(sprint, 0, 1.3);
@@ -227,45 +227,21 @@ export function leadPose(ch, s, b, ctx) {
 }
 const _turnR = [0, 0, 0];
 
-// Retarget forward pitch in character space. A local offset at each vertebra
-// would stack on the pitch already in the pelvis and arch the lower back.
-// Keep the clip's shoulder rotation, side bend and a small amount of stride motion.
+// Holds the trunk near upright while he aims or guards. The clips carry their own posture (tools/mocap/lib/posture.mjs);
+// aiming, the chest comes from the idle while the hips are the gait's, so the pitch of the two is brought together here.
 const _qc = new THREE.Quaternion(), _qn = new THREE.Quaternion(), _ax = new THREE.Vector3(), _fw = new THREE.Vector3();
 const CHAIN = ['hips', 'spine1', 'spine2', 'spine3'];
 const TORSO = ['spine1', 'spine2', 'spine3', 'neck'];
-function alignTorso(M, b, dt, v, hold, guard) {
-  const pace = .04 + .025 * sstep(0, 1.5, v) + .165 * sstep(1.5, 6, v);
-  const target = pace * (1 - hold) + .04 * hold + .045 * guard;
-  M.tilt += (target - M.tilt) * (1 - Math.exp(-dt * 10));
-  const weight = (1 - M.jumpW) * Math.max(sstep(0, .28, v), M.tr?.w || 0, hold);
+function steadyTorso(b, hold, guard) {
+  const weight = hold * (1 - guard) + guard, tilt = .04 + .045 * guard;
   if (weight < .001) return;
-  // Rotate around the line through the two hip sockets. Undo that rotation
-  // on each thigh so the world-space legs keep the original stride.
-  const pelvis = b.hips.quaternion;
-  _fw.set(0, 1, 0).applyQuaternion(pelvis);
-  const excess = Math.atan2(_fw.z, _fw.y) - M.tilt;
-  const angle = clamp(-.72 * excess, -.22, .22) * weight * sstep(0, .65, v);
-  const pivot = b.thighL.position;
-  b.hips.position.add(_fw.copy(pivot).applyQuaternion(pelvis));
-  pelvis.multiply(_q.setFromAxisAngle(_x, angle));
-  b.hips.position.sub(_fw.copy(pivot).applyQuaternion(pelvis));
-  _q.invert();
-  b.thighL.quaternion.premultiply(_q);
-  b.thighR.quaternion.premultiply(_q);
-  b.spine1.quaternion.premultiply(_q);
-
-  _qc.copy(pelvis);
+  _qc.copy(b.hips.quaternion);
   for (const name of TORSO) {
     const joint = b[name].quaternion;
     _fw.set(0, 1, 0).applyQuaternion(_qn.copy(_qc).multiply(joint));
-    const pitch = Math.atan2(_fw.z, _fw.y);
-    const goal = name === 'neck' ? .045 + .32 * M.tilt : M.tilt;
-    const delta = pitch - goal;
-    // Preserve organic lumbar/thoracic flex & bounce while keeping chest balanced over pelvis
-    const keep = name === 'spine3' ? .14 : name === 'neck' ? .18 : .30;
-    const correction = (keep * delta + (1 - keep) * .035 * Math.tanh(delta * 4) - delta) * weight;
+    const goal = name === 'neck' ? .045 + .32 * tilt : tilt;
     _ax.copy(_x).applyQuaternion(_q2.copy(_qc).invert());
-    joint.premultiply(_q.setFromAxisAngle(_ax, correction));
+    joint.premultiply(_q.setFromAxisAngle(_ax, (goal - Math.atan2(_fw.z, _fw.y)) * weight));
     _qc.multiply(joint);
   }
 }

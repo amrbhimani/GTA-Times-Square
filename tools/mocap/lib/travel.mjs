@@ -37,6 +37,9 @@ export function footCal(feet) {
   return calCache.get(key);
 }
 
+// the subject standing still: the frames his feet are calibrated on, as captured
+export const standing = (feet) => sample(feet.trial, feet.from, feet.to, 0).frames;
+
 // frames [from, to] of a trial on the rig, turned by -yaw about the vertical (so a travel along `yaw` runs along +Z),
 // positions relative to the first frame's hip mid-point on the ground plane, heights absolute, lengths in rig metres
 function sample(trial, from, to, yaw) {

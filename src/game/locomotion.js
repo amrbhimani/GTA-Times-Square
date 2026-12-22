@@ -35,7 +35,7 @@ const TURN_MAX = 9.5;      // rad/s
 // ---- the jump ------------------------------------------------------------------------------------------------------
 // Authored timing and root distances from tools/mocap/lib/balance.mjs.
 export const GRAVITY = 9.81;
-export const JUMP_RUN_FROM = 2.2;   // m/s from which it is the leap. DESIGN: between the walk and the jog
+export const JUMP_RUN_FROM = 0.9;   // m/s from which it is the leap off one foot. DESIGN: a walk under way; below it he is all but standing
 export const JUMP = {
   // Stationary jumps have no horizontal impulse. A moving jump carries entry velocity.
   stand: { clip: 'jump_stand', pre: 17 / 60, flight: .5, travel: 0, land: 29 / 60, still: .16 },

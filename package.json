@@ -16,7 +16,6 @@
     "godot:export": "node tools/godot-export/run.mjs",
     "cars:build": "blender -b --factory-startup --python tools/cars/blender/export.py -- --car taxi",
     "cars:anim": "blender -b --factory-startup --python tools/mocap/blender_car_entry.py",
-    "loco:anim": "blender -b --factory-startup --python tools/mocap/blender_locomotion.py",
     "godot:build": "godot --headless --path godot --script res://tools/build_world.gd",
     "godot:export:check": "node tools/godot-export/check.mjs",
     "mocap:fetch": "node tools/mocap/fetch.mjs",

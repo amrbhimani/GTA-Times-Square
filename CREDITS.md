@@ -123,11 +123,10 @@ Poly Haven: https://polyhaven.com/license · ambientCG: https://docs.ambientcg.c
 
 **Software:** three.js (MIT), Vite (MIT), Jolt Physics (MIT), Socket.IO (MIT), node-qrcode (MIT).
 
-**Motion capture (the lead's idle, walk, jog, run, starts, stops, turns and jumps):** the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/), official ASF/AMC files from http://mocap.cs.cmu.edu/subjects/, retargeted to the game's skeleton into `src/characters/mocap/clips.json` (344 KB). The runs' arm carriage and the jumps' arms and chest lean are modified at bake time (`tools/mocap/lib/upper.mjs`; tools/mocap/README.md, "Arms and trunk"). The loops, starts, stops and jumps are baked by `tools/mocap` (`pnpm mocap:bake`) from files pinned by SHA-256 in `tools/mocap/lock.json`; the idle and the turns come from the original bake, kept in `tools/mocap/legacy/clips.json`. The trials were chosen with the help of a set of BVH conversions of the same database (by Bruce Hahne); the game reads CMU's own files, not the conversions. Not public domain. Terms as stated on the site (read 19 Nov 2026): "This dataset of motions is free for all uses." "This data is free for use in research projects. You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form." FAQ: "The motion capture data may be copied, modified, or redistributed without permission." Acknowledgement the site asks for: *The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.*
+**Motion capture (the lead's walk, jog, run, starts, stops, turns and running jump):** the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/), official ASF/AMC files from http://mocap.cs.cmu.edu/subjects/, retargeted to the game's skeleton into `src/characters/mocap/clips.json` (370 KB). Every clip's posture (trunk pitch, arm carriage, hip and chest sway) is modified at bake time (`tools/mocap/lib/posture.mjs`; tools/mocap/README.md, "Posture"). The idle and the standing jump are not captured: they are authored in this repository (`tools/mocap/lib/balance.mjs`). The loops, starts, stops and running jump are baked by `tools/mocap` (`pnpm mocap:bake`) from files pinned by SHA-256 in `tools/mocap/lock.json`; the turns come from the original bake, kept in `tools/mocap/legacy/clips.json`. The trials were chosen with the help of a set of BVH conversions of the same database (by Bruce Hahne); the game reads CMU's own files, not the conversions. Not public domain. Terms as stated on the site (read 19 Nov 2026): "This dataset of motions is free for all uses." "This data is free for use in research projects. You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form." FAQ: "The motion capture data may be copied, modified, or redistributed without permission." Acknowledgement the site asks for: *The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.*
 
 | Game clip | CMU trial and frames (120 Hz) |
 |---|---|
-| idle | 139_02 frames 320-912 at 120 Hz |
 | walk_slow | 35_05 frames 64-201 at 120 Hz |
 | walk | 39_14 frames 149-275 at 120 Hz |
 | jog | 09_02 frames 7-97 at 120 Hz |
@@ -136,7 +135,6 @@ Poly Haven: https://polyhaven.com/license · ambientCG: https://docs.ambientcg.c
 | stop_walk | 16_33 frames 0-284 at 120 Hz |
 | start_run | 127_03 frames 100-331 at 120 Hz |
 | stop_run | 104_56 frames 10-300 at 120 Hz |
-| jump_stand | 105_39 frames 136-320 at 120 Hz |
 | jump_run | 127_25 frames 40-164 at 120 Hz (and mirrored) |
 | turn_l90 | 69_14 frames 440-600 at 120 Hz |
 | turn_r180 | 69_14 frames 905-1160 at 120 Hz |

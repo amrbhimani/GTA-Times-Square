@@ -11,17 +11,16 @@ import crypto from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { Quaternion, Vector3 } from 'three';
 import { P, readJSON } from './lib/paths.mjs';
-import { idle, stride, verticalJump, runningJump } from './lib/balance.mjs';
+import { idle, verticalJump } from './lib/balance.mjs';
+import { setPosture, calibrateJump } from './lib/posture.mjs';
 import { BONES, NB } from './lib/rig.mjs';
 import { bakeLoop } from './lib/loop.mjs';
-import { bakeMove, bakeJump, footCal, FPS } from './lib/travel.mjs';
+import { bakeMove, bakeJump, footCal, standing, FPS } from './lib/travel.mjs';
 import { kinematics, heelStrikes, measure, REFERENCE } from './lib/gait.mjs';
-import { armCarriage, jumpBank, jumpArms, JUMP_FWD, JUMP_BACK, JUMP_OUT, JUMP_FORE_SIDE, JUMP_BANK_KEEP, ARM_CARRIAGE } from './lib/upper.mjs';
 
 const { values: opt } = parseArgs({ options: { check: { type: 'boolean', default: false } } });
 const recipe = readJSON(P.recipe), legacy = readJSON(P.legacy);
 const lock = readJSON(P.lock);
-const authoredLoco = fs.existsSync(P.authoredLoco) ? readJSON(P.authoredLoco) : null;
 const LEGACY_BONES = legacy.bones.join();
 if (LEGACY_BONES !== BONES.join()) throw new Error(`legacy/clips.json bones (${LEGACY_BONES}) differ from the rig's (${BONES.join()})`);
 
@@ -45,25 +44,25 @@ function encodeRoot(c) {
   return b64(root);
 }
 const encodeMove = (c, src) => ({ ...encodePose(c, src), root: encodeRoot(c), phase: c.phase.map((x) => r(x, 3)), speedCurve: c.speed.map((x) => r(x, 2)), turn: 0 });
-const encodeJump = (c, src) => ({ ...encodePose(c, src), root: encodeRoot(c), speedCurve: c.speed.map((x) => r(x, 2)), take: c.take, land: c.land, tuck: c.tuck.map((x) => r(x, 2)) });
+const encodeJump = (c, src) => ({ ...encodePose(c, src), root: encodeRoot(c), speedCurve: c.speed.map((x) => r(x, 2)), take: c.take, land: c.land, tuck: c.tuck.map((x) => r(x, 3)) });
 
-const clips = {}, report = [], moves = [], jumps = [], arms = [];
-// the upper-body treatment recipe.json names for a clip (lib/upper.mjs), applied to its finished frames
-const UPPER = ['carriage', 'jump'];
-function shapeUpper(e, c) {
-  if (e.upper === undefined) return;
-  if (!UPPER.includes(e.upper)) throw new Error(`${e.name}: upper "${e.upper}" is not a treatment (${UPPER.join(', ')})`);
-  if (e.upper === 'jump' && e.kind !== 'jump') throw new Error(`${e.name}: upper "jump" is for jump clips`);
-  if (e.upper === 'carriage' && e.kind === 'jump') throw new Error(`${e.name}: upper "carriage" is for loops, starts and stops`);
-  arms.push({ name: e.name, kind: e.upper, ...(e.upper === 'carriage' ? armCarriage(c.frames, e.kind === 'loop', FPS) : { bank: jumpBank(c.frames), jump: jumpArms(c.frames, e.name, FPS) }) });
+// a turn on the spot from the original bake, decoded and given the other clips' posture (its timing and root are kept)
+function posedLegacy(name, clip) {
+  const view = (b64s, T) => { const u = Uint8Array.from(Buffer.from(b64s, 'base64')); return new T(u.buffer); };
+  const q = view(clip.q, Int16Array), p = view(clip.p, Int16Array), frames = [];
+  for (let k = 0; k < clip.n; k++) frames.push({ q: Array.from({ length: NB }, (_, b) => new Quaternion().fromArray(q, (k * NB + b) * 4).normalize()), hips: new Vector3().fromArray(p, k * 3).multiplyScalar(0.001) });
+  const c = { name, kind: clip.kind, n: clip.n, dur: clip.dur, frames, contacts: [...view(clip.c, Uint8Array)], speed: 0 };
+  setPosture(c, { cyclic: false, fps: (clip.n - 1) / clip.dur, turning: true });
+  return { ...clip, ...encodePose(c, clip.src) };
 }
+
+const clips = {}, report = [], moves = [], jumps = [];
 for (const e of recipe.clips) {
   if (clips[e.name]) throw new Error(`recipe.json lists ${e.name} twice`);
   if (e.authored) {
     const src = 'Authored on the lead rig (tools/mocap/lib/balance.mjs)';
     if (e.name === 'idle') clips[e.name] = encodePose(idle(FPS), src);
     else if (e.name === 'jump_stand') clips[e.name] = encodeJump(verticalJump(), src);
-    else if (e.name === 'jump_run' || e.name === 'jump_run_m') clips[e.name] = encodeJump(runningJump(e.mirror), src);
     else throw new Error('Unknown authored track ' + e.name);
     const clip = clips[e.name];
     if (clip.kind === 'jump') {
@@ -74,28 +73,7 @@ for (const e of recipe.clips) {
   }
   if (e.legacy) {
     if (!legacy.clips[e.name]) throw new Error(`recipe.json takes ${e.name} from legacy/clips.json, which has no such clip`);
-    clips[e.name] = legacy.clips[e.name];
-    continue;
-  }
-  if (e.blender) {
-    if (!authoredLoco?.clips?.[e.name]) throw new Error(`recipe.json takes ${e.name} from authored_loco.json; run pnpm loco:anim`);
-    const bc = authoredLoco.clips[e.name], src = 'Authored in Blender 5.3 (tools/mocap/blender_locomotion.py)';
-    const frames = [];
-    for (let k = 0; k < bc.n; k++) {
-      const q = [];
-      for (let b = 0; b < NB; b++) { const v = bc.q[k * NB + b]; q.push(new Quaternion(v[0], v[1], v[2], v[3])); }
-      frames.push({ q, hips: new Vector3(bc.p[k][0], bc.p[k][1], bc.p[k][2]) });
-    }
-    if (bc.kind === 'move') {
-      const c = { name: e.name, kind: 'move', n: bc.n, dur: bc.dur, frames, contacts: bc.c, rootZ: bc.rootZ, speed: bc.speedCurve, phase: bc.phase };
-      clips[e.name] = encodeMove(c, src); moves.push({ src, ...c });
-    } else {
-      const c = { name: e.name, kind: 'loop', n: bc.n, dur: bc.dur, speed: bc.speed, rStrike: bc.rStrike, frames, contacts: bc.c };
-      clips[e.name] = encodeLoop(c, src);
-      const K = kinematics(c.frames.concat(c.frames));
-      const hs = [0, 1].map((s) => { const f = heelStrikes(K, s, c.n / 2).find((i) => i <= c.n); return f != null ? f % c.n : 0; });
-      report.push({ name: e.name, src, contacts: c.contacts, footFix: null, seamDeg: 0, ...measure(K, 0, c.n, c.n / c.dur, c.speed, hs) });
-    }
+    clips[e.name] = posedLegacy(e.name, legacy.clips[e.name]);
     continue;
   }
   for (const trial of [e.trial, e.feet && e.feet.trial].filter(Boolean)) {
@@ -104,12 +82,11 @@ for (const e of recipe.clips) {
     }
   }
   const src = `CMU ${e.trial} frames ${e.from}-${e.to} at 120 Hz${e.mirror ? ', mirrored' : ''}`;
-  if (e.kind === 'move') { const c = bakeMove(e); shapeUpper(e, c); if (!e.rawUpper) stride(c); clips[e.name] = encodeMove(c, src); moves.push({ src, ...c }); continue; }
-  if (e.kind === 'jump') { const c = bakeJump(e); shapeUpper(e, c); clips[e.name] = encodeJump(c, src); jumps.push({ src, ...c }); continue; }
+  if (e.kind === 'move') { const c = bakeMove(e); setPosture(c, { cyclic: false, fps: FPS }); clips[e.name] = encodeMove(c, src); moves.push({ src, ...c }); continue; }
+  if (e.kind === 'jump') { const c = bakeJump(e); calibrateJump(c, standing(e.feet), FPS); clips[e.name] = encodeJump(c, src); jumps.push({ src, ...c }); continue; }
   if (e.kind !== 'loop') throw new Error(`${e.name}: kind ${e.kind} is not baked (loop, move, jump); take it from legacy/clips.json`);
   const c = bakeLoop(e, e.feet ? footCal(e.feet) : null);
-  shapeUpper(e, c);
-  stride(c);
+  setPosture(c, { cyclic: true, fps: FPS });
   clips[e.name] = encodeLoop(c, src);
   const K = kinematics(c.frames.concat(c.frames));
   const hs = [0, 1].map((s) => heelStrikes(K, s, c.n / 2).find((i) => i < c.n));
@@ -144,11 +121,6 @@ for (const j of jumps) {
   console.log(`  ${j.name.padEnd(10)} ${j.src}`);
   console.log(`    gather ${(j.take / FPS).toFixed(3)} s over ${j.rootZ[j.take].toFixed(2)} m  flight ${j.flight.toFixed(3)} s (rise ${j.apex.toFixed(2)} m, lift-off ${(9.81 * j.flight / 2).toFixed(2)} m/s, ${j.travel.toFixed(2)} m at ${(j.travel / j.flight).toFixed(2)} m/s)  landing ${((j.n - 1 - j.land) / FPS).toFixed(3)} s over ${(j.rootZ[j.n - 1] - j.rootZ[j.land]).toFixed(2)} m  run-in ${j.runIn.toFixed(2)} m/s  soles clear ${Math.max(...j.tuck).toFixed(2)} m above the arc at most`);
   console.log(`    feet leave at frames L ${j.footOff[0]} R ${j.footOff[1]} (take-off ${j.take}), land at L ${j.footOn[0]} R ${j.footOn[1]} (landing ${j.land})  hips ${j.frames[0].hips.y.toFixed(2)} > ${Math.min(...j.frames.slice(0, j.take).map((f) => f.hips.y)).toFixed(2)} > ${j.frames[j.take].hips.y.toFixed(2)} at take-off, ${j.frames[j.land].hips.y.toFixed(2)} at landing > ${Math.min(...j.frames.slice(j.land).map((f) => f.hips.y)).toFixed(2)} > ${j.frames[j.n - 1].hips.y.toFixed(2)}`);
-}
-if (arms.length) console.log(`upper-body treatments (lib/upper.mjs): carriage = upper arm out from straight down seen from behind, set to ${(ARM_CARRIAGE * 180 / Math.PI).toFixed(0)} deg; jump = chest lean x ${JUMP_BANK_KEEP}, arms raised ahead/behind/out eased into ${JUMP_FWD[1]}/${JUMP_BACK[1]}/${JUMP_OUT[1]} deg (knees ${JUMP_FWD[0]}/${JUMP_BACK[0]}/${JUMP_OUT[0]}), forearms pointing sideways raised at most ${JUMP_FORE_SIDE[1]} (knee ${JUMP_FORE_SIDE[0]})`);
-for (const a of arms) {
-  if (a.kind === 'carriage') console.log(`  ${a.name.padEnd(10)} carriage L ${a.before[0].toFixed(1)} R ${a.before[1].toFixed(1)} -> L ${a.after[0].toFixed(1)} R ${a.after[1].toFixed(1)} deg`);
-  else console.log(`  ${a.name.padEnd(10)} chest lean at most ${a.bank.before.toFixed(0)} -> ${a.bank.after.toFixed(0)} deg, arms highest raised L ${a.jump[0].raise[0].toFixed(0)} R ${a.jump[1].raise[0].toFixed(0)} -> L ${a.jump[0].raise[1].toFixed(0)} R ${a.jump[1].raise[1].toFixed(0)} deg, furthest out L ${a.jump[0].out[0].toFixed(0)} R ${a.jump[1].out[0].toFixed(0)} -> L ${a.jump[0].out[1].toFixed(0)} R ${a.jump[1].out[1].toFixed(0)} deg, sideways forearms raised L ${a.jump[0].fore[0].toFixed(0)} R ${a.jump[1].fore[0].toFixed(0)} -> L ${a.jump[0].fore[1].toFixed(0)} R ${a.jump[1].fore[1].toFixed(0)} deg`);
 }
 if (opt.check) {
   const cur = fs.readFileSync(P.out, 'utf8');

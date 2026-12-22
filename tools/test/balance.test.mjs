@@ -5,6 +5,7 @@ import { Group, Vector3 } from 'three';
 import { makeRig } from '../../src/characters/rig.js';
 import { animate, makeAnimState, PUNCH_HIT } from '../../src/characters/anim.js';
 import { CLIPS } from '../../src/characters/mocap/index.js';
+import { WEAPONS } from '../../src/game/weapons.js';
 import { PACE, steer, stopRemaining, GRAVITY, JUMP, jumpSpeed, jumpTakeoff, jumpTuck } from '../../src/game/locomotion.js';
 
 function actor() {
@@ -61,10 +62,11 @@ test('a jump in place loads, lifts both shoes with the arc and absorbs touchdown
   assert.ok(Math.abs(point(ch, 'hips').y - rest) < .005);
 });
 
-test('the running leap pushes off one foot and catches on the other, either way round', () => {
-  for (const [clip, push, catchFoot] of [[CLIPS.jump_run, 1, 2], [CLIPS.jump_run_m, 2, 1]]) {
-    assert.equal(clip.c[clip.take], push);
-    assert.equal(clip.c[clip.land], catchFoot);
+test('the running leap pushes off one foot, lands on both and runs on over the push foot, either way round', () => {
+  for (const [clip, push] of [[CLIPS.jump_run, 1], [CLIPS.jump_run_m, 2]]) {
+    assert.equal(clip.c[clip.take - 1], push);
+    assert.equal(clip.c[clip.land], 3);
+    assert.equal(clip.c[clip.n - 1], push);
     assert.ok(clip.c.slice(clip.take + 1, clip.land).every(c => c === 0));
   }
 });
@@ -137,3 +139,7 @@ for (const fps of [30, 60, 120]) {
     }
   });
 }
+
+test("the punch's fist arrives when the fists' blow lands", () => {
+  assert.equal(PUNCH_HIT, WEAPONS.find((w) => w.id === 'fists').hitAt);
+});

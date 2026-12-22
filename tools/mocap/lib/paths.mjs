@@ -10,7 +10,6 @@ export const P = {
   lock: path.join(HERE, '..', 'lock.json'),
   recipe: path.join(HERE, '..', 'recipe.json'),
   legacy: path.join(HERE, '..', 'legacy', 'clips.json'),
-  authoredLoco: path.join(HERE, '..', 'authored_loco.json'),
   cache: path.join(HERE, '..', 'cache'),
   out: path.join(ROOT, 'src/characters/mocap/clips.json'),
 };

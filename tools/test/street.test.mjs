@@ -80,7 +80,8 @@ test('jump heights and foot clearance match the authored flights under real grav
     assert.ok(jumpTuck(kind, 0.5) >= 0, `${kind}: the soles are never below the root`);
   }
   assert.ok(jumpTuck('run', 0.5) > 0.2, 'the leap draws the feet up');
-  assert.equal(jumpKind(PACE.walk), 'stand');
+  assert.equal(jumpKind(0.5), 'stand');
+  assert.equal(jumpKind(PACE.walk), 'run', 'walking, he goes off one foot and keeps his way');
   assert.equal(jumpKind(PACE.jog), 'run');
 });
 test('a wall stops the gait, a slide follows the tangent and a push cannot boost pace', () => {

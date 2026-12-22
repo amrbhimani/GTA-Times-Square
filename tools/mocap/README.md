@@ -25,9 +25,7 @@ After a bake, run `pnpm godot:export -- --only=mocap` so the Godot port gets the
 - `sources.json` lists each CMU trial used, with the database's own description, and the base URL.
 - `lock.json` holds the SHA-256 and size of each fetched file.
 - `recipe.json` lists each clip in output order. Motion capture entries name the trial and range at 120 Hz.
-- `lib/balance.mjs` builds the authored idle, standing jump and both running leaps directly on the playable skeleton.
-  Its stride pass follows measured heel contacts through loops, starts and stops. It layers clavicle rotation,
-  shoulder swing, elbow lag and wrist motion over the capture after the carriage pass. Foot tracks stay unchanged.
+- `lib/balance.mjs` builds the authored idle and standing jump directly on the playable skeleton.
   The leg solver uses the rest lengths and projects the knee toward the toes. It rejects unreachable ankle targets.
   The idle samples eight seconds of breathing and weight transfer at 30 Hz. Jump keys use 60 Hz.
 - `legacy/clips.json` supplies the four turns on the spot.
@@ -40,8 +38,7 @@ After a bake, run `pnpm godot:export -- --only=mocap` so the Godot port gets the
 - `lib/travel.mjs` bakes the clips that travel: a start or a stop (`move`: the root is the hips' smoothed path, with the
   clip's own speed at every frame) and a jump (`jump`: the frames he leaves the ground and lands at, the root with the
   ballistic arc taken out of the hips so the game can add its own, and how far the soles are drawn up in the air).
-- `lib/upper.mjs` holds the upper-body treatments a clip can name in `recipe.json` (`upper`): `carriage` for the runs'
-  arms and `jump` for the jumps' arms and chest ("Arms and trunk" below).
+- `lib/posture.mjs` gives every captured and legacy clip one posture ("Posture" below).
 - `lib/gait.mjs` holds the gait measures. They use the same definitions as the in-game GAIT report
   (`godot/scripts/characters/character_test.gd`), with heel strikes found by Zeni et al. (2008).
 
@@ -144,11 +141,35 @@ Still outside the reference: the knee peak, the thigh arc and the planted knee. 
 more knee bend than Perry & Burnfield's values (table above), so meeting these needs either a correction at bake time
 or another source of motion.
 
+## Posture (21 Dec 2026)
+
+A capture's joint angles are measured from its subject's own calibration pose, and those disagree: subject 39's upright
+walk reads as a pelvis pitched 17 degrees forward under a chest pitched 3 back, a hollow back with the chest and the seat
+pushed out. `lib/posture.mjs` replaces each bone's steady angle with one posture for all clips, by speed, and keeps the
+capture's motion about it, scaled where the pelvis lists, turns or sways more than its limits. The legs are solved again to
+the captured feet, so contacts, speeds and distances are unchanged, and the hips are raised as far as the legs allow.
+The posture values are DESIGN, set against footage the user supplied for how level a man's hips stay and how upright he
+walks; only broad measures were read from it (step rate, about 2.5 to 3 cm of hip sway), no motion was taken.
+
+From 18 to 21 Dec the four loops came from the Quaternius library, retargeted in Blender. That bake tipped the pelvis 20 to
+42 degrees forward, and the jog's planted feet moved at 7.4 m/s under a body moving at 3.45, so the foot lock stretched the
+legs. The loops are CMU's again. Measured in the browser game's own animation code (pelvis and chest pitch are means):
+
+| | Walk before | Walk now | Jog before | Jog now | Sprint before | Sprint now |
+|---|---|---|---|---|---|---|
+| Pelvis pitched forward | 8.1 | 2.0 | 12.6 | 6.0 | 29.6 | 10.8 |
+| Chest pitched forward | 5.1 | 7.1 | 11.4 | 12.1 | 15.1 | 18.1 |
+| Hips side to side | 5.6 cm | 2.0 cm | 2.7 cm | 2.3 cm | 2.7 cm | 2.1 cm |
+| Shoulder turn, peak to peak | 14.0 | 7.3 | 83.3 | 13.9 | 60.4 | 13.8 |
+
+`tools/test/posture.test.mjs` holds the clips to this.
+
 ## Standing and jumping
 
-Both engines use the same authored clips. The controller owns horizontal momentum and gravity. A jump from rest
-stays in place. Walking carries speed through a two-foot jump, with an earlier return to the stride on landing.
-At 2.2 m/s and above the takeoff foot follows gait phase and the opposite foot catches the landing.
+The standing jump is authored; the leap is CMU 127_25 again, its subject's stance calibrated out, its side lean cut to 0.4
+and its arm swing to 0.6 (`calibrateJump`). The controller owns horizontal momentum and gravity. A jump from rest
+stays in place. From 0.9 m/s, so from a walk as well, it is the leap: the take-off foot follows the gait phase, both feet
+land and he runs on over the take-off foot. (Godot still starts the leap at 2.2 m/s.)
 The jump track supplies the pose and the lower sole’s clearance above the ballistic arc.
 
 Run `node --test tools/test/balance.test.mjs` for the decoded idle and jump checks. To inspect side views and
@@ -161,7 +182,7 @@ godot --path godot --fixed-fps 60 --resolution 450x600 res://scenes/character_te
 ## Running, starts, stops and jumps (13 Dec 2026)
 
 The notes below describe the original capture experiments. The jump measurements and arm adjustments for
-CMU 105_39 and 127_25 refer to those earlier clips. See “Standing and jumping” above for the current implementation.
+CMU 105_39 and 127_25 refer to those earlier clips. See “Posture” and “Standing and jumping” above for the current implementation.
 
 The jog, run, sprint, starts and stops used to come from the legacy bake. Measured against the trials they were cut from:
 
@@ -224,6 +245,8 @@ A consequence: the hips rise 0.29 to 0.37 m, as a person's do, not 0.9 m. Things
 (the 0.81 m concrete barriers) need a vault; CMU 141_07 ("step up and over") is a candidate and is not in the game yet.
 
 ## Arms and trunk (13 Dec 2026)
+
+History: the treatments below (`lib/upper.mjs`) were replaced by `lib/posture.mjs` on 21 Dec 2026.
 
 Three complaints from play: the right arm held out from the body when running, the standing jump's arms thrown straight
 overhead, and the running leap's arms flung out sideways with the chest leaning over. All three are in the captures, not
