@@ -7,9 +7,12 @@
 // Other defines: RF_PLANAR (sample the wet-road mirror), RF_OBJECT (map in object space, for
 // things that move), RF_GLASS_T (see-through glass with full-strength reflections).
 
+// The world position and normal are worked out per fragment from three's own vViewPosition and vNormal (rfSurface):
+// passing them on as well doubled what every vertex writes, and a tiled GPU pays for that in memory traffic.
 export const VERT_PARS = /* glsl */`
-varying vec3 vRfWp;
-varying vec3 vRfWn;
+#ifdef FLAT_SHADED
+varying vec3 vRfFlatN;
+#endif
 #ifdef RF_OBJECT
 varying vec3 vRfOp;
 varying vec3 vRfOn;
@@ -18,8 +21,9 @@ varying mat3 vRfO2W;
 `;
 
 export const VERT_MAIN = /* glsl */`
-vRfWp = transpose(mat3(viewMatrix)) * (mvPosition.xyz - viewMatrix[3].xyz);
-vRfWn = inverseTransformDirection(transformedNormal, viewMatrix);
+#ifdef FLAT_SHADED
+  vRfFlatN = transformedNormal;
+#endif
 #ifdef RF_OBJECT
   vRfOp = transformed; vRfOn = objectNormal;
   #ifdef USE_INSTANCING
@@ -56,8 +60,13 @@ uniform vec4 uRfP3;   // arm mode (1 = roughness-only map), opacity, metal-from-
 // street grade under a point (src/materials/index.js makeGradeTexture): heights above the ground, not above y = 0
 uniform sampler2D tRfGrade;
 uniform vec4 uRfGradeRect;   // x, z of the texture's corner; 1 / its size in metres (0 = no terrain)
-varying vec3 vRfWp;
-varying vec3 vRfWn;
+vec3 vRfWp;   // world position, set by rfSurface()
+#ifdef FLAT_SHADED
+varying vec3 vRfFlatN;
+#define RF_VIEW_N vRfFlatN
+#else
+#define RF_VIEW_N vNormal
+#endif
 #ifdef RF_OBJECT
 varying vec3 vRfOp;
 varying vec3 vRfOn;
@@ -136,8 +145,9 @@ void rfTri(vec3 p, vec3 n, vec3 w, float scale, out vec4 alb, out vec3 nrm, out 
 }
 
 void rfSurface() {
+  vRfWp = ( - vViewPosition - viewMatrix[3].xyz ) * mat3(viewMatrix);
   vec3 wp = vRfWp;
-  vec3 ng = normalize(vRfWn);
+  vec3 ng = inverseTransformDirection(RF_VIEW_N, viewMatrix);
   #ifdef DOUBLE_SIDED
     if (!gl_FrontFacing) ng = -ng;
   #endif

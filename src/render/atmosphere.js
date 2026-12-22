@@ -56,14 +56,16 @@ export function patchFogChunks(opts) {
   const extra = () => ({ fogSun: { value: fogSun }, fogWarm: { value: fogWarm }, fogGlow: { value: airGlow } });
   Object.assign(THREE.UniformsLib.fog, extra());
   for (const k in THREE.ShaderLib) { const u = THREE.ShaderLib[k].uniforms; if (u && u.fogColor) Object.assign(u, extra()); }
+  // (standard materials already hand vViewPosition to the fragment: the ray is worked out from it there. The city draws
+  // millions of triangles a frame, and on a tiled GPU everything a vertex passes on is written to memory and read back.)
   C.fog_pars_vertex = /* glsl */`
-#ifdef USE_FOG
+#if defined( USE_FOG ) && ! defined( STANDARD )
 	varying float vFogDepth;
 	varying vec3 vFogRay;
 #endif
 `;
   C.fog_vertex = /* glsl */`
-#ifdef USE_FOG
+#if defined( USE_FOG ) && ! defined( STANDARD )
 	vFogDepth = - mvPosition.z;
 	vFogRay = mvPosition.xyz * mat3( viewMatrix );
 #endif
@@ -71,8 +73,13 @@ export function patchFogChunks(opts) {
   C.fog_pars_fragment = /* glsl */`
 #ifdef USE_FOG
 	uniform vec3 fogColor;
-	varying float vFogDepth;
-	varying vec3 vFogRay;
+	#ifdef STANDARD
+		#define vFogDepth vViewPosition.z
+		#define vFogRay ( - vViewPosition * mat3( viewMatrix ) )
+	#else
+		varying float vFogDepth;
+		varying vec3 vFogRay;
+	#endif
 	#ifdef FOG_EXP2
 		uniform float fogDensity;
 	#else

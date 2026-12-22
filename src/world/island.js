@@ -153,7 +153,7 @@ export function create(G,proxy) {
     if (!cells.has(key)) {
       const cityRange = G.level.cells?.find(c=>c.id.startsWith('w'))?.range ?? 150;
       cells.set(key,{x,z,minX:x,minZ:z,maxX:x+STREET_TILE,maxZ:z+STREET_TILE,
-        range:cityRange,lots:[],streets:[],blocks:[],intersections:[],corners:[],alleys:[],objs:[]});
+        range:cityRange,lots:[],streets:[],chains:[],intersections:[],corners:[],alleys:[],objs:[]});
     }
     return cells.get(key);
   }
@@ -178,20 +178,33 @@ export function create(G,proxy) {
   const facades=surveyedFacades(G,lotsAt), owned = (x,z)=>getCell(bin(x,STREET_TILE),bin(z,STREET_TILE));
   const {clear,junctions}=surveyStreets(map,G.level.curbH,owned,lotsAt);
   map.junctions=junctions;
-  const supports=rectangleIndex([...cells.values()].filter(c=>c.blocks.length||c.alleys.length).map(c=>{
-    const bounds=[c.x-20,c.z-20,c.maxX+20,c.maxZ+20];
-    for (const {chain} of c.blocks) for (const p of chain.stations) bounds.push(p.x,p.z,p.ax,p.az);
+  const supports=rectangleIndex([...cells.values()].filter(c=>c.chains.length||c.alleys.length).map(c=>{
+    const bounds=[c.x-20,c.z-20,c.maxX+20,c.maxZ+20,...c.kerbBounds ?? []];
     for (const a of c.alleys) bounds.push(a.minX,a.minZ,a.maxX,a.maxZ);
     return {c,...extent(bounds)};
   }),128);
+  // Kerb height indexes of the cells asked about last. The crowd and the traffic stay within a few blocks of the
+  // player, so this many covers them all; an older cell is indexed again if somebody returns to it.
+  const KERB_CELLS=96, kerbCells=new Set();
+  let kerbClock=0;
+  function kerbHeights(c) {
+    c.kerbUsed=++kerbClock;
+    if (c.kerbY) return c.kerbY;
+    if (kerbCells.size>=KERB_CELLS) {
+      let old=null;
+      for (const o of kerbCells) if (!old || o.kerbUsed<old.kerbUsed) old=o;
+      old.kerbY=null; kerbCells.delete(old);
+    }
+    kerbCells.add(c);
+    return c.kerbY=kerbHeight(kerbTriangles({level:G.level,blocks:c.chains.map(make=>make())},true),undefined);
+  }
   map.supportAt=(x,z)=>{
     for (const {c} of supports(x,z)) {
       for (const a of c.alleys) {
         const [o,t]=a.local(x,z);
         if(t>=a.from&&t<=a.to&&Math.abs(o)<=a.half) return alleyY(G.level,a,o,t);
       }
-      c.kerbY ??= kerbHeight(kerbTriangles({level:G.level,blocks:c.blocks},true),undefined);
-      const h=c.kerbY(x,z);
+      const h=kerbHeights(c)(x,z);
       if (h != null) return h;
     }
     if (map.roadAt(x,z).d>0) return 0;
@@ -305,7 +318,7 @@ export function create(G,proxy) {
       for (const patch of c.parkFoliage ?? []) patch.visible=true;
     };
     try {
-      streetData=street?.(world,{level,blocks:c.blocks,corners:c.corners,aprons:[]},streetGroup,clear);
+      streetData=street?.(world,{level,blocks:c.chains.map(make=>make()),corners:c.corners,aprons:[]},streetGroup,clear);
       yield;
       const bld=buildings ? yield* buildings(c.lots,facadeGroup,{...facades,world:{...world,rng:G.rng}}) : null;
       yield;

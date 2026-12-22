@@ -94,7 +94,7 @@ export function expand(base,data,start) {
     if (d<=0 || d>=apron || !street || street.width<=3) return y;
     return y+height*Math.min(1,(apron-d)/(apron-width));
   };
-  const island={...data,roads,areas,core,coreBounds,roadAt,nearby};
+  const island={...data,midtown:L.playable,roads,areas,core,coreBounds,roadAt,nearby};
   const level={...L,island,name:'Manhattan',districtAt,playable:extent(data.bounds,5)};
   if (Object.hasOwn(data.starts,start)) {
     const [x,z,heading]=data.starts[start];

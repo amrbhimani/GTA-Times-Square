@@ -100,7 +100,9 @@ export function makeRain(G, shared, hooks = {}) {
   const rings = [];
   // rings on the puddles: sample the puddle field at full wetness (and note how wet it must be for each spot to hold water)
   if (G.mats?.puddleAt && G.surfaceAt && G.params.rain !== 'lite') {
-    const u = G.mats.uniforms.uWetness, keep = u.value, Lp = G.level.playable || { minX: -150, maxX: 150, minZ: -130, maxZ: 130 };
+    const u = G.mats.uniforms.uWetness, keep = u.value, Lp = G.level.island?.midtown || G.level.playable || { minX: -150, maxX: 150, minZ: -130, maxZ: 130 };
+    // (On the island only Midtown gets them: a ring is drawn within 32 m of the camera, so a fixed number spread over
+    // all of Manhattan is never seen, and asking the ground height there indexed every kerb on the island.)
     // (as dense as on Times Square, whatever the size of the level: the city is three times its area)
     const k = Math.min(3.2, Math.max(1, (Lp.maxX - Lp.minX) * (Lp.maxZ - Lp.minZ) / (624 * 634))), want = Math.round(22000 * k);
     for (let i = 0; i < 160000 * k && rings.length < want; i++) {

@@ -82,7 +82,7 @@ export function makeStreaming(G, cells, store = makeCellStore()) {
       if (e.mode!=='detail') continue;
       e.parent = e.obj.parent;
       const g = e.obj.geometry;
-      if (!g || owners.get(g)!==e.obj || e.obj.isInstancedMesh || Object.values(g.attributes).some(a=>a.isInterleavedBufferAttribute)) continue;
+      if (!g || owners.get(g)!==e.obj || e.obj.isInstancedMesh || e.obj.userData.items /* (written to when something breaks) */ || Object.values(g.attributes).some(a=>a.isInterleavedBufferAttribute)) continue;
       c.buffers.push({geometry:g,bytes:describeBuffers([g]).bytes});
     }
     c.layout = describeBuffers(c.buffers.map(b=>b.geometry));

@@ -2,13 +2,16 @@ import { buildLayout, kerbTriangles } from '../world/street/layout.js';
 
 // Index the sparse ramp triangles by 4 m cell. Only a query on the pavement
 // needs to check this index. Coordinates and offsets are millimetres in level.json.
+// The index keeps its own packed copy: one small array per triangle cost the island 0.5 GB.
 export function kerbHeight(triangles, curbH) {
+  const T = new Int32Array(triangles.length * 9);
+  triangles.forEach((t, i) => T.set(t, i * 9));
   const cells = new Map();
   const cell = mm => Math.floor(mm / 4000);
   const key = (i, j) => i * 65536 + j;
-  for (const t of triangles) {
-    const x0 = cell(Math.min(t[0], t[3], t[6])), x1 = cell(Math.max(t[0], t[3], t[6]));
-    const z0 = cell(Math.min(t[1], t[4], t[7])), z1 = cell(Math.max(t[1], t[4], t[7]));
+  for (let t = 0; t < T.length; t += 9) {
+    const x0 = cell(Math.min(T[t], T[t + 3], T[t + 6])), x1 = cell(Math.max(T[t], T[t + 3], T[t + 6]));
+    const z0 = cell(Math.min(T[t + 1], T[t + 4], T[t + 7])), z1 = cell(Math.max(T[t + 1], T[t + 4], T[t + 7]));
     for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) {
       const k = key(i, j);
       if (!cells.has(k)) cells.set(k, []);
@@ -20,12 +23,12 @@ export function kerbHeight(triangles, curbH) {
     const list = cells.get(key(cell(x), cell(z)));
     if (!list) return curbH;
     for (const t of list) {
-      const ax = t[3] - t[0], az = t[4] - t[1], bx = t[6] - t[0], bz = t[7] - t[1];
+      const ox = T[t], oz = T[t + 1], ax = T[t + 3] - ox, az = T[t + 4] - oz, bx = T[t + 6] - ox, bz = T[t + 7] - oz;
       const det = ax * bz - az * bx;
       if (!det) continue;
-      const u = ((x - t[0]) * bz - (z - t[1]) * bx) / det;
-      const v = ((z - t[1]) * ax - (x - t[0]) * az) / det;
-      if (u >= 0 && v >= 0 && u + v <= 1) return ((1 - u - v) * t[2] + u * t[5] + v * t[8]) / 1000;
+      const u = ((x - ox) * bz - (z - oz) * bx) / det;
+      const v = ((z - oz) * ax - (x - ox) * az) / det;
+      if (u >= 0 && v >= 0 && u + v <= 1) return ((1 - u - v) * T[t + 2] + u * T[t + 5] + v * T[t + 8]) / 1000;
     }
     return curbH;
   };

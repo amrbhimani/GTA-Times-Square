@@ -22,12 +22,12 @@ export const DETAIL_LAYER = 30;
 
 const one = (idx, out) => /* glsl */`
 			{
-				vec3 csmP = vDirectionalShadowCoord[ ${idx} ].xyz / vDirectionalShadowCoord[ ${idx} ].w;
+				vec3 csmP = ( directionalShadowMatrix[ ${idx} ] * vec4( csmWp + csmWn * directionalLightShadows[ ${idx} ].shadowNormalBias, 1.0 ) ).xyz;   // (orthographic: w is 1)
 				vec2 csmE = abs( csmP.xy * 2.0 - 1.0 );
 				float csmW = ( 1.0 - smoothstep( 0.84, 0.97, max( csmE.x, csmE.y ) ) ) * step( csmP.z, 1.0 ) * step( 0.0, csmP.z );
 				if ( csmW > 0.0 ) {
 					directionalLightShadow = directionalLightShadows[ ${idx} ];
-					float csmS = getShadow( directionalShadowMap[ ${idx} ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ ${idx} ] );
+					float csmS = getShadow( directionalShadowMap[ ${idx} ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vec4( csmP, 1.0 ) );
 					${out}
 				}
 			}`;
@@ -50,6 +50,9 @@ const CSM_BLOCK = /* glsl */`
 
 		DirectionalLightShadow directionalLightShadow;
 		float csmLit = 1.0;
+		// the surface point and its normal, in the world (three hands on one coordinate per cascade from every vertex instead)
+		vec3 csmWp = ( geometryPosition - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );
+		vec3 csmWn = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix );
 
 		// far cascade: every caster
 		${one('NUM_DIR_LIGHT_SHADOWS - 1', 'csmLit = mix( 1.0, csmS, csmW );')}
@@ -105,6 +108,13 @@ export function patchShadowChunks() {
   const start = src.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )');
   const end = src.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
   if (start < 0 || end < 0 || end < start) return false;
+  // the per-vertex shadow coordinates go; the fragment has the matrices instead
+  const C = THREE.ShaderChunk, uniform = 'uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];', coord = 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];';
+  const perVertex = 'vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;';
+  if (!C.shadowmap_pars_vertex.includes(uniform) || !C.shadowmap_pars_vertex.includes(coord) || !C.shadowmap_pars_fragment.includes(coord) || !C.shadowmap_vertex.includes(perVertex)) return false;
+  C.shadowmap_pars_vertex = C.shadowmap_pars_vertex.replace(uniform, '').replace(coord, '');
+  C.shadowmap_vertex = C.shadowmap_vertex.replace(perVertex, '');
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(coord, uniform);
   THREE.ShaderChunk.lights_fragment_begin = src.slice(0, start) + CSM_BLOCK + src.slice(end);
   return true;
 }

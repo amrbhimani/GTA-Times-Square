@@ -35,6 +35,15 @@ function chain(street,elems,ramps,H,step) {
   return { b:{}, chain:{elems,ramps,total,closed:false,stations,evalAt,lipAt} };
 }
 
+// A kerb chain is a station every 2 m and every one is an object: the whole island's at once held 300 MB.
+// Keep how to build each chain and its extent, and build a cell's chains when something needs them.
+function addChain(cell,make) {
+  const box=cell.kerbBounds ??= [];
+  for (const p of make().chain.stations) box.push(p.x,p.z,p.ax,p.az);
+  if (box.length>4) { const e=extent(box); cell.kerbBounds=[e.minX,e.minZ,e.maxX,e.maxZ]; }
+  cell.chains.push(make);
+}
+
 function segLine(a,b,o,sidewalk) {
   const len = Math.hypot(a[0]-b[0],a[1]-b[1]);
   return { type:'line', len, sidewalk, at:t=>[a[0]+(b[0]-a[0])*t/len,a[1]+(b[1]-a[1])*t/len,...o] };
@@ -109,7 +118,7 @@ export function surveyStreets(map,H,own,lotsAt) {
         return [c[0]+R_CORNER*nx,c[1]+R_CORNER*nz,nx,nz];
       }};
       const ramps=[{s0:reach,hw:.9,fl:.55,lip:.012,kind:'ped',end:0},{s0:reach+arc.len,hw:.9,fl:.55,lip:.012,kind:'ped',end:1}];
-      cell.blocks.push(chain(a.s,[segLine(add(p0,mul(a.v,reach)),p0,arc.o,a.s.sidewalk),arc,segLine(p1,add(p1,mul(b.v,reach)),arc.d,b.s.sidewalk)],ramps,H,2));
+      addChain(cell,()=>chain(a.s,[segLine(add(p0,mul(a.v,reach)),p0,arc.o,a.s.sidewalk),{...arc},segLine(p1,add(p1,mul(b.v,reach)),arc.d,b.s.sidewalk)],ramps,H,2));
       corners.push({a,b,c,q,nx:(arc.o[0]+arc.d[0]),nz:(arc.o[1]+arc.d[1])});
     }
     if (corners.length && legs.length>=3) {
@@ -146,7 +155,7 @@ export function surveyStreets(map,H,own,lotsAt) {
       const o=mul(s.lateral,-side), lateral=side*s.half;
       const lo=s.point(start,lateral), hi=s.point(t1,lateral);
       if (map.core(...s.point((start+t1)/2,lateral))) continue;
-      cell.blocks.push(chain(s,[segLine(side>0?lo:hi,side>0?hi:lo,o,s.sidewalk)],[],H,2));
+      addChain(cell,()=>chain(s,[segLine(side>0?lo:hi,side>0?hi:lo,o,s.sidewalk)],[],H,2));
     }
   }
   return {clear,junctions};

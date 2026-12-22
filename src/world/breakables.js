@@ -184,9 +184,69 @@ export function makeBreakables(G) {
     return cand;
   }
 
+  // The kerb carries some 60 kinds of small thing (20 of them parking signs) with a few of each to a cell, and an
+  // instanced mesh each came to 200 draws a frame for about 30 materials. `mergeBy` (x, z -> cell) bakes the light
+  // prototypes of a cell into one mesh, a draw per material; breaking an item then collapses its own vertices.
+  // Heavy prototypes stay instanced: baked copies of those would cost more memory than their draws are worth.
+  // Lamps too: their lit heads belong in the wet-road mirror, which leaves the merged furniture out.
+  const MERGE_MAX_VERTS = 1600, LAMPS = new Set(['streetLamp', 'pedLamp']);
+  function bakeCell(list) {
+    const slots = new Map();   // material -> the vertex ranges that use it
+    let total = 0;
+    for (const it of list) {
+      const { geometry: g, materials } = it.proto, n = g.attributes.position.count;
+      it._ranges = [];
+      for (const part of g.groups.length ? g.groups : [{ start: 0, count: n, materialIndex: 0 }]) {
+        const mat = Array.isArray(materials) ? materials[part.materialIndex] : materials;
+        if (!slots.has(mat)) slots.set(mat, []);
+        slots.get(mat).push({ it, start: part.start, count: part.count });
+        total += part.count;
+      }
+    }
+    const first = list[0].proto.geometry.attributes, names = ['position', 'normal', 'uv', 'color'].filter((k) => first[k]);
+    const out = Object.fromEntries(names.map((k) => [k, new Float32Array(total * first[k].itemSize)]));
+    const geometry = new THREE.BufferGeometry(), mats = [], normal = new THREE.Matrix3();
+    let o = 0;
+    for (const [mat, uses] of slots) {
+      geometry.addGroup(o, uses.reduce((n, u) => n + u.count, 0), mats.length); mats.push(mat);
+      for (const { it, start, count } of uses) {
+        const src = it.proto.geometry.attributes;
+        placement(it); normal.getNormalMatrix(_m);
+        it._ranges.push([o, count]);
+        for (const k of names) {
+          const size = src[k].itemSize, a = src[k].array, to = out[k];
+          if (k === 'position' || k === 'normal') for (let i = 0; i < count; i++) {
+            _p.fromArray(a, (start + i) * 3);
+            if (k === 'position') _p.applyMatrix4(_m); else _p.applyMatrix3(normal).normalize();
+            _p.toArray(to, (o + i) * 3);
+          } else to.set(a.subarray(start * size, (start + count) * size), o * size);
+        }
+        o += count;
+      }
+    }
+    for (const k of names) geometry.setAttribute(k, new THREE.BufferAttribute(out[k], first[k].itemSize));
+    geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+    return new THREE.Mesh(geometry, mats.length === 1 ? mats[0] : mats);
+  }
+  function placement(it) {
+    _q.setFromEuler(_e.set(0, it.heading, 0, 'YXZ'));
+    return _m.compose(_p.set(it.x, it.y, it.z), _q, _s.setScalar(it.scale));
+  }
+  function hideIntact(item) {
+    if (!item._im) return;
+    if (item._ranges) {
+      const p = item._im.geometry.attributes.position;
+      for (const [start, count] of item._ranges) { p.array.fill(0, start * 3, (start + count) * 3); p.addUpdateRange(start * 3, count * 3); }
+      p.needsUpdate = true;
+    } else if (item._idx >= 0) {
+      item._im.setMatrixAt(item._idx, _zero);
+      item._im.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   // Turn all pending items from a module (street or props) into one InstancedMesh per prototype
   // inside `group`, ready for G.lod.splitGroup.
-  function flushToGroup(group, { castShadow = true, receiveShadow = true, onMesh = null } = {}) {
+  function flushToGroup(group, { castShadow = true, receiveShadow = true, onMesh = null, mergeBy = null } = {}) {
     if (!pendingBatches.length) return;
     const byProto = new Map();
     for (const item of pendingBatches) {
@@ -195,8 +255,18 @@ export function makeBreakables(G) {
       arr.push(item);
     }
     pendingBatches.length = 0;
+    const baked = new Map();
     for (const [proto, list] of byProto) {
       if (!proto || !proto.geometry) continue;
+      const attrs = proto.geometry.attributes;
+      if (mergeBy && attrs.position.count <= MERGE_MAX_VERTS && !LAMPS.has(list[0].kind)) {
+        for (const it of list) {
+          const cell = mergeBy(it.x, it.z), key = cell + (attrs.uv ? ':uv' : '') + (attrs.color ? ':color' : '');
+          if (!baked.has(key)) baked.set(key, { cell, list: [] });
+          baked.get(key).list.push(it);
+        }
+        continue;
+      }
       const im = new THREE.InstancedMesh(proto.geometry, proto.materials, list.length);
       im.name = 'breakable_' + proto.name;
       im.castShadow = castShadow;
@@ -204,12 +274,7 @@ export function makeBreakables(G) {
       im.userData.items = list;
       for (let i = 0; i < list.length; i++) {
         const it = list[i];
-        _e.set(0, it.heading, 0, 'YXZ');
-        _q.setFromEuler(_e);
-        _p.set(it.x, it.y, it.z);
-        _s.setScalar(it.scale);
-        _m.compose(_p, _q, _s);
-        im.setMatrixAt(i, _m);
+        im.setMatrixAt(i, placement(it));
         it._im = im;
         it._idx = i;
       }
@@ -217,6 +282,15 @@ export function makeBreakables(G) {
       im.computeBoundingSphere();
       onMesh?.(im);
       group.add(im);
+    }
+    for (const { cell, list } of baked.values()) {
+      const mesh = bakeCell(list);
+      mesh.name = 'merged_breakables';
+      mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
+      mesh.userData.items = list; mesh.userData.cell = cell;   // (cell: src/world/lod.js keeps the mesh whole)
+      for (const it of list) it._im = mesh;
+      onMesh?.(mesh);
+      group.add(mesh);
     }
   }
 
@@ -227,10 +301,7 @@ export function makeBreakables(G) {
     item.broken = true;
     // Emit at the fixed pipe base before the detached body starts moving.
     if (item.kind === 'hydrant') G.events?.emit('hydrant_break', { x:item.x, y:item.y, z:item.z });
-    if (item._im && item._idx >= 0) {
-      item._im.setMatrixAt(item._idx, _zero);
-      item._im.instanceMatrix.needsUpdate = true;
-    }
+    hideIntact(item);
     if (item.collider) {
       G.collision.remove(item.collider);
       item.collider = null;

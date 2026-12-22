@@ -156,6 +156,57 @@ export function patchLightFalloff(unrolled = false, fast = true, minLight = 0.04
   }
 }
 
+// One uniform buffer for the whole light pool. Stock three.js uploads every light's fields one by one (320 calls for
+// 56 lights) into every shader program, again for each camera, because the positions are in view space: a quarter
+// of the main thread's frame, with 150 programs and the mirror. Here the lit programs read one std140 block, written
+// once per render of the scene. Same values, same picture. ?lightubo=0 for the stock uniforms, for comparison.
+// Every program with this block finds it at binding point 0, the default, so programs need no setting up.
+const POINT_FLOATS = 12, SPOT_FLOATS = 16;   // std140 sizes of three's PointLight and SpotLight structs
+function patchLightBlock() {
+  const C = THREE.ShaderChunk;
+  const P = 'uniform PointLight pointLights[ NUM_POINT_LIGHTS ];', S = 'uniform SpotLight spotLights[ NUM_SPOT_LIGHTS ];';
+  if (!C.lights_pars_begin.includes(P) || !C.lights_pars_begin.includes(S)) return false;
+  // (renamed inside the block: three looks active uniforms up by name and would go on uploading a "pointLights")
+  C.lights_pars_begin = C.lights_pars_begin.replace(P, '').replace(S, '') + `
+#if NUM_POINT_LIGHTS > 0 && NUM_SPOT_LIGHTS > 0
+	layout( std140 ) uniform RunoffLights { PointLight rfPointLights[ NUM_POINT_LIGHTS ]; SpotLight rfSpotLights[ NUM_SPOT_LIGHTS ]; };
+	#define pointLights rfPointLights
+	#define spotLights rfSpotLights
+#endif
+`;
+  return true;
+}
+function createLightBlock(renderer, scene, pointPool, spotPool) {
+  const gl = renderer.getContext(), data = new Float32Array(pointPool.length * POINT_FLOATS + spotPool.length * SPOT_FLOATS);
+  const pos = new THREE.Vector3(), dir = new THREE.Vector3(), RING = 8;   // (a few buffers in turn: the GPU may still be reading the last pass's)
+  let buffers = [], next = 0;
+  renderer.domElement.addEventListener('webglcontextrestored', () => { buffers = []; });
+  scene.onBeforeRender = (_renderer, _scene, camera) => {
+    const view = camera.matrixWorldInverse;
+    let o = 0;
+    for (const l of pointPool) {
+      pos.setFromMatrixPosition(l.matrixWorld).applyMatrix4(view);
+      data[o] = pos.x; data[o + 1] = pos.y; data[o + 2] = pos.z;
+      data[o + 4] = l.color.r * l.intensity; data[o + 5] = l.color.g * l.intensity; data[o + 6] = l.color.b * l.intensity;
+      data[o + 7] = l.distance; data[o + 8] = l.decay;
+      o += POINT_FLOATS;
+    }
+    // (three puts the spots that cast shadows first; the pool is already in that order)
+    for (const l of spotPool) {
+      pos.setFromMatrixPosition(l.matrixWorld); dir.setFromMatrixPosition(l.target.matrixWorld);
+      dir.subVectors(pos, dir).transformDirection(view); pos.applyMatrix4(view);
+      data[o] = pos.x; data[o + 1] = pos.y; data[o + 2] = pos.z;
+      data[o + 4] = dir.x; data[o + 5] = dir.y; data[o + 6] = dir.z;
+      data[o + 8] = l.color.r * l.intensity; data[o + 9] = l.color.g * l.intensity; data[o + 10] = l.color.b * l.intensity;
+      data[o + 11] = l.distance; data[o + 12] = l.decay; data[o + 13] = Math.cos(l.angle); data[o + 14] = Math.cos(l.angle * (1 - l.penumbra));
+      o += SPOT_FLOATS;
+    }
+    next = (next + 1) % RING;
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffers[next] ??= gl.createBuffer());
+    gl.bufferData(gl.UNIFORM_BUFFER, data, gl.DYNAMIC_DRAW);
+  };
+}
+
 export function createLights(G, scene, { points = 24, spots = 8, fog, shadowSpots = 0, shadowSize = 1024, casterLayer = 30 }) {
   const registered = [];
   const pointPool = [], spotPool = [];
@@ -178,6 +229,7 @@ export function createLights(G, scene, { points = 24, spots = 8, fog, shadowSpot
     group.add(l, l.target); spotPool.push(l);
   }
   scene.add(group);
+  if (points > 0 && spots > 0 && G.params.lightubo !== '0' && patchLightBlock()) createLightBlock(G.renderer, scene, pointPool, spotPool);
 
   // Time of day: every light belongs to a category (the module that registered it, unless the caller
   // names one) and each category has a gain, so "street lamps off at midday" is one number in
@@ -207,9 +259,9 @@ export function createLights(G, scene, { points = 24, spots = 8, fog, shadowSpot
         }
         return h;
       },
-      remove() { const i = registered.indexOf(h); if (i >= 0) registered.splice(i, 1); },
+      remove() { const i = registered.indexOf(h); if (i >= 0) { registered.splice(i, 1); surveyDue = true; } },
     };
-    registered.push(h);
+    registered.push(h); surveyDue = true;
     return h;
   }
 
@@ -236,15 +288,40 @@ export function createLights(G, scene, { points = 24, spots = 8, fog, shadowSpot
     const band = Math.max(5, Math.abs(cut) * 0.18);
     for (let i = 0; i < list.length; i++) list[i].weight = i < n ? Math.min(1, Math.max(0, (cut - list[i]._s) / band)) : 0;
   }
+  // The city registers about 8000 lights and a frame uses the nearest few dozen, plus the nearest MAX_HALOS glows. So
+  // the whole list is gone through only now and then (every SURVEY_EVERY frames, after SURVEY_MOVE metres, or when a light comes or
+  // goes), keeping those near enough to matter before the next time, and a frame looks at those alone.
+  const SURVEY_EVERY = 15, SURVEY_MOVE = 8, SURVEY_MARGIN = 30, HALO_SPARE = 256;
+  const nearLights = [], nearHalos = [], surveyPos = new THREE.Vector3();
+  let surveyDue = true, surveyAge = 0, haloDist = new Float32Array(0);
+  function survey(cp) {
+    if (!surveyDue && ++surveyAge < SURVEY_EVERY && surveyPos.distanceToSquared(cp) < SURVEY_MOVE * SURVEY_MOVE) return;
+    surveyDue = false; surveyAge = 0; surveyPos.copy(cp);
+    nearLights.length = nearHalos.length = 0;
+    if (haloDist.length < registered.length) haloDist = new Float32Array(registered.length * 2);
+    let n = 0, nPoints = 0, nSpots = 0;
+    for (const h of registered) {
+      const d2 = h._hd = h.pos.distanceToSquared(cp);
+      if (h.halo && h.on && h.intensity * gainOf(h) > 0) haloDist[n++] = d2;
+      if (h.haloOnly || score(h, cp) > FAR_CUT + SURVEY_MARGIN) { h.weight = 0; continue; }
+      nearLights.push(h);
+      if (h.on) { if (h.type === 'spot') nSpots++; else nPoints++; }
+    }
+    // (few lights about: every one counts, as update() expects)
+    if (nPoints <= pointPool.length || nSpots <= spotPool.length) { nearLights.length = 0; for (const h of registered) if (!h.haloOnly) nearLights.push(h); }
+    const want = MAX_HALOS + HALO_SPARE, cut = n > want ? haloDist.subarray(0, n).sort()[want] : Infinity;
+    for (const h of registered) if (h.halo) { if (h._hd <= cut) nearHalos.push(h); else h._hs = false; }
+  }
   function update(camera) {
     const cp = camera.position;
     camera.getWorldDirection(fwd);
+    survey(cp);
     pts.length = 0; sps.length = 0;
     // (a light further than FAR_CUT beyond its own reach scores far worse than any of the pool's nearest: it is left
     // out of the sort, unless so few lights are near that every one counts)
     let far = 0;
-    for (let i = 0; i < registered.length; i++) {
-      const h = registered[i];
+    for (let i = 0; i < nearLights.length; i++) {
+      const h = nearLights[i];
       h._i = h.intensity * gainOf(h);
       if (!h.on || !(h._i > 0) || h.haloOnly) { h.weight = 0; continue; }
       h._s = score(h, cp);
@@ -397,7 +474,7 @@ export function createLights(G, scene, { points = 24, spots = 8, fog, shadowSpot
     let n = 0;
     const P = aPos.array, C = aCol.array, D = aDir.array, S = aSize.array;
     haloCand.length = 0;
-    for (let i = 0; i < registered.length; i++) { const h = registered[i]; if (h.halo && h.on && h.intensity * gainOf(h) > 0) haloCand.push(h); }
+    for (let i = 0; i < nearHalos.length; i++) { const h = nearHalos[i]; if (h.on && h.intensity * gainOf(h) > 0) haloCand.push(h); }
     // (a halo drawn last frame keeps its place against one a little nearer, so lamps on a moving car at the cut do not
     // swap with a static lamp every frame: the choice only changes when distances change by more than a fifth)
     if (haloCand.length > MAX_HALOS) { for (const h of haloCand) h._hd = ((h.pos.x - cp.x) ** 2 + (h.pos.y - cp.y) ** 2 + (h.pos.z - cp.z) ** 2) * (h._hs ? 0.64 : 1); haloCand.sort(byHaloD); for (let i = 0; i < haloCand.length; i++) haloCand[i]._hs = i < MAX_HALOS; }

@@ -134,6 +134,8 @@ patches (including diagonal building facades, angled piers and elevated deck sla
 
 Both versions start on High. For the sharpest browser image, open the game with `?q=ultra`. On a high-density display this starts at native resolution with four sun shadow cascades and a sharper wet-road mirror. The automatic resolution controller can lower resolution under load. To pin the output, use `?q=ultra&pr=2` on a 2× display.
 
+The browser version aims for a steady 60 fps. It draws at most 60 frames a second (`?fps=120` raises the limit, `?fps=0` removes it) and moves the resolution up or down to hold that. A high-density display starts at 1.5×, and the level that held is remembered for the next visit. Key **P** cycles auto, 1×, 1.5× and 2×; `?pr=2` pins it from the address.
+
 For the desktop version with the [Godot data built](godot/PORT.md), run `godot --path godot -- --graphics ultra` from the project directory or choose **Ultra** in the pause menu. Ultra adds indirect lighting and renders at native resolution with the resolution slider at 100%. High uses a pixel budget suited to the M2 Pro. You can set a frame rate limit of 30, 60, 120 or Off. The default is 60.
 
 ## Controls

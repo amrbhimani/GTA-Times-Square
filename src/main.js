@@ -15,6 +15,7 @@ import { makeVertical } from './core/vertical.js';
 import { keyOf } from './game/bindings.js';   // (the one table of controls)
 import { makeLod } from './world/lod.js';
 import { makePhone } from './phone/link.js';
+import { makeGovernor } from './render/governor.js';
 // Levels. ?level=<id> picks one; the city (src/data/city.js: Times Square, the west side and the riverfront as one
 // map) is the default, and ?level=times_square is the same city. ?level=times_square_only is the square on its own as
 // it was before the city (for comparisons). Showcases were built on downtown and keep it.
@@ -133,17 +134,22 @@ async function main() {
     catch (e) { console.error('[boot] render pipeline failed, using baseline: ' + (e && e.stack || e)); }
   }
   if (!G.render) G.render = await (await import('./core/baseline_render.js')).create(G, canvas);
-  // Internal resolution. The picture is rendered at the display's own device pixels (a Retina
-  // screen is devicePixelRatio 2, so four times the pixels of the window), capped at 2. `?pr=1.5`
-  // pins it; key P cycles auto / 1x / 1.5x / 2x; in auto the loop below lowers it only to protect
-  // a 30 fps floor. Frame rate above that floor is deliberately traded for sharpness.
+  // How many pixels are drawn. In auto a governor (src/render/governor.js) moves along these levels to hold 60 fps:
+  // [output pixels per CSS pixel, the temporal upscaler's internal share of that]. A dense display starts at 1.5: the
+  // full 2x is four times the window's pixels, more than a laptop holds at 60 fps here. `?pr=1.5` pins the output,
+  // key P cycles auto / 1x / 1.5x / 2x. The level that held is remembered for the next visit.
   const prCap = () => Math.min(window.devicePixelRatio || 1, 2);
-  let prMode = params.pr ? 'pinned' : 'auto';
-  let dynPr = params.pr ? Number(params.pr) : prCap();
+  const LEVELS_DENSE = [[2, 0.7], [1.75, 0.67], [1.5, 0.67], [1.5, 0.58], [1.25, 0.67], [1, 0.7]], LEVELS_PLAIN = [[1, 0.7], [0.85, 0.7], [0.75, 0.7]];
+  const prLevels = prCap() >= 1.5 ? LEVELS_DENSE : LEVELS_PLAIN, LEVEL_KEY = 'gts.quality.' + prLevels.length;
+  let prLevel = prCap() >= 1.5 ? 2 : 0;
+  try { const saved = localStorage.getItem(LEVEL_KEY); if (saved !== null && prLevels[saved]) prLevel = Number(saved); } catch { /* storage is off: start from the default */ }
+  let prMode = params.pr || testMode ? 'pinned' : 'auto';
+  let dynPr = params.pr ? Number(params.pr) : testMode ? prCap() : prLevels[prLevel][0];
   const resize = () => {
     const w = Number(params.w) || window.innerWidth, h = Number(params.h) || window.innerHeight;
-    if (prMode === 'auto' && dynPr > prCap()) dynPr = prCap();   // the window moved to a lower-density display
-    G.render.resize(w, h, dynPr * (testMode ? 1 : G.quality.scale));
+    const pr = prMode === 'auto' ? Math.min(prCap(), prLevels[prLevel][0]) : dynPr;   // (the cap: the window may have moved to a plainer display)
+    dynPr = pr;
+    G.render.resize(w, h, pr * (testMode ? 1 : G.quality.scale), prMode === 'auto' ? prLevels[prLevel][1] : 0.7);
   };
   // A short on-screen note (resolution changes). Lives outside the HUD so it also works in showcases.
   let noteEl = null, noteTimer = 0;
@@ -162,7 +168,7 @@ async function main() {
   };
   // Pin the internal resolution (a number) or hand it back to the adaptive scaler ('auto').
   G.setResolution = (v) => {
-    if (v === 'auto') { prMode = 'auto'; dynPr = prCap(); } else { prMode = 'pinned'; dynPr = Math.max(0.5, Math.min(3, Number(v) || 1)); }
+    if (v === 'auto') prMode = 'auto'; else { prMode = 'pinned'; dynPr = Math.max(0.5, Math.min(3, Number(v) || 1)); }
     resize(); note(prLabel());
     return dynPr;
   };
@@ -303,10 +309,9 @@ async function main() {
   }
   G.render.preloadSkies?.();
   // The display's refresh rate, from a few empty animation frames before the game starts drawing.
-  // With vertical sync a frame that misses one refresh waits for the next, so a 60 Hz screen can
-  // only show 60 or 30 fps, while a 120 Hz one can also show 40. The floor below is set from that.
+  // The frame cap below is a whole number of refreshes.
   const refreshHz = await new Promise((done) => {
-    const ts = []; const step = (t) => { ts.push(t); if (ts.length < 12) requestAnimationFrame(step); else { const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b); done(1000 / Math.max(1, d[d.length >> 1])); } };
+    const ts = []; const step = (t) => { ts.push(t); if (ts.length < 12) requestAnimationFrame(step); else { const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b); done(Math.min(240, 1000 / Math.max(1, d[d.length >> 2]))); } };   // (a quarter up, not the middle: some of these are late while the page is still busy)
     requestAnimationFrame(step); setTimeout(() => done(60), 1500);
   });
   G.refreshHz = refreshHz;
@@ -329,43 +334,23 @@ async function main() {
     bootEl.classList.add('done');
     setTimeout(() => { bootEl.hidden = true; }, 700);
   }
-  // Step down below 32 fps where the screen can show something between 30 and 60 (so a drop to 30
-  // moves up to 40); on a 60 Hz screen a steady 30 is the floor itself, so only a real shortfall counts.
-  const fpsFloor = refreshHz > 90 ? 32 : 28.5;
-  let last = performance.now(), dynCount = 0, dynLast = 'hold', dynHoldUntil = 0, dynGood = 0, dynSlow = 0, dynWait = 60000, dynUpAt = -1e9;
+  // A 120 Hz display would otherwise have the game drawn as often as the machine can manage: unevenly, and with the
+  // graphics chip flat out. Draw on every second refresh there (a steady 60). ?fps=120 raises the cap, ?fps=0 lifts it.
+  const cap = params.fps === undefined ? 60 : Math.max(0, Number(params.fps) || 0);
+  const refreshMs = 1000 / refreshHz, every = cap ? Math.max(1, Math.floor(refreshHz / cap + 0.1)) : 1;
+  const governor = makeGovernor({ levels: prLevels.length, start: prLevel, targetMs: Math.max(every * refreshMs, 1000 / (cap || 60)) });
+  G.frameCap = { refreshHz, every };
+  let last = performance.now();
   const loop = (now) => {
+    if (every > 1 && now - last < (every - 0.5) * refreshMs) { requestAnimationFrame(loop); return; }
     const elapsed = Math.max(.0005, (now - last) / 1000); last = now;
     const real = Math.min(.05, elapsed);
     fpsAvg = fpsAvg ? fpsAvg * 0.95 + real * 0.05 : real;
     tick(real, Math.min(.25, elapsed));
     if (!window.__ready && window.__frames >= 3 && G.assets.pending === 0 && G.render?.warmed !== false) window.__ready = true;   // (warmed: the render's load-time prime has run)
-    // Adaptive resolution, from the frame rate the player actually gets (the GPU timer query proved
-    // unreliable here). It starts at the display's native resolution and only protects a 30 fps
-    // floor: one step down (a quarter of a pixel ratio) when the rate falls below the floor (32 fps,
-    // see fpsFloor above), one step back up when it holds above 45 (a step up costs at most a third
-    // more pixels, so 45 cannot land under the floor). A step up that had to be taken back is not
-    // retried for 30 seconds. The first seconds are ignored: shaders are still compiling.
-    if (prMode === 'auto' && !G.render.upscaling && window.__frames > 240 && ++dynCount >= 45) {   // (the temporal upscaler renders at a fixed internal scale: nothing to step)
-      dynCount = 0;
-      const fps = 1 / fpsAvg, cap = prCap();
-      let next = dynPr;
-      // A step reallocates every render target (a long frame) and changes how sharp the picture is, so
-      // steps must be rare: after any step down nothing goes back up for 20 s (30 s if the step it undid
-      // was a step up), and a step up needs the rate to have held for three checks in a row (2.25 s).
-      // On a dense display (2x) one more rule comes first: a rate that keeps missing refreshes there
-      // (60 and 30 fps frames mixed: judder) is worse than a picture rendered
-      // at 1.75x and sharpened, so three slow checks in a row at full resolution trade the last quarter
-      // step for a steady rate (?steady=0 turns this off). It is tried back up after a minute, and each
-      // time that has to be undone the wait doubles.
-      const smooth = Math.min(refreshHz, 60) * 0.93;
-      if (fps < fpsFloor) { next = Math.max(0.75, dynPr - 0.25); dynHoldUntil = now + (dynLast === 'up' ? 30000 : 20000); dynLast = 'down'; dynGood = 0; dynSlow = 0; }
-      else if (params.steady !== '0' && cap >= 1.75 && dynPr > cap - 0.01 && fps < smooth) {
-        dynGood = 0;
-        if (++dynSlow >= 3) { next = cap - 0.25; if (now - dynUpAt < 25000) dynWait = Math.min(480000, dynWait * 2); dynHoldUntil = now + dynWait; dynLast = 'down'; dynSlow = 0; }
-      }
-      else if ((dynPr < cap - 0.26 ? fps > 45 : fps > smooth) && dynPr < cap - 0.01 && now > dynHoldUntil) { dynSlow = 0; if (++dynGood >= 3) { next = Math.min(cap, dynPr + 0.25); dynLast = 'up'; dynGood = 0; dynUpAt = now; } }
-      else { dynLast = 'hold'; dynGood = 0; dynSlow = 0; }
-      if (Math.abs(next - dynPr) > 0.01) { dynPr = +next.toFixed(2); resize(); fpsAvg = 1 / 38; }
+    if (prMode === 'auto') {
+      const next = governor.frame(elapsed * 1000, now);
+      if (next !== null) { prLevel = next; resize(); try { localStorage.setItem(LEVEL_KEY, String(next)); } catch { /* not remembered */ } }
     }
     requestAnimationFrame(loop);
   };

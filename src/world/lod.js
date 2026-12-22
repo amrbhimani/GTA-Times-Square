@@ -86,6 +86,7 @@ export function makeLod(G) {
   // mode: 'detail' (drawn near only) | 'ground' (always drawn; split only for culling) | 'far' (drawn far only)
   function split(mesh, mode = 'detail', range) {
     if (!on || !mesh.isMesh || mesh.isInstancedMesh || mesh.isSkinnedMesh || !mesh.geometry?.attributes?.position) return [mesh];
+    if (mesh.userData.cell !== undefined) { track(mesh, mesh.userData.cell, mode, range); return [mesh]; }   // (built for one cell)
     const parts = splitGeometry(mesh.geometry);
     if (parts.length === 1) { track(mesh, parts[0].cell, mode, range); return [mesh]; }
     const meshes = parts.map(({ cell, geo }) => {

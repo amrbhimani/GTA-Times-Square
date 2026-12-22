@@ -91,6 +91,9 @@ export async function create(G, canvas) {
   renderer.debug.onShaderError = (gl, program, vs, fs) => {
     console.error('[shader] ' + (gl.getProgramInfoLog(program) || '') + ' ' + (gl.getShaderInfoLog(vs) || '') + ' ' + (gl.getShaderInfoLog(fs) || ''));
   };
+  // Reading a program's log back stops the main thread until the driver has built it (12% of the first half minute of
+  // play). Tests keep the check, and so does ?shaderlog=1.
+  renderer.debug.checkShaderErrors = G.testMode || P.shaderlog === '1';
   G.renderer = renderer;
 
   // ---- time of day ------------------------------------------------------------------------------
@@ -340,7 +343,7 @@ export async function create(G, canvas) {
     if (pc) {
       let best = null, bd = 1e9;
       for (const v of V.list) { if (!v.parked || v.isPolice) continue; const d = Math.hypot(v.pos.x - pc.x, v.pos.z - pc.z); if (d < bd) { bd = d; best = v; } }
-      if (best && bd < 6 && best.setDoor) { try { best.setDoor('L', 0.0001); best.setDoor('L', 0); } catch (e) { /* keep it instanced */ } }
+      /* (past setDoor's 0.001 "open" threshold) */ if (best && bd < 6 && best.setDoor) { try { best.setDoor('L', 0.002); best.setDoor('L', 0); } catch (e) { /* keep it instanced */ } }
     }
   }
   function warmRestore() { for (let i = 0; i < wu.hidden.length; i++) wu.hidden[i].visible = true; wu.hidden.length = 0; }
@@ -404,9 +407,29 @@ export async function create(G, canvas) {
     renderer.shadowMap.needsUpdate = true;
   }
 
+  // The transforms of what is shown. Two thirds of the graph is hidden at any time (parked cars drawn by their
+  // instanced batch, cells out of range) and the stock update walks all of it. A hidden branch is marked instead, so
+  // that it is worked out in full on the frame it comes back.
+  const stockUpdate = THREE.Object3D.prototype.updateMatrixWorld;
+  function updateShown(o, force) {
+    if (o.updateMatrixWorld !== stockUpdate) { o.updateMatrixWorld(force); return; }   // (skinned meshes, cameras: more to do)
+    if (o.matrixAutoUpdate) o.updateMatrix();
+    if (o.matrixWorldNeedsUpdate || force) {
+      if (o.matrixWorldAutoUpdate) { if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); else o.matrixWorld.copy(o.matrix); }
+      o.matrixWorldNeedsUpdate = false; force = true;
+    }
+    const list = o.children;
+    for (let i = 0; i < list.length; i++) { const c = list[i]; if (c.visible) updateShown(c, force); else if (force) c.matrixWorldNeedsUpdate = true; }
+  }
+
   let W = 4, H = 4, Wi = 4, Hi = 4, benchMs = 0;
   // ?upscale=0|1 switches the temporal upscaler (G.render.upscale, G.render.setUpscale(on)); ?upratio=<0.5..0.95> sets its internal scale
-  const upRatio = Number(P.upratio) >= 0.5 && Number(P.upratio) <= 0.95 ? Number(P.upratio) : 0.7;
+  const upFixed = Number(P.upratio) >= 0.5 && Number(P.upratio) <= 0.95 ? Number(P.upratio) : 0;
+  let upRatio = upFixed || 0.7;   // (the frame-rate governor in main.js moves it: resize's last argument)
+  // The mirror is a second drawing of the street and the road shows it blurred. In play it is redrawn every other
+  // frame: the road looks it up through the matrix it was drawn with, so a still street stays exactly in place in
+  // between. On the odd frames, because the wide shadow cascades fall on even ones (shadows.js PHASE).
+  const mirrorEvery = Math.max(1, num('mirrorevery', G.testMode || q.name === 'ultra' ? 1 : 2) | 0);
   let upOn = P.upscale !== undefined ? P.upscale !== '0' : q.name !== 'ultra' && UPSCALE_DEFAULT, lastSize = [4, 4, 1];
   // Textures are picked for the size they are drawn at, which under the upscaler is smaller than the size they
   // are shown at: they would come out half a mip level soft. The world materials scale their own gradients
@@ -424,9 +447,9 @@ export async function create(G, canvas) {
     C.map_pars_fragment = decl + C.map_pars_fragment; C.emissivemap_pars_fragment = decl + C.emissivemap_pars_fragment;
     for (const k in THREE.ShaderLib) { const L = THREE.ShaderLib[k]; if (L.uniforms && /map_fragment|emissivemap_fragment/.test(L.fragmentShader)) L.uniforms.runoffMipBias = { value: mipBias }; }
   }
-  let inCar = false;
+  let inCar = false, mirrorDue = true;
   let mirrorBase = [8, 8];
-  const mirrorSize = () => { const md = api.upscaling && inCar ? Math.min(1, num('mirrordrive', 0.7)) : 1; planar.setSize(mirrorBase[0] * md, mirrorBase[1] * md); };
+  const mirrorSize = () => { const md = api.upscaling && inCar ? Math.min(1, num('mirrordrive', 0.7)) : 1; planar.setSize(mirrorBase[0] * md, mirrorBase[1] * md); mirrorDue = true; };
   G.events?.on?.('enter_vehicle', () => { inCar = true; mirrorSize(); });
   G.events?.on?.('exit_vehicle', () => { inCar = false; mirrorSize(); });
   const jsign = P.jsign === '-1' ? -1 : 1;
@@ -442,7 +465,8 @@ export async function create(G, canvas) {
     async setTod(p, name) { await applySky(p, name); applyLook(p); },
     // Read the other presets' sky images ahead of time, so the first switch does not wait on a download.
     preloadSkies() { for (const n of tod.order) sky.load(tod.presets[n].sky.hdr).catch(() => {}); },
-    resize(width, height, pixelRatio = 1) {
+    resize(width, height, pixelRatio = 1, ratio = upRatio) {
+      if (!upFixed) upRatio = ratio;
       renderer.setPixelRatio(pixelRatio);
       renderer.setSize(width, height, false);
       W = Math.max(4, Math.floor(width * pixelRatio)); H = Math.max(4, Math.floor(height * pixelRatio));
@@ -450,7 +474,7 @@ export async function create(G, canvas) {
       // the scene, its mirror and the screen-space passes are drawn at `upRatio` of the output's pixel
       // ratio, shifted by a different fraction of a pixel every frame, and post.js gathers those frames
       // into a full-resolution history, so a frame shades only upRatio squared of the output's pixels.
-      const up = upOn && pixelRatio >= 1.5, ipr = up ? pixelRatio * upRatio : pixelRatio;
+      const up = upOn && pixelRatio >= ((window.devicePixelRatio || 1) >= 1.5 ? 1 : 1.5), ipr = up ? pixelRatio * upRatio : pixelRatio;
       api.upscaling = up; api.upscale = upOn; mipScale.value = up ? upRatio : 1; mipBias.x = up ? Math.log2(upRatio) : 0; lastSize = [width, height, pixelRatio];
       Wi = up ? Math.max(4, Math.floor(width * ipr)) : W; Hi = up ? Math.max(4, Math.floor(height * ipr)) : H;
       // Four samples a pixel at 1x; two once the picture is rendered at 1.75x or more, where a pixel is a
@@ -461,6 +485,7 @@ export async function create(G, canvas) {
       const samples = up ? Math.min(msaaBase, num('msaaup', 0)) : pixelRatio >= 1.7 ? Math.min(msaaBase, num('msaahi', 2)) : msaaBase;
       if (sceneRT.samples !== samples) { sceneRT.samples = samples; sceneRT.dispose(); }
       sceneRT.setSize(Wi, Hi); fxRT.setSize(Wi, Hi);
+      mirrorDue = true;   // (its target may be new and empty)
       // The wet-road mirror is a second render of the whole scene, and the road only ever shows it
       // blurred by the water film, so it does not follow the picture past 1x.
       const mpr = Math.min(ipr, num('mirrorres', q.name === 'ultra' ? 1.5 : 1.0)) * (q.planar || 0.5);   // (was 1.25: with few lights and little geometry left in it, pixels are what the mirror costs)
@@ -548,7 +573,12 @@ export async function create(G, canvas) {
       // one pass over the scene graph's transforms a frame, not one per render of it (mirror, then picture);
       // after everything above has put its lights and the sky dome where they belong
       const autoMW = scene.matrixWorldAutoUpdate;
-      if (autoMW) { scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; }
+      if (autoMW) {
+        // (all of it now and then, around the frames on which shadows.js and planar.js measure every mesh)
+        const f = G.time.frame % 30;
+        if (G.testMode || G.time.frame < 30 || f === 0 || f === 29) scene.updateMatrixWorld(); else updateShown(scene, false);
+        scene.matrixWorldAutoUpdate = false;
+      }
       renderer.shadowMap.needsUpdate = !api.noShadowRedraw;   // (noShadowRedraw: a measuring aid, see tools/perf.mjs)
       if (!api.noShadowRedraw && P.movershadow !== '0') wideShadowsWithoutMovers();
       let tp = 0;
@@ -574,7 +604,7 @@ export async function create(G, canvas) {
         const k = (G.time.frame % 16) + 1, jx = halton(k, 2) - 0.5, jy = halton(k, 3) - 0.5;
         pm[8] -= jsign * 2 * jx / Wi; pm[9] -= jsign * 2 * jy / Hi; post.jitter.set(jx, jy);
       } else post.jitter.set(0, 0);
-      if (view !== 'shadow' && planar.enabled) planar.render(scene, camera);
+      if (view !== 'shadow' && planar.enabled && (mirrorEvery === 1 || mirrorDue || G.time.frame % mirrorEvery === 1)) { planar.render(scene, camera); mirrorDue = false; }
       if (profOn) tp = profMark('mirror', tp, planar.target);
 
       if (G.time.frame % 30 === 12 || !transient.roots.length && G.time.frame % 5 === 0) findTransient();

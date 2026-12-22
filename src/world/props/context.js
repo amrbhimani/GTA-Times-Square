@@ -123,7 +123,7 @@ function context(G, assets, target) {
       }
       batch.build(group);
       ctx.stats.tris += batch.triCount;
-      G.breakables?.flushToGroup(group, { castShadow: true, receiveShadow: true });
+      G.breakables?.flushToGroup(group, { castShadow: true, receiveShadow: true, mergeBy: G.lod?.on ? G.lod.cellAt : () => 0 });
       const inst = buildInstances(models, group); ctx.stats.tris += inst.tris;
       const m = new THREE.Matrix4(), col = new THREE.Color();
       // leaves: each instance is a loose cluster of four leaves

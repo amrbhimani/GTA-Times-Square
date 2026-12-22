@@ -40,15 +40,20 @@ export function createPlanar(G, renderer) {
   // Everything emissive stays whatever its size: lamps, signals, signs and screens are what a wet road reflects.
   const cullOn = G.params.mirrorcull !== '0';
   const small = [], never = [], blocks = [], hidden = [], masked = new Set(), box = new THREE.Box3(), bc = new THREE.Vector3();
+  // Street furniture (src/world/breakables.js) apart from the lamps: thin poles and bins that no blurred reflection shows.
+  const furniture = (o) => o.name === 'merged_breakables' || o.name.startsWith('breakable_') && !/lamp/i.test(o.name);
+  // Far cells' stand-in buildings beyond this are a few pixels of haze in the mirror, at a draw each.
+  const PROXY_RANGE = 320, proxies = [];
   const glows = (m) => !!m && ((m.emissive && m.emissiveIntensity > 0 && (m.emissive.r + m.emissive.g + m.emissive.b) > 0) || m.isShaderMaterial || m.isMeshBasicMaterial || m.isSpriteMaterial || m.isPointsMaterial || m.isLineBasicMaterial);
   const anyGlow = (o) => (Array.isArray(o.material) ? o.material : [o.material]).some(glows);
   function collectSmall(scene) {
-    small.length = 0; never.length = 0; blocks.length = 0;
+    small.length = 0; never.length = 0; blocks.length = 0; proxies.length = 0;
     const props = cullOn && G.props ? G.props.group : null;
     if (props) props.traverse((o) => { if (o.isMesh && o.userData.runoffProp === undefined) o.userData.runoffProp = !anyGlow(o); });
     scene.traverse((o) => {
       if (!o.isMesh || !o.geometry) return;
-      if (cullOn && o.userData.runoffProp) { never.push(o); return; }
+      if (cullOn && (o.userData.runoffProp || furniture(o))) { never.push(o); return; }
+      if (cullOn && o.name.startsWith('backdrop_proxies')) { proxies.push(o); return; }
       // An instanced mesh that covers one neighbourhood (not the whole level) is left out when that
       // neighbourhood is far away. Today's parked cars are one mesh per car type across the level, so this
       // does nothing for them yet: it starts to work the moment they are instanced per block.
@@ -63,11 +68,23 @@ export function createPlanar(G, renderer) {
         if (anyGlow(o)) r = 1e9;
         o.userData.runoffMirrorR = r;
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-        o.userData.runoffTopY = o.geometry.boundingBox ? box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).max.y : 1e9;
+        o.userData.runoffTopY = o.geometry.boundingBox ? topAboveGrade(o) : 1e9;
       }
-      if (cullOn && !G.terrain && o.userData.runoffTopY <= 0.45 && !anyGlow(o)) never.push(o);
+      if (cullOn && o.userData.runoffTopY <= 0.45 && !anyGlow(o)) never.push(o);
       else if (r < 6) small.push(o);
     });
+  }
+  // How far a mesh stands above the street under it. On surveyed ground a road climbs with the hill, so its own box says
+  // nothing: compare a spread of its vertices with the grade at each.
+  const SAMPLES = 160;
+  function topAboveGrade(o) {
+    const top = box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).max.y;
+    if (!G.terrain) return top;
+    const p = o.geometry.attributes.position; if (!p.array) return 1e9;   // (a streamed cell whose buffers are away)
+    const step = Math.max(1, Math.floor(p.count / SAMPLES));
+    let high = -Infinity;
+    for (let i = 0; i < p.count && high <= 0.45; i += step) { bc.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); high = Math.max(high, bc.y - G.gradeY(bc.x, bc.z)); }
+    return high;
   }
   const hide = (o) => { if (o.visible) { o.visible = false; hidden.push(o); } };
 
@@ -119,6 +136,11 @@ export function createPlanar(G, renderer) {
         if (dx * dx + dz * dz > lim * lim) { o.visible = false; hidden.push(o); }
       }
       for (let i = 0; i < never.length; i++) hide(never[i]);
+      for (const o of proxies) {
+        const s = o.boundingSphere ?? o.geometry.boundingSphere; if (!s) continue;
+        bc.copy(s.center).applyMatrix4(o.matrixWorld);
+        if (Math.hypot(bc.x - camPos.x, bc.z - camPos.z) - s.radius > PROXY_RANGE) hide(o);
+      }
       for (let i = 0; i < blocks.length; i++) { const o = blocks[i], lim = 70 + o.boundingSphere.radius; bc.copy(o.boundingSphere.center).applyMatrix4(o.matrixWorld); const dx = bc.x - camPos.x, dz = bc.z - camPos.z; if (dx * dx + dz * dz > lim * lim) hide(o); }
       for (const o of masked) hide(o);
       if (cullOn) {
