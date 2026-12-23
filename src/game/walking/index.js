@@ -72,8 +72,8 @@ function avoid(G, nearby) {
 }
 
 export function makeWalking(G, peds, latAt, createWorker = () =>
-  new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }), graph) {
-  const pursuit = makePursuit(G,graph);
+  new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }), graph, roads) {
+  const pursuit = makePursuit(G,graph,roads);
   let lastWasOfficer = false;
   const stats = { trips:0, turns:0, arrivals:0, policeRequests:0, policePaths:0, requests:0, paths:0, detours:0, built:0, cached:0, nearby:0, failed:false };
   let worker, pending, cursor = 0, refresh = 0, next = 0;

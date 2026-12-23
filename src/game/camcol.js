@@ -8,7 +8,7 @@
 // Poles, hydrants and other thin uprights (radius under 0.3 m) do not pull the camera in when they pass between it and
 // the lead (a camera that jumps in at every lamp post is worse); the camera is only pushed off them if it would end up
 // inside one. Characters within FADE_D of the lens are hidden for that frame instead of drawn from inside.
-// Everything here works on axis-aligned boxes and vertical cylinders, so it costs a few hundred comparisons a frame.
+// Everything here works on axis-aligned boxes and vertical cylinders, so it costs a few thousand comparisons a frame at most.
 import * as THREE from 'three';
 
 export const CAM_R = 0.24, FADE_D = 0.6;
@@ -16,34 +16,34 @@ const THIN = 0.3, NEAR_R = 14;
 
 export function makeCamCollide(G) {
   const C = G.collision;
-  let bands = null;
-  // camera-only bands in front of every building face (built once, the first time they are needed)
-  function buildBands() {
-    bands = [];
-    const D = 1.5;
-    for (const b of C.boxes) {
-      if (b.tag !== 'building' || b.y1 - b.y0 < 5) continue;
-      const base = G.gradeY((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2);
-      const Y0 = base + 2.3, Y1 = base + 3.6;
-      bands.push({ minX: b.minX, maxX: b.maxX, minZ: b.minZ - D, maxZ: b.minZ, y0: Y0, y1: Y1 }, { minX: b.minX, maxX: b.maxX, minZ: b.maxZ, maxZ: b.maxZ + D, y0: Y0, y1: Y1 },
-        { minX: b.minX - D, maxX: b.minX, minZ: b.minZ, maxZ: b.maxZ, y0: Y0, y1: Y1 }, { minX: b.maxX, maxX: b.maxX + D, minZ: b.minZ, maxZ: b.maxZ, y0: Y0, y1: Y1 });
-    }
+  // the camera-only bands in front of a building's faces, made the first time the lens comes near it
+  const AWNING_D = 1.5, bands = new WeakMap();
+  function bandsOf(b) {
+    let list = bands.get(b);
+    if (list) return list;
+    const base = G.gradeY((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2), D = AWNING_D, { minX, maxX, minZ, maxZ } = b;
+    const y0 = base + 2.3, y1 = base + 3.6;
+    list = b.y1 - Math.max(b.y0, base) < 5 ? [] : [
+      { minX, maxX, minZ: minZ - D, maxZ: minZ, y0, y1 }, { minX, maxX, minZ: maxZ, maxZ: maxZ + D, y0, y1 },
+      { minX: minX - D, maxX: minX, minZ, maxZ, y0, y1 }, { minX: maxX, maxX: maxX + D, minZ, maxZ, y0, y1 }];
+    bands.set(b, list);
+    return list;
   }
   const boxes = [], cyl = [], thin = [];
   // the solids within NEAR_R of a point, as the camera sees them
   function gather(x, z, ignoreRef) {
-    if (!bands) buildBands();
     boxes.length = 0; cyl.length = 0; thin.length = 0;
     const near = (b) => x > b.minX - NEAR_R && x < b.maxX + NEAR_R && z > b.minZ - NEAR_R && z < b.maxZ + NEAR_R;
-    for (const b of C.boxes) {
+    // (through the collision grid, not C.boxes: the island's walls exist only in the grid's cells)
+    for (const b of C.near(x, z, NEAR_R + AWNING_D)) {
+      if (!b._box) {
+        if (Math.abs(b.x - x) <= NEAR_R && Math.abs(b.z - z) <= NEAR_R) (b.r < THIN ? thin : cyl).push(b);
+        continue;
+      }
+      if (b.tag === 'building') for (const band of bandsOf(b)) if (near(band)) boxes.push(band);
       if (!near(b) || (ignoreRef && b.ref === ignoreRef)) continue;
       const low = b.y1 - b.y0 < 1.0 && b.maxX - b.minX < 3.2 && b.maxZ - b.minZ < 3.2 && b.tag !== 'vehicle';
       boxes.push(low ? { minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, y0: b.y0, y1: b.y1 + 0.9 } : b);
-    }
-    for (const b of bands) if (near(b)) boxes.push(b);
-    for (const c of C.circles) {
-      if (Math.abs(c.x - x) > NEAR_R || Math.abs(c.z - z) > NEAR_R) continue;
-      (c.r < THIN ? thin : cyl).push(c);
     }
   }
   // first contact of a sphere of radius r moving from o along unit d, within len (Infinity if none). A box or cylinder

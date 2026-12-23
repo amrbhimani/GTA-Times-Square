@@ -46,7 +46,7 @@ export function makePeds(G, world, createWalkWorker) {
     cross: l.park ? [] : (l.axis === 'x' ? zStreets : xStreets).filter((s) => l.at >= s.from - 1 && l.at <= s.to + 1).map((s) => ({ at: s.c, half: s.half, S: undefined, x: l.axis === 'x' ? s.c : l.at, z: l.axis === 'x' ? l.at : s.c })),
   }));
   const graph = useWalking && LP && level.intersections?.length ? buildFootways(level,lines) : null;
-  const walking = useWalking ? makeWalking(G, peds, latAt, createWalkWorker, graph) : null;
+  const walking = useWalking ? makeWalking(G, peds, latAt, createWalkWorker, graph, world.nav) : null;
   const trips = graph ? makeTrips(graph, peds, world.rng.fork('footways'), walking.stats) : null;
   const inRoad = (x, z) => { for (const s of level.streets) if (Math.abs((s.axis === 'x' ? z : x) - s.c) <= s.half) return true; return false; };
   const groundY = G.groundY;

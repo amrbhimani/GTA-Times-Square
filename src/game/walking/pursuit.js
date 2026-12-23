@@ -1,7 +1,7 @@
 // Dismounted officers can leave the kerb. Use a short road-enabled mesh
 // for obstructions and follow sidewalk corners around larger buildings.
 const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
-export function makePursuit(G, graph) {
+export function makePursuit(G, graph, roads) {
   const queue = new Set();
   function clear(o) {
     queue.delete(o);
@@ -12,6 +12,9 @@ export function makePursuit(G, graph) {
       {x:b.x,y:G.groundY(b.x,b.z)+1,z:b.z});
   }
   function viaCorner(pos,goal) {
+    // The pavement graph covers the authored district. Past it, follow the roads.
+    const island = G.level.island;
+    if (roads && island && !island.core(pos.x,pos.z)) return roads.aim(pos,goal,12);
     if (!graph) return;
     // Only when a long approach is occluded. Joining the nearest visible
     // pavement prevents choosing a corner on the other side of a wall.

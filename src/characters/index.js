@@ -212,6 +212,7 @@ export async function create(G) {
   function update(dt) {
     if (!(dt > 0)) return;
     const cam = G.camera.position;
+    G.camera.updateMatrixWorld();   // (the game has just moved it: cull the crowd against this frame's view)
     frameNo++;
     if (LOD) {
       if (!crowd) { const mq = spawn('ped', { variant: 0 }); remove(mq); mq.scaleY = 1; crowd = api.crowd = makeFarCrowd(G, farMat, mq); }

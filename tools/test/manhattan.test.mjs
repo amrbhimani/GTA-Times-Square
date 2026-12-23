@@ -6,6 +6,11 @@ import { gunzipSync } from 'node:zlib';
 import { expand, inside } from '../../src/data/manhattan.js';
 import { level, surfaceAt, groundY } from '../../src/data/city.js';
 import { islandLanes } from '../../src/game/island-lanes.js';
+import { buildNav } from '../../src/game/nav.js';
+import { makePolice } from '../../src/game/police.js';
+import { makeCamCollide, CAM_R } from '../../src/game/camcol.js';
+import { makeCollision } from '../../src/core/collision.js';
+import { makeRng } from '../../src/core/util.js';
 
 const data=JSON.parse(gunzipSync(readFileSync('public/assets/world/manhattan.bin')));
 const path='public/assets/world/terrain/manhattan';
@@ -123,4 +128,62 @@ test('surveyed facades face out for concave footprints in either winding',async(
       assert.ok(!inside(polygon,midX+nx*.04,midZ+nz*.04));
     }
   }
+});
+
+const nav=buildNav(city.level);
+// Follow the aim point the way a cruiser does, without its physics.
+function drive(from,goal,limit) {
+  const pos={x:from[0],z:from[1]}, memo={}, track=[];
+  let d=0;
+  for(;d<limit && Math.hypot(goal[0]-pos.x,goal[1]-pos.z)>12;d+=4) {
+    const aim=nav.aim(pos,{x:goal[0],z:goal[1]},16,memo), l=Math.hypot(aim.x-pos.x,aim.z-pos.z)||1;
+    pos.x+=(aim.x-pos.x)/l*4; pos.z+=(aim.z-pos.z)/l*4;
+    track.push([pos.x,pos.z]);
+  }
+  return {d,track,arrived:d<limit};
+}
+test('police roads reach every start district from Midtown and stay on the carriageway',()=>{
+  for(const [id,[x,z]] of Object.entries(data.starts)) {
+    const {arrived,track,d}=drive([0,-40],[x,z],1.8*(Math.abs(x)+Math.abs(z+40))+400);
+    assert.ok(arrived,id+' not reached in '+d+' m');
+    // Corners are cut a little, so allow for the pavement at a junction.
+    const off=track.filter(([a,b])=>!city.level.island.core(a,b) && city.level.island.roadAt(a,b).d>3);
+    assert.ok(off.length<track.length*.05,id+' left the road at '+off.slice(0,3).join(' | '));
+  }
+});
+test('police routes cross the Midtown boundary along the avenue instead of detouring',()=>{
+  for(const street of level.streets.filter(s=>s.axis==='z')) for(const [z,way] of [[-490,-1],[340,1]]) {
+    const {arrived,d}=drive([street.c,z-way*60],[street.c,z+way*60],260);
+    assert.ok(arrived,street.id+' at '+z+': '+d);
+  }
+});
+test('police units join from hidden roads round the player in every start district',()=>{
+  for(const [id,[x,z]] of Object.entries(data.starts)) {
+    const list=[], pos={x,y:city.groundY(x,z),z};
+    const G={...city,collision:makeCollision(city.groundY),events:{emit(){}},time:{t:0},
+      vehicles:{list,spawn:(type,at)=>{ const v={type,pos:{...at,y:0},heading:at.heading,vel:{x:0,z:0},speed:0,controls:{},lights(){}}; list.push(v); return v; },remove(){}}};
+    const wanted={level:3,seen:false,lastKnown:pos,desiredUnits:()=>3};
+    const police=makePolice(G,{rng:makeRng(7),nav,wanted,mission:{live:true},player:{pos,mode:'foot',alive:true}});
+    for(let i=0;i<20;i++) police.update(1);
+    assert.equal(police.units.length,3,id);
+    for(const {v} of police.units) {
+      const d=Math.hypot(v.pos.x-x,v.pos.z-z);
+      assert.ok(d>=70 && d<=215,id+' spawned at '+d);
+      if(!city.level.island.core(v.pos.x,v.pos.z)) assert.ok(city.level.island.roadAt(v.pos.x,v.pos.z).d<=0,id);
+    }
+  }
+});
+test('the camera is stopped by streamed walls as it is by authored ones',()=>{
+  const wall={minX:-20,maxX:-10,minZ:-30,maxZ:30,y0:-20,y1:30,tag:'building'};
+  const sweep=streamed=>{
+    const collision=makeCollision(()=>0);
+    if(streamed) collision.setStaticCellProvider((x,z,n)=>x<=-10 && x+n>=-20 && z<=30 && z+n>=-30 ? [{...wall}] : []);
+    else collision.addBox(wall);
+    const cam=makeCamCollide({collision,gradeY:()=>0});
+    cam.gather(-8,0,null);
+    return [1.7,3].map(y=>cam.sweep({x:-8,y,z:0},{x:-1,y:0,z:0},4,CAM_R));
+  };
+  assert.deepEqual(sweep(true),sweep(false));
+  assert.ok(Math.abs(sweep(true)[0]-(2-CAM_R))<1e-9);
+  assert.ok(sweep(true)[1]<.5,'the awning band in front of the wall');
 });

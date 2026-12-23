@@ -221,7 +221,9 @@ export async function createBillboards(G) {
   const uTime = { value: 0 }, uDyn = { value: G.params.screenanim === '0' ? 0 : 1 }, uBias = { value: Number(G.params.bbbias) > 0 ? Number(G.params.bbbias) : 1 }, ledU = { uWash: { value: new THREE.Vector3() }, uPitch: { value: Number(G.params.ledpitch) > 0 ? Number(G.params.ledpitch) : 0.02 }, uMirror: { value: 1 }, uSat: { value: 1 } };
   const mat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true }); mat.name = 'billboard_screens';
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, ledU); sh.uniforms.uTime = uTime; sh.uniforms.uDyn = uDyn; sh.uniforms.uBias = uBias; sh.uniforms.uFar = { value: G.params.farscreens === '0' ? 0 : 1 }; sh.uniforms.uTick = { value: G.params.bbtick !== undefined ? Number(G.params.bbtick) : 1 };   // (?bbtick=0: distant tickers run as near ones) sh.uniforms.uKill = { value: new THREE.Vector3(...[1, 2, 3].map((k) => String(G.params.bbkill || '').includes(k) ? 1 : 0)) };   // (debug: ?bbkill=1 modes off, 2 tickers still, 3 no cuts) sh.uniforms.uDigits = { value: cellOf(SP.digits) }; sh.uniforms.uTake = { value: cellOf(SP.take) };   // (one picture's cell; the second sits beside it)
+    Object.assign(sh.uniforms, ledU); sh.uniforms.uTime = uTime; sh.uniforms.uDyn = uDyn; sh.uniforms.uBias = uBias; sh.uniforms.uFar = { value: G.params.farscreens === '0' ? 0 : 1 }; sh.uniforms.uTick = { value: G.params.bbtick !== undefined ? Number(G.params.bbtick) : 1 };   // (?bbtick=0: distant tickers run as near ones)
+    sh.uniforms.uKill = { value: new THREE.Vector3(...[1, 2, 3].map((k) => String(G.params.bbkill || '').includes(k) ? 1 : 0)) };   // (debug: ?bbkill=1 modes off, 2 tickers still, 3 no cuts)
+    sh.uniforms.uDigits = { value: cellOf(SP.digits) }; sh.uniforms.uTake = { value: cellOf(SP.take) };   // (one picture's cell; the second sits beside it)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + LED_VERT_PARS + 'attribute vec4 aCell; attribute vec4 aAnim; attribute vec4 aFx; varying vec4 vCell; varying vec4 vAnim; varying vec4 vFx; varying vec2 vLuv; varying float vWz;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCell = aCell; vAnim = aAnim; vFx = aFx; vLuv = uv; vWz = position.z;' + LED_VERT);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LED_FRAG_PARS + 'uniform float uTime; uniform float uDyn; uniform float uBias; uniform vec3 uKill; uniform float uTick; uniform float uFar; uniform vec4 uDigits; uniform vec4 uTake; varying vec4 vCell; varying vec4 vAnim; varying vec4 vFx; varying vec2 vLuv; varying float vWz;')
@@ -275,7 +277,9 @@ export async function createBillboards(G) {
               float pos = slot < 2.0 ? slot : slot < 5.0 ? slot - 3.0 : slot - 6.0;
               float g = pos < 0.5 ? floor(v / 10.0) : mod(v, 10.0);
               bool colon = abs(slot - 2.0) < 0.5 || abs(slot - 5.0) < 0.5; if (colon) g = 10.0;
-              float d = texture2D(map, vec2(uDigits.x + (g + clamp(fxx, 0.03, 0.97)) / 11.0 * uDigits.z, uDigits.y + clamp(q.y, 0.03, 0.97) * uDigits.w)).r;
+              // (the slope of the picture itself: the lookup jumps from digit to digit, and its own slope there draws a line)
+              vec2 dk = vec2(8.0 / 11.0 / 0.84, 1.0 / 0.44) * uDigits.zw / vCell.zw;
+              float d = textureGrad(map, vec2(uDigits.x + (g + clamp(fxx, 0.03, 0.97)) / 11.0 * uDigits.z, uDigits.y + clamp(q.y, 0.03, 0.97) * uDigits.w), bbDx * dk, bbDy * dk).r;
               if (colon) d *= step(0.5, fract(bbT));
               bbC.rgb = mix(bbC.rgb * 0.12, vec3(1.0, 0.94, 0.82), d);
             }

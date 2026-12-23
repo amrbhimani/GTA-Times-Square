@@ -11,10 +11,29 @@ export function makePolice(G, world) {
   const o3 = new THREE.Vector3(), d3 = new THREE.Vector3(), tmp = new THREE.Vector3();
   let spawnCooldown = 0, arrestCar = 0;
   const circ = { x: 0, z: 0 };
+  // design choices: how far out a unit may join the chase on the island, and how far behind one is replaced by a nearer one
+  const SPAWN_MAX = 210, LOST = 350;
 
+  // Out on the surveyed island nobody has placed police spawns: draw some on the roads round the player, facing him.
+  function roadSpawns(p) {
+    const out = [];
+    for (let i = 0; i < 40; i++) {
+      const near = world.nav.segmentsNear(p.x + rng.range(-SPAWN_MAX, SPAWN_MAX), p.z + rng.range(-SPAWN_MAX, SPAWN_MAX));
+      if (!near.length) continue;
+      const { a, ux, uz, len, street } = rng.pick(near), s = rng.range(0, len);
+      let x = a.x + ux * s, z = a.z + uz * s;
+      if (Math.hypot(x - p.x, z - p.z) > SPAWN_MAX) continue;
+      const way = ux * (p.x - x) + uz * (p.z - z) < 0 ? -1 : 1, off = way * Math.min(1.7, street.half - 1.4);
+      x -= uz * off; z += ux * off;
+      if (G.vehicles.list.some((v) => Math.hypot(v.pos.x - x, v.pos.z - z) < 9)) continue;
+      if (G.collision.resolveCircle({ x, z }, 2, { height: 2 }).hit) continue;
+      out.push({ x, z, heading: Math.atan2(ux * way, uz * way) });
+    }
+    return out;
+  }
   function pickSpawn() {
-    const p = world.player.pos; let best = null, bs = -Infinity;
-    for (const s of G.level.spawn.police) {
+    const p = world.player.pos, island = G.level.island; let best = null, bs = -Infinity;
+    for (const s of island && !island.core(p.x, p.z) ? [...G.level.spawn.police, ...roadSpawns(p)] : G.level.spawn.police) {
       const d = Math.hypot(s.x - p.x, s.z - p.z);
       if (d < 70) continue;
       const taken = units.some((u) => Math.hypot(u.v.pos.x - s.x, u.v.pos.z - s.z) < 14);
@@ -29,7 +48,7 @@ export function makePolice(G, world) {
     const s = pickSpawn(); if (!s) return null;
     const v = G.vehicles.spawn('cruiser', { x: s.x, z: s.z, heading: s.heading });
     v.lights({ head: true, siren: true }); v.parked = false; v.crewed = true;
-    const u = { v, state: 'respond', officers: [], stuck: 0, reverse: 0, searchNode: null, age: 0, avoid: 0, sirenLoop: null, dismounted: false };
+    const u = { v, state: 'respond', officers: [], stuck: 0, reverse: 0, searchNode: null, way: {}, age: 0, avoid: 0, sirenLoop: null, dismounted: false };
     units.push(u);
     return u;
   }
@@ -77,34 +96,12 @@ export function makePolice(G, world) {
     G.audio?.play('police_shout', { pos: u.v.pos });
   }
 
-  // Aim point for driving from node a to node b: on the right-hand lane, `ahead` metres past
-  // the car's own projection onto that segment.
-  function segmentAim(a, b, pos, ahead) {
-    const sx = b.x - a.x, sz = b.z - a.z, len = Math.hypot(sx, sz) || 1, ux = sx / len, uz = sz / len;
-    let t = ((pos.x - a.x) * ux + (pos.z - a.z) * uz + ahead) / len; t = clamp(t, 0, 1);
-    return world.nav.lanePoint(a, b, t);
-  }
-
   function driveToward(u, goal, dt, vmax, stopDist) {
     const v = u.v, c = v.controls, nav = world.nav;
     let aim = goal;
     const distGoal = Math.hypot(goal.x - v.pos.x, goal.z - v.pos.z);
     const direct = distGoal < 55 && G.collision.lineOfSight({ x: v.pos.x, y: v.pos.y + 0.7, z: v.pos.z }, { x: goal.x, y: G.groundY(goal.x, goal.z) + 0.7, z: goal.z });
-    if (!direct) {
-      const from = nav.nearestNode(v.pos.x, v.pos.z), to = nav.nearestNode(goal.x, goal.z);
-      const path = nav.route(from, to);
-      if (path.length > 1) {
-        // Already past `from` along the first leg? Then skip it.
-        const a = path[0], b = path[1];
-        const along = (v.pos.x - a.x) * Math.sign(b.x - a.x) + (v.pos.z - a.z) * Math.sign(b.z - a.z);
-        const lateral = Math.abs((v.pos.x - a.x) * Math.sign(b.z - a.z)) + Math.abs((v.pos.z - a.z) * Math.sign(b.x - a.x));
-        if (along > -8 && lateral < 12) aim = segmentAim(a, b, v.pos, 16);
-        else aim = { x: a.x, z: a.z };
-      } else {
-        // Same nearest node as the goal but no line of sight: go to the node, then on.
-        const n = path[0]; aim = Math.hypot(n.x - v.pos.x, n.z - v.pos.z) > 12 ? { x: n.x, z: n.z } : goal;
-      }
-    }
+    if (!direct) aim = nav.aim(v.pos, goal, 16, u.way);
     const want = Math.atan2(aim.x - v.pos.x, aim.z - v.pos.z);
     let err = angleDelta(v.heading, want);
     let steer = clamp(err * 2.2, -1, 1);
@@ -154,6 +151,7 @@ export function makePolice(G, world) {
     const onFoot = pl.mode === 'foot';
     const goal = w.seen ? { x: pl.pos.x + (pl.vehicle ? pl.vehicle.vel.x * 0.5 : 0), z: pl.pos.z + (pl.vehicle ? pl.vehicle.vel.z * 0.5 : 0) } : w.lastKnown;
     const dPlayer = Math.hypot(v.pos.x - pl.pos.x, v.pos.z - pl.pos.z);
+    if (w.seen && dPlayer > LOST && !G.collision.lineOfSight({ x: v.pos.x, y: v.pos.y + 1.3, z: v.pos.z }, { x: pl.pos.x, y: pl.pos.y + 1.3, z: pl.pos.z })) { removeUnit(u); return; }
     if (u.dismounted) {
       // Officers are out. If the player drives away, mount up again (unless the cruiser is overturned).
       v.controls.throttle = 0; v.controls.brake = 1; v.controls.handbrake = true; v.controls.steer = 0;
@@ -186,8 +184,13 @@ export function makePolice(G, world) {
       if (u.state !== 'search' && dl < 22) { u.state = 'search'; u.searchNode = null; }
       if (u.state === 'search') {
         if (!u.searchNode || Math.hypot(v.pos.x - u.searchNode.x, v.pos.z - u.searchNode.z) < 12) {
-          const here = world.nav.nearestNode(v.pos.x, v.pos.z);
-          u.searchNode = rng.pick(here.edges).to;
+          // on to a junction at least a short block away, without doubling back unless the road ends
+          let from = null, n = world.nav.nearestNode(v.pos.x, v.pos.z);
+          for (let i = 0; i < 20 && (!from || Math.hypot(n.x - v.pos.x, n.z - v.pos.z) < 60); i++) {
+            const onward = n.edges.filter((e) => e.to !== from);
+            [from, n] = [n, rng.pick(onward.length ? onward : n.edges).to];
+          }
+          u.searchNode = n;
         }
         driveToward(u, u.searchNode, dt, 13, 0);
       } else driveToward(u, w.lastKnown, dt, 24, 0);
