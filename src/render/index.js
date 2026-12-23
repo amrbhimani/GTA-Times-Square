@@ -14,6 +14,7 @@ import { patchFogChunks } from './atmosphere.js';
 import { createLights, patchLightFalloff } from './lights.js';
 import { createPlanar } from './planar.js';
 import { createPost } from './post.js';
+import { createVelocity } from './velocity.js';
 
 // Average sky colour in a patch of the HDRI just above the horizon, so the haze matches the sky
 // behind it. az: azimuth (atan2(z, x)) of the patch centre. Returns linear RGB in HDRI units.
@@ -199,7 +200,9 @@ export async function create(G, canvas) {
   planar.enabled = planarOn;
   if (!planarOn) planar.uniforms.uPlanarOn.value = 0;
   planar.lightMode = lights.mirrorMode;
-  const post = createPost(G, renderer, { fog: fogOpts, sunDir, halo: lights.halo });
+  // ?velocity=0: moving things reprojected like the standing city, as before (for comparison)
+  const velocity = P.velocity === '0' ? null : createVelocity(G, renderer);
+  const post = createPost(G, renderer, { fog: fogOpts, sunDir, halo: lights.halo, velocity });
   // The rest of a preset: haze, sun light, local-light gains, exposure and grade.
   function applyLook(p) {
     fogU.fogSun.set([sunDir.x, sunDir.y, sunDir.z]); fogU.fogWarm.set([warm.r, warm.g, warm.b]);
@@ -484,7 +487,7 @@ export async function create(G, canvas) {
       // the smaller picture still cost 2.2 ms of a 17 ms frame at 3456x2234. ?msaaup=2 brings two back.)
       const samples = up ? Math.min(msaaBase, num('msaaup', 0)) : pixelRatio >= 1.7 ? Math.min(msaaBase, num('msaahi', 2)) : msaaBase;
       if (sceneRT.samples !== samples) { sceneRT.samples = samples; sceneRT.dispose(); }
-      sceneRT.setSize(Wi, Hi); fxRT.setSize(Wi, Hi);
+      sceneRT.setSize(Wi, Hi); fxRT.setSize(Wi, Hi); velocity?.setSize(Wi, Hi);
       mirrorDue = true;   // (its target may be new and empty)
       // The wet-road mirror is a second render of the whole scene, and the road only ever shows it
       // blurred by the water film, so it does not follow the picture past 1x.
@@ -614,6 +617,8 @@ export async function create(G, canvas) {
       renderer.clear();
       renderer.render(scene, camera);
       if (view === 'shadow') { scene.environmentIntensity = prevEnv; scene.overrideMaterial = prevOverride; sky.dome.visible = true; }
+      // (only the temporal filters read it)
+      if (velocity && !view && (api.upscaling || P.taa !== '0')) velocity.render(camera, sceneRT.depthTexture, pm8, pm9);
       pm[8] = pm8; pm[9] = pm9;
       transient.drawn = false;
       effectScene.children.length = 0;
@@ -674,7 +679,7 @@ export async function create(G, canvas) {
       return {
         ...(benchMs ? { benchMs } : {}),
         calls: i.render.calls, tris: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length || 0,
-        gpuMs: +gpuMs.toFixed(2), cpuMs: +cpuMs.toFixed(2), lights: lights.lights.length, halos: lights.halo.count(),
+        gpuMs: +gpuMs.toFixed(2), cpuMs: +cpuMs.toFixed(2), movers: velocity?.draws || 0, lights: lights.lights.length, halos: lights.halo.count(),
         warmup: [wu.built, wu.held, +wu.compileMs.toFixed(1), wu.uploaded], pool: [lights.pointPool.length, lights.spotPool.length], cascades: cascades.lights.length, size: [W, H], internal: [Wi, Hi],
         ...(P.lightdebug ? { lightDebug: lights.debug() } : {}),
         fogWarm: warm.toArray().map((v) => +v.toFixed(3)), fogCool: cool.toArray().map((v) => +v.toFixed(3)),

@@ -26,6 +26,28 @@ varying vec2 vUv;
 float ign( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
 float luma( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
 `;
+// The motion of whatever moves by itself at or beside a point (velocity.js), for the two temporal filters.
+// On the mover: its own, or a nearer neighbour's. Beside it: a neighbour's only where what is drawn at the
+// point lies well behind the mover, a true silhouette; road at the same depth as a wheel is not taken along,
+// nor is a post in front of a passing car. Neighbours above are not asked: the ground seen under a car takes
+// nothing from the sill over it (it speckled). xy: uv step back, z: 1 if found. L: the point's own depth.
+const MOTION = /* glsl */`
+uniform sampler2D tVel; uniform float uHasVel; uniform vec2 uVelTexel;
+// cam: how far the camera alone moved the scenery at this pixel. A pixel beside a moving thing borrows its motion only
+// where the thing crosses the screen faster than that: whatever the camera follows barely moves on screen, and lending
+// that stillness to the road rushing past behind it leaves ripples of stale road around it.
+vec3 objectMotion( vec2 uv, float L, vec2 cam ) {
+  if ( uHasVel < 0.5 ) return vec3( 0.0 );
+  vec4 best = texture2D( tVel, uv );
+  bool own = best.a > 0.5;
+  if ( ! own ) best.b = 1e9;
+  for ( int i = 0; i < 4; i ++ ) {
+    vec4 t = texture2D( tVel, uv + uVelTexel * vec2( ( i & 1 ) == 0 ? 1.0 : -1.0, i < 2 ? 0.0 : -1.0 ) );
+    if ( t.a > 0.5 && t.b < best.b ) best = t;
+  }
+  return best.a > 0.5 && ( own || ( L - best.b > 0.5 && length( best.xy ) > length( cam ) ) ) ? vec3( best.xy, 1.0 ) : vec3( 0.0 );
+}
+`;
 const DEPTH = /* glsl */`
 uniform sampler2D tDepth; uniform vec2 uNearFar; uniform vec2 uInvProj; uniform vec2 uProjOff;
 float linZ( float d ) { float z = d * 2.0 - 1.0; return 2.0 * uNearFar.x * uNearFar.y / ( uNearFar.y + uNearFar.x - z * ( uNearFar.y - uNearFar.x ) ); }
@@ -41,7 +63,7 @@ function rt(type = THREE.HalfFloatType, filter = THREE.LinearFilter, format = TH
   return t;
 }
 
-export function createPost(G, renderer, { fog, sunDir, halo }) {
+export function createPost(G, renderer, { fog, sunDir, halo, velocity }) {
   const q = G.quality, P = G.params;
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -53,6 +75,8 @@ export function createPost(G, renderer, { fog, sunDir, halo }) {
   const shared = {
     tDepth: { value: null }, uNearFar: { value: new THREE.Vector2(0.1, 2500) }, uInvProj: { value: new THREE.Vector2(1, 1) }, uProjOff: { value: new THREE.Vector2(0, 0) },
   };
+
+  const motion = { tVel: { value: velocity ? velocity.texture : null }, uHasVel: { value: 0 }, uVelTexel: { value: new THREE.Vector2() } };
 
   // ---- ambient occlusion -----------------------------------------------------------------------
   // The occlusion pass stores two values: occlusion and depth. The blur reads those same channels.
@@ -236,7 +260,7 @@ export function createPost(G, renderer, { fog, sunDir, halo }) {
   const taaOn = P.taa !== '0', taaAlpha = Number(P.taa > 0 ? P.taa : 0.04);   // (0.05 until wave 2 polish: with the 3x3 range below, 0.04 holds a slow pan 81% steadier than before the filter)
   let histA = rt(), histB = rt(), histValid = false;
   const prevVP = new THREE.Matrix4(), prevPos = new THREE.Vector3();
-  const taaMat = mat(`#define TAA_BOX ${(P.taabox !== undefined ? Number(P.taabox) : 1).toFixed(2)}\n` + DEPTH + /* glsl */`
+  const taaMat = mat(`#define TAA_BOX ${(P.taabox !== undefined ? Number(P.taabox) : 1).toFixed(2)}\n` + DEPTH + MOTION + /* glsl */`
     uniform sampler2D tCur; uniform sampler2D tHist; uniform mat4 uPrevVP; uniform vec3 uCamR; uniform vec3 uCamU; uniform vec3 uCamF; uniform vec3 uCamPos; uniform vec2 uTexel; uniform float uAlpha;
     // The history is read with a Catmull-Rom filter (five bilinear taps): a plain bilinear read softens
     // the picture a little more every frame it is carried, and lettering went soft in a slow pan.
@@ -257,8 +281,9 @@ export function createPost(G, renderer, { fog, sunDir, halo }) {
       vec2 ndc = vUv * 2.0 - 1.0 + uProjOff;
       vec3 wp = uCamPos + ( uCamF + uCamR * ndc.x * uInvProj.x + uCamU * ndc.y * uInvProj.y ) * L;
       vec4 pc = uPrevVP * vec4( wp, 1.0 );
-      if ( pc.w <= 0.0 ) return;
-      vec2 uv = pc.xy / pc.w * 0.5 + 0.5;
+      vec3 om = objectMotion( vUv, L, pc.xy / max( pc.w, 1e-4 ) * 0.5 + 0.5 - vUv );
+      if ( pc.w <= 0.0 && om.z < 0.5 ) return;
+      vec2 uv = om.z > 0.5 ? vUv + om.xy : pc.xy / pc.w * 0.5 + 0.5;
       if ( uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 ) return;
       vec3 n1 = texture2D( tCur, vUv + vec2( uTexel.x, 0.0 ) ).rgb, n2 = texture2D( tCur, vUv - vec2( uTexel.x, 0.0 ) ).rgb;
       vec3 n3 = texture2D( tCur, vUv + vec2( 0.0, uTexel.y ) ).rgb, n4 = texture2D( tCur, vUv - vec2( 0.0, uTexel.y ) ).rgb;
@@ -273,7 +298,7 @@ export function createPost(G, renderer, { fog, sunDir, halo }) {
       // the further the picture moved this frame, the less of the old one is kept (fast motion must not smear)
       float a = mix( uAlpha, 0.5, clamp( length( ( uv - vUv ) / uTexel ) / 40.0, 0.0, 1.0 ) );
       gl_FragColor = vec4( max( mix( h, c, a ), 0.0 ), 1.0 );
-    }`, { ...shared, tCur: { value: null }, tHist: { value: null }, uPrevVP: { value: new THREE.Matrix4() }, uCamR: { value: new THREE.Vector3() }, uCamU: { value: new THREE.Vector3() }, uCamF: { value: new THREE.Vector3() }, uCamPos: { value: new THREE.Vector3() }, uTexel: { value: new THREE.Vector2() }, uAlpha: { value: 1 } });
+    }`, { ...shared, ...motion, tCur: { value: null }, tHist: { value: null }, uPrevVP: { value: new THREE.Matrix4() }, uCamR: { value: new THREE.Vector3() }, uCamU: { value: new THREE.Vector3() }, uCamF: { value: new THREE.Vector3() }, uCamPos: { value: new THREE.Vector3() }, uTexel: { value: new THREE.Vector2() }, uAlpha: { value: 1 } });
 
   // ---- temporal upscaling ------------------------------------------------------------------------
   // The same idea taken further (render/index.js draws the scene below output resolution and shifts
@@ -284,7 +309,7 @@ export function createPost(G, renderer, { fog, sunDir, halo }) {
   // so newly uncovered or changed surfaces start over instead of trailing. With the camera at rest and
   // a pixel fully gathered, it is left exactly as it is unless what it shows has changed: a still view
   // does not shimmer.
-  const tsrMat = mat(DEPTH + /* glsl */`
+  const tsrMat = mat(DEPTH + MOTION + /* glsl */`
     uniform sampler2D tCur; uniform sampler2D tHist; uniform mat4 uPrevVP; uniform vec3 uCamR; uniform vec3 uCamU; uniform vec3 uCamF; uniform vec3 uCamPos;
     uniform vec2 uTexel; uniform vec2 uInSize; uniform vec2 uJit; uniform float uReset; uniform float uStill; uniform float uSmax; uniform float uSmove; uniform float uSharpK; uniform float uTol;
     vec3 histSharp( vec2 uv ) {
@@ -310,8 +335,10 @@ export function createPost(G, renderer, { fog, sunDir, halo }) {
       vec2 suv = ( cj - uJit ) * it, ndc = suv * 2.0 - 1.0 + uProjOff;
       vec3 wp = uCamPos + ( uCamF + uCamR * ndc.x * uInvProj.x + uCamU * ndc.y * uInvProj.y ) * L;
       vec4 pc = uPrevVP * vec4( wp, 1.0 );
-      vec2 uv = pc.xy / max( pc.w, 1e-4 ) * 0.5 + 0.5 + ( vUv - suv );
-      if ( uReset > 0.5 || pc.w <= 0.0 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 ) { gl_FragColor = vec4( cB, 0.0 ); return; }
+      vec3 om = objectMotion( cuv, L, pc.xy / max( pc.w, 1e-4 ) * 0.5 + 0.5 - suv );
+      bool moving = om.z > 0.5;
+      vec2 uv = moving ? vUv + om.xy : pc.xy / max( pc.w, 1e-4 ) * 0.5 + 0.5 + ( vUv - suv );
+      if ( uReset > 0.5 || ( pc.w <= 0.0 && ! moving ) || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 ) { gl_FragColor = vec4( cB, 0.0 ); return; }
       vec3 n1 = texture2D( tCur, cuv + vec2( it.x, 0.0 ) ).rgb, n2 = texture2D( tCur, cuv - vec2( it.x, 0.0 ) ).rgb;
       vec3 n3 = texture2D( tCur, cuv + vec2( 0.0, it.y ) ).rgb, n4 = texture2D( tCur, cuv - vec2( 0.0, it.y ) ).rgb;
       vec3 mn = min( cN, min( min( n1, n2 ), min( n3, n4 ) ) ), mx = max( cN, max( max( n1, n2 ), max( n3, n4 ) ) );
@@ -334,7 +361,7 @@ export function createPost(G, renderer, { fog, sunDir, halo }) {
       // a long memory of resampled frames is a soft one
       S = min( S, mix( uSmax, uSmove, clamp( vel / 2.0, 0.0, 1.0 ) ) );
       float a = max( w / ( S + w ), mix( 0.05, 0.3, clamp( vel / 40.0, 0.0, 1.0 ) ) * w );
-      if ( uStill > 0.5 && S >= uSmax - 0.5 && off <= 0.0 ) a = 0.0;
+      if ( uStill > 0.5 && ! moving && S >= uSmax - 0.5 && off <= 0.0 ) a = 0.0;
       vec3 cur = mix( cB, cN, clamp( S, 0.0, 1.0 ) );              // with nothing gathered yet: the smooth picture, not one hard sample
       // Moving fast (a quick turn, the road at driving speed) there is no time to gather: each pixel takes the
       // smooth picture at an even weight. Weighting single samples by their distance at that speed left a
@@ -342,7 +369,7 @@ export function createPost(G, renderer, { fog, sunDir, halo }) {
       float fast = clamp( ( vel - 6.0 ) / 14.0, 0.0, 1.0 );
       cur = mix( cur, cB, fast ); a = mix( a, 0.6, fast );
       gl_FragColor = vec4( max( mix( h, cur, a ), 0.0 ), min( S + w, uSmax ) );
-    }`, { ...shared, tCur: { value: null }, tHist: { value: null }, uPrevVP: { value: new THREE.Matrix4() }, uCamR: { value: new THREE.Vector3() }, uCamU: { value: new THREE.Vector3() }, uCamF: { value: new THREE.Vector3() }, uCamPos: { value: new THREE.Vector3() },
+    }`, { ...shared, ...motion, tCur: { value: null }, tHist: { value: null }, uPrevVP: { value: new THREE.Matrix4() }, uCamR: { value: new THREE.Vector3() }, uCamU: { value: new THREE.Vector3() }, uCamF: { value: new THREE.Vector3() }, uCamPos: { value: new THREE.Vector3() },
     uTexel: { value: new THREE.Vector2() }, uInSize: { value: new THREE.Vector2(4, 4) }, uJit: { value: new THREE.Vector2() }, uReset: { value: 1 }, uStill: { value: 0 }, uSmax: { value: Number(P.tsrmax || 24) }, uSmove: { value: Number(P.tsrmove || 5) }, uSharpK: { value: Number(P.tsrk || 12) }, uTol: { value: P.tsrtol !== undefined ? Number(P.tsrtol) : 0.35 } });
 
   // ---- transient effects over the rebuilt picture ------------------------------------------------
@@ -616,6 +643,7 @@ export function createPost(G, renderer, { fog, sunDir, halo }) {
       aoA.setSize(ihw, ihh); aoB.setSize(ihw, ihh);
       raysRT.setSize(Math.max(2, iw >> 2), Math.max(2, ih >> 2));
       hdrA.setSize(iw, ih); ldr.setSize(w, h);
+      motion.uVelTexel.value.set(1 / iw, 1 / ih);
       fxOut.setSize(w, h); fxMat.uniforms.uInSize.value.set(iw, ih);
       if (taaOn || upscaled) { histA.setSize(w, h); histB.setSize(w, h); histValid = false; taaMat.uniforms.uTexel.value.set(1 / w, 1 / h); }
       if (smaa) { ldrB.setSize(w, h); smaaEdges.setSize(w, h); smaaWeights.setSize(w, h); for (const m of [smaa._materialEdges, smaa._materialWeights, smaa._materialBlend]) m.uniforms.resolution.value.set(1 / w, 1 / h); }
@@ -688,6 +716,7 @@ export function createPost(G, renderer, { fog, sunDir, halo }) {
       }
 
       // temporal filter
+      motion.uHasVel.value = velocity && velocity.draws ? 1 : 0;
       let lit = hdrA;
       if (upscaled && !view) {
         const tu = tsrMat.uniforms, mw = camera.matrixWorld.elements;
