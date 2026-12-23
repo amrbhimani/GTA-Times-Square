@@ -9,6 +9,9 @@ import { ensureBreakables, protoFromStreetBufs } from '../breakables.js';
 
 export const LAMP_COLOR = 0xffb469;      // about 2600 K: warm LED retrofit in an old sodium head
 const POLE = 'metal_galvanized';
+// The cone of a cobra-head lamp. Design choice: full strength over the middle and a fade over the outer part, so each
+// lamp lays a pool on the ground; a fade that started at the centre read as a faint even wash.
+const COBRA_CONE = { angle: 1.15, penumbra: 0.6 };
 
 // Curved arm + cobra head + light. (px, pz) pole axis, y0 where the arm leaves the pole,
 // (dx, dz) unit direction over the road, reach in metres. Returns the lamp record.
@@ -30,7 +33,7 @@ export function luminaire(ctx, px, pz, y0, dx, dz, reach, rise = 0.75, targetB =
   const ly = hy - 0.12;
   const light = G.render?.addLight?.({
     type: 'spot', pos: [hx, ly, hz], dir: [dx * 0.12, -1, dz * 0.12], color: LAMP_COLOR, intensity: 560, distance: 32,
-    angle: 1.2, penumbra: 0.9, halo: true, haloSize: 1.5,
+    ...COBRA_CONE, halo: true, haloSize: 1.5,
   }) || null;
   const rec = { x: hx, y: ly, z: hz, light, kind: 'street', pole: [px, pz] };
   ctx.lamps.push(rec);
@@ -84,7 +87,7 @@ export function buildLamps(ctx) {
           const hx = px + dx * 2.98, hz = pz + dz * 2.98, ly = H + 8.59;
           const light = G.render?.addLight?.({
             type: 'spot', pos: [hx, ly, hz], dir: [dx * 0.12, -1, dz * 0.12], color: LAMP_COLOR, intensity: 560, distance: 32,
-            angle: 1.2, penumbra: 0.9, halo: true, haloSize: 1.5,
+            ...COBRA_CONE, halo: true, haloSize: 1.5,
           }) || null;
           ctx.lamps.push({ x: hx, y: ly, z: hz, light, kind: 'street', pole: [px, pz] });
           ensureBreakables(G).add('streetLamp', lampProto, px, H, pz, Math.atan2(dx, dz), { collider: col, light });
