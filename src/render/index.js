@@ -14,6 +14,8 @@ import { patchFogChunks } from './atmosphere.js';
 import { createLights, patchLightFalloff } from './lights.js';
 import { createPlanar } from './planar.js';
 import { createPost } from './post.js';
+import { createEnvMix } from './envmix.js';
+import { lightDir } from '../core/clock.js';
 
 // Average sky colour in a patch of the HDRI just above the horizon, so the haze matches the sky
 // behind it. az: azimuth (atan2(z, x)) of the patch centre. Returns linear RGB in HDRI units.
@@ -134,6 +136,53 @@ export async function create(G, canvas) {
   }
   await applySky(T0, tod.name);
 
+  // The running clock (src/core/tod.js). Every look's sky image, haze colours and environment map are made once, with
+  // the sun at azimuth 0; an hour is then an average of two of them, turned to the sun.
+  let clock = null;
+  async function startClock(presets) {
+    const looks = {};
+    for (const n of ['night', 'sunset', 'midday']) {
+      const k = presets[n].sky, e = await sky.load(k.hdr), w = new THREE.Color(), c = new THREE.Color();
+      sky.use(e, 0); skyPatch(sky, 0, w); skyPatch(sky, Math.PI, c);
+      looks[n] = { preset: presets[n], entry: e, warm: w, cool: c, env: buildStreetEnv(renderer, sky, w, c, k) };
+    }
+    // The night image's bright band stands for the glow of the city, not the sun: it stays where the preset puts it.
+    const n = presets.night.sun.dir; looks.night.fixed = Math.atan2(n[2], n[0]);
+    clock = { looks, env: createEnvMix(renderer, looks.night.env), pair: null, envAz: 0, azimuth: 0, glow: new THREE.Vector3() };
+    scene.environment = clock.env.texture;
+  }
+  const azimuthOf = (q) => q.fixed ?? clock.azimuth;
+  function drawEnv() {
+    const { a, b, k } = clock.pair, ea = a.preset.sky.env * (1 - k), eb = b.preset.sky.env * k;
+    clock.env.draw(a.env, ea / (ea + eb), azimuthOf(a), b.env, eb / (ea + eb), azimuthOf(b)); clock.envAz = clock.azimuth;
+  }
+  // p: the mixed preset (src/core/clock.js mixPresets), look: the weights it was mixed with.
+  function setHour(p, look) {
+    const L = clock.looks, w = look.weights, a = L.sunset, b = w.midday > 0 ? L.midday : L.night, k = 1 - w.sunset;
+    clock.pair = { a, b, k };
+    skyGain = num('sky', p.sky.gain);
+    sky.uniforms.uIntensity.value = skyGain;
+    sky.mix(a.entry, a.preset.sky.gain / p.sky.gain, b.entry, b.preset.sky.gain / p.sky.gain, k);
+    const add = (out, colour, gain) => out.copy(a[colour]).multiplyScalar((1 - k) * gain(a.preset)).add(_mix.copy(b[colour]).multiplyScalar(k * gain(b.preset)));
+    add(warm, 'warm', (q) => q.sky.gain * q.fog.warm); add(cool, 'cool', (q) => q.sky.gain * q.fog.cool);
+    add(sky.uniforms.uHorizon.value, 'cool', (q) => q.sky.gain * q.sky.horizon).multiplyScalar(1 / p.sky.gain);
+    scene.environmentIntensity = num('env', p.sky.env);
+    drawEnv(); sky.turn(clock.azimuth, clock.elevation, azimuthOf(b));
+    applyLook(p, true);
+  }
+  const _mix = new THREE.Color(), _night = new THREE.Vector3(), ENV_TURN = Math.PI / 180;   // (a degree: far below what a filtered map resolves)
+  // Every frame: the sun's place. `cut` is a jump to another hour, after which all shadows are drawn afresh.
+  function setSun(sun, look, cut) {
+    clock.azimuth = sun.azimuth; clock.elevation = sun.elevation; if (clock.pair) sky.turn(sun.azimuth, sun.elevation, azimuthOf(clock.pair.b));
+    _night.set(...clock.looks.night.preset.sun.dir).normalize();
+    clock.glow.set(...lightDir(sun));
+    if (look.up) sunDir.copy(clock.glow); else sunDir.copy(_night);
+    cascades.setDir(!cut);
+    // the haze is brightest toward the sun, up or not, and by night toward the fill
+    clock.glow.lerp(_night, look.weights.night).normalize(); fogU.fogSun.set([clock.glow.x, clock.glow.y, clock.glow.z]);
+    if (clock.pair && Math.abs(Math.sin((clock.azimuth - clock.envAz) / 2)) > ENV_TURN / 2) drawEnv();
+  }
+
   // ---- atmosphere (patches the fog chunks; must happen before any material compiles) ------------
   const fogOpts = { sunDir: [sunDir.x, sunDir.y, sunDir.z], warm: [warm.r, warm.g, warm.b], falloff: 0.028, base: 0.32 };
   const fogU = patchFogChunks(fogOpts);
@@ -201,10 +250,11 @@ export async function create(G, canvas) {
   planar.lightMode = lights.mirrorMode;
   const post = createPost(G, renderer, { fog: fogOpts, sunDir, halo: lights.halo });
   // The rest of a preset: haze, sun light, local-light gains, exposure and grade.
-  function applyLook(p) {
-    fogU.fogSun.set([sunDir.x, sunDir.y, sunDir.z]); fogU.fogWarm.set([warm.r, warm.g, warm.b]);
+  function applyLook(p, running = false) {
+    if (!running) { fogU.fogSun.set([sunDir.x, sunDir.y, sunDir.z]); cascades.setDir(); }   // (else setSun does)
+    fogU.fogWarm.set([warm.r, warm.g, warm.b]);
     scene.fog.color.copy(cool); scene.fog.density = num('fog', p.fog.density);
-    cascades.setDir(); cascades.setLight(p.sun.color, num('sun', p.sun.intensity));
+    cascades.setLight(p.sun.color, num('sun', p.sun.intensity));
     for (const k in lights.gains) delete lights.gains[k];
     Object.assign(lights.gains, p.lights);
     post.setLook(p.post);
@@ -463,6 +513,10 @@ export async function create(G, canvas) {
     fogUniforms: fogU.uniforms,        // for custom shaders that include the fog chunks
     // Switch the time of day (called by G.tod.set). Loads the sky image the first time it is used.
     async setTod(p, name) { await applySky(p, name); applyLook(p); },
+    // The running clock: startClock(presets) once, then setHour(mixed preset, look) when the look changes and
+    // setSun(sun, look, cut) every frame. skyAzimuth: where the sun of the sky is, up or not.
+    startClock, setHour, setSun,
+    get skyAzimuth() { return clock ? clock.azimuth : Math.atan2(sunDir.z, sunDir.x); },
     // Read the other presets' sky images ahead of time, so the first switch does not wait on a download.
     preloadSkies() { for (const n of tod.order) sky.load(tod.presets[n].sky.hdr).catch(() => {}); },
     resize(width, height, pixelRatio = 1, ratio = upRatio) {

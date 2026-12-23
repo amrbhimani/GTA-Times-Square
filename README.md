@@ -138,6 +138,17 @@ The browser version aims for a steady 60 fps. It draws at most 60 frames a secon
 
 For the desktop version with the [Godot data built](godot/PORT.md), run `godot --path godot -- --graphics ultra` from the project directory or choose **Ultra** in the pause menu. Ultra adds indirect lighting and renders at native resolution with the resolution slider at 100%. High uses a pixel budget suited to the M2 Pro. You can set a frame rate limit of 30, 60, 120 or Off. The default is 60.
 
+## Time of day
+
+In the browser game the hour moves. A day lasts 48 real minutes, so a game minute takes 2 seconds. The sun follows its real path over New York on 1 October. The sky, haze, shadows, street lamps, windows and headlights change with it. The clock above the map shows the hour. It starts at 17:00 and stops while the game is paused.
+
+**T** skips to the next part of the day: sunrise, day, sunset or night. To stop the clock, turn off **Time passes** in the pause menu.
+
+- `?hour=6.5` starts at 06:30, and `?daylen=4` makes a day last 4 minutes.
+- `?tod=midday`, `sunset` or `night` pins one look, as `?clock=0` does with the default one. Tests, showcases and staged shots are always pinned unless `?clock=1` or `?hour=` is given.
+
+The sun's path and the mix of looks are in `src/core/clock.js`. The looks themselves are the presets in `src/data/tod.js`.
+
 ## Controls
 
 | Key | On foot | In a car |
@@ -151,7 +162,7 @@ For the desktop version with the [Godot data built](godot/PORT.md), run `godot -
 | Q (hold) | Weapon wheel | |
 | 1–8 | Fists, knife, pistol, rocket launcher, shotgun, rifle, sniper, grenades | |
 | V | First or third person | |
-| T / Y | Next time of day / rain on or off | |
+| T / Y | Skip to the next part of the day / rain on or off | |
 | Esc | Pause menu, with the map, settings and full controls list | |
 
 ## Play with your phone

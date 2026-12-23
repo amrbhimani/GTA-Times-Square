@@ -216,11 +216,12 @@ export function createCascades(G, scene, sunDir, { count, mapSize, color, intens
   }
   function setLight(colorHex, inten) { for (const l of lights) { l.color.set(colorHex); l.intensity = inten; } }
   // The sun moved (time of day): sunDir is the shared vector, already updated by the caller.
-  // Re-derive the light-space axes and redraw every cascade on the next frames.
-  function setDir() {
+  // Re-derive the light-space axes and redraw every cascade on the next frames. A sun that only drifts (the running
+  // clock, thousandths of a degree a frame) leaves each cascade to its turn: it keeps the direction it was drawn with.
+  function setDir(drift = false) {
     right.crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize();
     up.crossVectors(sunDir, right).normalize();
-    for (const l of lights) l.userData.done = 0;
+    if (!drift) for (const l of lights) l.userData.done = 0;
   }
   // Whether a point lies inside the widest tight cascade (the ones redrawn every frame or every other frame), with a
   // margin, in light space: render/index.js keeps moving casters there out of the slow wide cascades.

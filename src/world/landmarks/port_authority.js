@@ -162,13 +162,13 @@ function materials(G) {
   });
   add('no-right', turn, 0.3);
   mats.set('lamp', new THREE.MeshBasicMaterial({ color: 0xffeac2 }));
-  G.tod.on((p, name) => {
-    const night = name === 'night';
+  G.tod.on(() => {
+    const { night = 0, sunset = 0, midday = 0 } = G.tod.weights;
     for (const key of ['eighth', 'forty-second']) {
       const m = mats.get(key);
-      m.emissiveIntensity = night ? 1.04 : name === 'sunset' ? 0.72 : 0.66;
+      m.emissiveIntensity = 1.04 * night + 0.72 * sunset + 0.66 * midday;
     }
-    mats.get('bakery-glass').emissiveIntensity = night ? 1.45 : 1.1;
+    mats.get('bakery-glass').emissiveIntensity = 1.1 + 0.35 * night;
   }, 'Port Authority floodlights');
   return mats;
 }

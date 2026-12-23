@@ -141,21 +141,23 @@ export function makeRain(G, shared, hooks = {}) {
   if (R?.sky?.load) R.sky.load(OVERCAST).then((e) => { overcast = e; lastK = -1; }).catch((e) => console.warn('[rain] overcast sky: ' + (e && e.message)));
   const lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   function applyLook(k) {
-    const p = G.tod.cur, name = G.tod.name, night = name === 'night', gold = name === 'sunset';
+    const p = G.tod.cur, w = G.tod.weights;
     if (!p || !P?.setLook) return;
-    const b = p.post, t = k, tk = gold ? 0.35 : 0.8;
+    // each hour takes rain in its own way: a value for night, sunset and day, by how much of each this hour is
+    const by = (night, gold, day) => night * (w.night ?? 0) + gold * (w.sunset ?? 0) + day * (w.midday ?? 0);
+    const b = p.post, t = k, tk = by(0.8, 0.35, 0.8);
     const rainLook = p.rainLook;
     const tone = b.tone.map((v, i) => lerp(v, [0.94, 1.0, 1.1, 0.97, 1.0, 1.04][i], t * tk));
-    P.setLook({ ...b, exposure: b.exposure * lerp(1, rainLook?.exposure ?? (night ? 1.0 : gold ? 1.12 : 1.08), t), bloom: b.bloom * lerp(1, rainLook?.bloom ?? (night ? 1.6 : 1.25), t), bloomThresh: b.bloomThresh * lerp(1, night ? 0.82 : 0.95, t),
-      contrast: lerp(b.contrast, 1.0 + (b.contrast - 1) * (gold ? 0.8 : 0.55), t), sat: lerp(b.sat, b.sat * (gold ? 0.95 : 0.82), t), rays: b.rays * (1 - t * (gold ? 0.55 : 0.9)), vignette: b.vignette, tone });
-    if (G.scene.fog) G.scene.fog.density = p.fog.density * lerp(1, rainLook?.fog ?? (night ? 2.1 : gold ? 1.35 : 2.6), t);
-    const I = p.sun.intensity, wetSun = night ? I * 0.5 : gold ? Math.min(I * 0.3, 10) : Math.min(I * 0.12, 1.3);
+    P.setLook({ ...b, exposure: b.exposure * lerp(1, rainLook?.exposure ?? by(1.0, 1.12, 1.08), t), bloom: b.bloom * lerp(1, rainLook?.bloom ?? by(1.6, 1.25, 1.25), t), bloomThresh: b.bloomThresh * lerp(1, by(0.82, 0.95, 0.95), t),
+      contrast: lerp(b.contrast, 1.0 + (b.contrast - 1) * by(0.55, 0.8, 0.55), t), sat: lerp(b.sat, b.sat * by(0.82, 0.95, 0.82), t), rays: b.rays * (1 - t * by(0.9, 0.55, 0.9)), vignette: b.vignette, tone });
+    if (G.scene.fog) G.scene.fog.density = p.fog.density * lerp(1, rainLook?.fog ?? by(2.1, 1.35, 2.6), t);
+    const I = p.sun.intensity, wetSun = by(I * 0.5, Math.min(I * 0.3, 10), Math.min(I * 0.12, 1.3));
     if (sun?.setLight) sun.setLight(p.sun.color, lerp(I, wetSun, t));
-    G.scene.environmentIntensity = (p.sky.env ?? 1) * lerp(1, night ? 1 : 0.8, t);
+    G.scene.environmentIntensity = (p.sky.env ?? 1) * lerp(1, by(1, 0.8, 0.8), t);
     if (R.sky?.uniforms?.uSat) { R.sky.uniforms.uSat.value = p.sky.sat ?? 1; R.sky.uniforms.uCon.value = p.sky.contrast ?? 1; }
     if (R.sky?.overlay) {
-      if ((!rainLook && night) || !overcast) R.sky.overlay(null, 0, 0);
-      else R.sky.overlay(overcast, Math.atan2(R.sunDir.z, R.sunDir.x), ss(0.05, 0.95, t) * (rainLook?.skyMix ?? (gold ? .72 : 1)), rainLook?.skyGain ?? (gold ? .8 : name === 'midday' ? .45 : .75));
+      if ((!rainLook && w.night === 1) || !overcast) R.sky.overlay(null, 0, 0);
+      else R.sky.overlay(overcast, R.skyAzimuth, ss(0.05, 0.95, t) * (rainLook?.skyMix ?? by(0, .72, 1)), rainLook?.skyGain ?? by(.75, .8, .45));
     }
     if (R.renderer) R.renderer.toneMappingExposure = P.exposure;
   }
@@ -174,7 +176,7 @@ export function makeRain(G, shared, hooks = {}) {
     // the ground: as wet as the hour or the weather makes it (?wet= still overrides)
     if (G.mats?.uniforms?.uWetness && G.params.wet === undefined) G.mats.uniforms.uWetness.value = Math.max(G.tod?.cur?.wetness ?? 0, wet);
     // headlights on in the rain, whatever the hour
-    if (G.tod?.cur && G.tod.presets) { const base = G.tod.presets[G.tod.name]?.headlights; G.tod.cur.headlights = !!base || rain > 0.25; }
+    if (G.tod?.cur) G.tod.cur.headlights = G.tod.lampsOn();
     // look
     const kq = Math.round(rain * 200) / 200;
     if (kq !== lastK || G.tod.name !== lastTod) { lastK = kq; lastTod = G.tod.name; applyLook(kq); }

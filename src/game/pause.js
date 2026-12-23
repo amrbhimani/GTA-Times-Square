@@ -96,7 +96,8 @@ export function makePause(G, world) {
   const ITEMS = [
     { id: 'resume', label: 'Resume', act: () => api.resume() },
     // adjust(dir): what the left and right arrows do on this item (dir -1 or +1); items without it leave the arrows to the tabs
-    { id: 'tod', label: 'Time of day', value: () => G.tod?.cur?.label || G.tod?.name || '', act: () => { Promise.resolve(G.tod?.next()).then(() => api.active && paint()); }, adjust: (d) => { Promise.resolve(d < 0 ? G.tod?.prev?.() : G.tod?.next()).then(() => api.active && paint()); } },   // (a new hour loads its sky first)
+    { id: 'tod', label: 'Time of day', value: () => (G.tod?.clock ? G.tod.clock.text + ' · ' : '') + (G.tod?.cur?.label || G.tod?.name || ''), act: () => { Promise.resolve(G.tod?.next()).then(() => api.active && paint()); }, adjust: (d) => { Promise.resolve(d < 0 ? G.tod?.prev?.() : G.tod?.next()).then(() => api.active && paint()); } },   // (a new hour loads its sky first)
+    { id: 'clock', label: 'Time passes', when: () => !!G.tod?.clock, value: () => (G.tod.clock.running ? 'On' : 'Off'), act: () => { G.tod.clock.running = !G.tod.clock.running; }, adjust: () => { G.tod.clock.running = !G.tod.clock.running; } },
     { id: 'weather', label: 'Weather', when: () => !!G.weather, value: () => { const n = G.weather?.name || ''; return n.charAt(0).toUpperCase() + n.slice(1); }, act: () => G.weather.toggle(), adjust: () => G.weather.toggle() },
     { id: 'upscale', label: 'Upscaling', when: () => typeof G.render?.setUpscale === 'function', value: () => (G.render?.upscale ? 'On' : 'Off'), act: () => G.render.setUpscale(!G.render.upscale), adjust: () => G.render.setUpscale(!G.render.upscale),
       // what the last seconds of play ran at, and with which setting (so the gain can be seen: toggle, play a little, pause again)

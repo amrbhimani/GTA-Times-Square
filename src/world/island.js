@@ -275,9 +275,11 @@ export function create(G,proxy) {
       o.castShadow=(G.tod?.cur.sun?.intensity ?? 1)>=1;
     } });
   }
+  let shadowSun=null;
   G.tod?.on(p=>{
-    if (!ready) return;
     const sun=(p.sun?.intensity ?? 1)>=1;
+    if (!ready || sun===shadowSun) return;   // (called often while the clock runs: walk the city only when it changes)
+    shadowSun=sun;
     for (const c of stream.active) c.payload?.group.traverse(o=>{
       if (o.userData.islandShadow) o.castShadow=sun;
     });

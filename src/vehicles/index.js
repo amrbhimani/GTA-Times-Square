@@ -370,7 +370,8 @@ export async function create(G, opts = {}) {
   // models on its own cars by distance; a Meshy car has three levels and keeps its own)
   G.onUpdate?.(() => { const cam = G.camera; for (const v of list) if (v.meshy && v.built) meshyLod(v, cam.position.distanceToSquared(v.pos)); }, 500, 'meshy lod');
   // time of day: parked cars are not stepped, so refresh their lamps when the preset changes
-  G.tod?.on(() => { for (const v of list) if (v.built) v.applyLights(0); }, 'vehicle lamps');
+  let lampsOn = null;
+  G.tod?.on((p) => { if (p.headlights === lampsOn) return; lampsOn = p.headlights; for (const v of list) if (v.built) v.applyLights(0); }, 'vehicle lamps');
   // test hook: ?vehdbg=1 (with no game module loaded) reports batch counts in the shot tool stats
   if (G.params.vehdbg && !G.game) G.game = { debugState: () => ({ counts: api.counts(), info: TYPES.map((t) => [t, api.info(t)]) }) };
   return api;

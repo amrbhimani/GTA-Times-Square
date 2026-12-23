@@ -8,7 +8,8 @@ export function followSun(G, group) {
   const meshes = [];
   group.traverse((o) => { if (o.isMesh && o.castShadow) meshes.push(o); });
   if (!meshes.length) return;
-  G.tod.on((p) => { const on = (p.sun?.intensity ?? 1) >= 1; for (const m of meshes) m.castShadow = on; }, 'sun shadows');
+  let was = null;
+  G.tod.on((p) => { const on = (p.sun?.intensity ?? 1) >= 1; if (on === was) return; was = on; for (const m of meshes) m.castShadow = on; }, 'sun shadows');
 }
 
 // Keep a mesh out of the wet-road mirror (the planar reflection draws layer 0 only): for things that lie
