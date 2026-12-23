@@ -26,3 +26,6 @@ godot/shots/
 # Local Blender bytecode and temporary Godot screenshot exports
 __pycache__/
 /godot/private/tmp/claude-*/
+
+# light bake (tools/lightbake): tiles worked out so far
+/tools/lightbake/cache/

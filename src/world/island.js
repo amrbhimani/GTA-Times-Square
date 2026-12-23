@@ -9,6 +9,7 @@ import { tagSmallCasters } from '../render/shadows.js';
 import { kerbTriangles } from './street/layout.js';
 import { alleyY, kerbHeight } from '../core/ground.js';
 import { ensureBreakables } from './breakables.js';
+import { surveyedPrism } from './occluders.js';
 
 const SIZE=256;
 // Survey sectors use the same distance and time fade as Midtown's city cells.
@@ -163,14 +164,8 @@ export function create(G,proxy) {
   wall(G.collision,map.coast,'barrier',10);
   const footprints=[];
   for (const [h,p] of map.buildings) {
-    const e=extent(p), x=(e.minX+e.maxX)/2,z=(e.minZ+e.maxZ)/2,y=G.gradeY(x,z);
-    let low=y, high=y;
-    for(let i=0;i<p.length;i+=2) {
-      const ground=G.gradeY(p[i],p[i+1]);
-      low=Math.min(low,ground); high=Math.max(high,ground);
-    }
-    const top=Math.max(y+h,high+2);
-    const lot=describeLot(G,{...e,p,top,y,x,z,h:top-y,foot:low-3,seed:footprints.length+1});
+    const {x,z,y,top,foot}=surveyedPrism(p,h,G.gradeY);
+    const lot=describeLot(G,{...extent(p),p,top,y,x,z,h:top-y,foot,seed:footprints.length+1});
     getCell(bin(x,STREET_TILE),bin(z,STREET_TILE)).lots.push(lot);
     footprints.push(lot);
   }

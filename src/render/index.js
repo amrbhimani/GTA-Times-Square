@@ -7,6 +7,7 @@
 //   view=ao|planar|shadow|depth|bloom|rays|hdr|combine   debug views of single stages
 //   exposure= sky= env= fog= tm=agx|aces|neutral|filmic bloom= bthresh= vig= grain= ca= grade=
 //   planar=0 ao=0 rays=0 halo=0 smaa=0 sharp= msaa= lights=<points>,<spots>
+//   bounce=0 (no baked indirect light), view=bounce (the indirect light alone): bounce.js
 import * as THREE from 'three';
 import { createSky } from '../core/sky.js';
 import { patchShadowChunks, createCascades, DETAIL_LAYER } from './shadows.js';
@@ -17,6 +18,7 @@ import { createPost } from './post.js';
 import { createVelocity } from './velocity.js';
 import { createEnvMix } from './envmix.js';
 import { lightDir } from '../core/clock.js';
+import { createBounce } from './bounce.js';
 
 // Average sky colour in a patch of the HDRI just above the horizon, so the haze matches the sky
 // behind it. az: azimuth (atan2(z, x)) of the patch centre. Returns linear RGB in HDRI units.
@@ -188,6 +190,9 @@ export async function create(G, canvas) {
   const fogOpts = { sunDir: [sunDir.x, sunDir.y, sunDir.z], warm: [warm.r, warm.g, warm.b], falloff: 0.028, base: 0.32 };
   const fogU = patchFogChunks(fogOpts);
   scene.fog = new THREE.FogExp2(cool.clone(), num('fog', T0.fog.density));
+
+  // ---- indirect light from the bake (patches the light chunks: same rule) ------------------------
+  const bounce = await createBounce(G, renderer);
 
   // ---- sun: cascaded shadows -------------------------------------------------------------------
   const csmOK = patchShadowChunks();
@@ -524,6 +529,7 @@ export async function create(G, canvas) {
     // setSun(sun, look, cut) every frame. skyAzimuth: where the sun of the sky is, up or not.
     startClock, setHour, setSun,
     get skyAzimuth() { return clock ? clock.azimuth : Math.atan2(sunDir.z, sunDir.x); },
+    bounce,
     // Read the other presets' sky images ahead of time, so the first switch does not wait on a download.
     preloadSkies() { for (const n of tod.order) sky.load(tod.presets[n].sky.hdr).catch(() => {}); },
     resize(width, height, pixelRatio = 1, ratio = upRatio) {
@@ -631,6 +637,7 @@ export async function create(G, canvas) {
       sky.dome.position.copy(camera.position);
       cascades.update(camera, G.time.frame);
       lights.update(camera);
+      bounce?.update(camera, cascades.lights[0], sunDir);
       // one pass over the scene graph's transforms a frame, not one per render of it (mirror, then picture);
       // after everything above has put its lights and the sky dome where they belong
       const autoMW = scene.matrixWorldAutoUpdate;
