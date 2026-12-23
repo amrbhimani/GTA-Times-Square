@@ -16,8 +16,16 @@ import { fogGLSL } from './atmosphere.js';
 import { prepareShadowTarget } from './shadows.js';
 
 const MAX_HALOS = 768;
-// A plain vector shares its value through Three's per-material uniform clones.
-const mirrorLimits = { x: 0, y: 0 };
+
+// The light grid. A pixel need not look at every pool light, only at those whose reach can touch it: each light that is
+// on is entered, as one bit, in every screen column, screen row and depth slice its reach touches, and a pixel loops over
+// the bits its own column, row and slice share. A light that is off, or whose reach is nowhere in view, is in none and
+// costs nothing. Culling only, never fewer lights where one reaches. The grid sizes are design choices; the depth slices
+// are spaced evenly in log depth between SLICE_NEAR and SLICE_FAR metres (nearer and farther pixels take the end ones).
+const COLS = 24, ROWS = 16, SLICES = 16, SLICE_NEAR = 2, SLICE_FAR = 256;
+const SLICE_SCALE = SLICES / Math.log2(SLICE_FAR / SLICE_NEAR), SLICE_BIAS = -Math.log2(SLICE_NEAR) * SLICE_SCALE;
+// the faintest light the shaders still work out (patchLightFalloff): a light's reach ends where it falls below it
+let lightFloor = 0;
 
 // Real lamps and signs have size; a point light's 1/d^2 goes to infinity at a wall right behind
 // it and burns a white disc into it. Soften the falloff as if every local source were about
@@ -43,8 +51,9 @@ export function patchLightFalloff(unrolled = false, fast = true, minLight = 0.04
     // it adds next to nothing: on Times Square 38% of the spot evaluations brought less than 0.1 units
     // (a lamp's own pool is 5 to 8). Below ?lightmin (0.045) a light is left out, fading in to twice that,
     // so the outermost skirt of each pool ends a little sooner and nothing pops.
-    if (minLight > 0 && !C.lights_pars_begin.includes('rfM')) C.lights_pars_begin = C.lights_pars_begin.split('light.visible = ( light.color != vec3( 0.0 ) );').join(
-      `float rfM = max( light.color.r, max( light.color.g, light.color.b ) ); light.color *= smoothstep( ${minLight.toFixed(4)}, ${(2 * minLight).toFixed(4)}, rfM ); light.visible = rfM > ${minLight.toFixed(4)};`);
+    if (minLight > 0 && !C.lights_pars_begin.includes('rfPeak')) C.lights_pars_begin = C.lights_pars_begin.split('light.visible = ( light.color != vec3( 0.0 ) );').join(
+      `float rfPeak = max( light.color.r, max( light.color.g, light.color.b ) ); light.color *= smoothstep( ${minLight.toFixed(4)}, ${(2 * minLight).toFixed(4)}, rfPeak ); light.visible = rfPeak > ${minLight.toFixed(4)};`);
+    lightFloor = Math.max(0, minLight);
     // The soft shadow lookup turns a five-tap disc by a per-pixel angle; stock code works the disc out
     // again (five square roots, sines and cosines) for every shadow map a pixel reads, up to seven
     // times. The angle depends on the pixel only, so work it out once per pixel.
@@ -85,19 +94,19 @@ export function patchLightFalloff(unrolled = false, fast = true, minLight = 0.04
 		#endif
 			${call}
 		}`;
-    if (!unrolled) {
-      C.lights_pars_begin = 'uniform vec2 runoffMirrorLimits;\n' + C.lights_pars_begin;
-      for (const shader of Object.values(THREE.ShaderLib)) {
-        if (shader.uniforms?.pointLights) shader.uniforms.runoffMirrorLimits = { value: mirrorLimits };
-      }
-    }
     const looped = `
 #if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )
 
 	PointLight pointLight;
-	for ( int rfL = 0; rfL < NUM_POINT_LIGHTS; rfL ++ ) {
+	#ifdef RF_LIGHT_GRID
+	uvec2 rfSet = rfLightsAt( gl_FragCoord.xy, geometryPosition.z );
+	for ( uint rfBits = rfSet.x; rfBits != 0u; rfBits &= rfBits - 1u ) {
 
-		if ( runoffMirrorLimits.x > 0.0 && float(rfL + 1) >= runoffMirrorLimits.x ) break;
+		int rfL = RF_LOWEST( rfBits );
+	#else
+	for ( int rfL = 0; rfL < NUM_POINT_LIGHTS; rfL ++ ) {
+	#endif
+
 		pointLight = pointLights[ rfL ];
 		getPointLightInfo( pointLight, geometryPosition, directLight );
 		${guarded}
@@ -139,9 +148,14 @@ export function patchLightFalloff(unrolled = false, fast = true, minLight = 0.04
 
 	#endif
 
-	for ( int rfL = RF_SPOT_FIRST; rfL < NUM_SPOT_LIGHTS; rfL ++ ) {
+	#ifdef RF_LIGHT_GRID
+	for ( uint rfBits = rfSet.y & ~ ( ( 1u << RF_SPOT_FIRST ) - 1u ); rfBits != 0u; rfBits &= rfBits - 1u ) {
 
-		if ( runoffMirrorLimits.y > 0.0 && float(rfL + 1) >= runoffMirrorLimits.y ) break;
+		int rfL = RF_LOWEST( rfBits );
+	#else
+	for ( int rfL = RF_SPOT_FIRST; rfL < NUM_SPOT_LIGHTS; rfL ++ ) {
+	#endif
+
 		spotLight = spotLights[ rfL ];
 		getSpotLightInfo( spotLight, geometryPosition, directLight );
 		${guarded}
@@ -169,36 +183,95 @@ function patchLightBlock() {
   // (renamed inside the block: three looks active uniforms up by name and would go on uploading a "pointLights")
   C.lights_pars_begin = C.lights_pars_begin.replace(P, '').replace(S, '') + `
 #if NUM_POINT_LIGHTS > 0 && NUM_SPOT_LIGHTS > 0
-	layout( std140 ) uniform RunoffLights { PointLight rfPointLights[ NUM_POINT_LIGHTS ]; SpotLight rfSpotLights[ NUM_SPOT_LIGHTS ]; };
+	layout( std140 ) uniform RunoffLights {
+		PointLight rfPointLights[ NUM_POINT_LIGHTS ]; SpotLight rfSpotLights[ NUM_SPOT_LIGHTS ];
+		uvec4 rfCols[ ${COLS} ]; uvec4 rfRows[ ${ROWS} ]; uvec4 rfSlices[ ${SLICES} ];
+		vec4 rfCell;   // columns and rows per pixel, slice = log2( depth ) * z + w
+	};
 	#define pointLights rfPointLights
 	#define spotLights rfSpotLights
+	#define RF_LIGHT_GRID
+	// the pool lights that may reach a pixel: bit i of x is point light i, of y spot light i
+	uvec2 rfLightsAt( vec2 pixel, float viewZ ) {
+		ivec2 c = min( ivec2( pixel * rfCell.xy ), ivec2( ${COLS - 1}, ${ROWS - 1} ) );
+		int s = int( clamp( log2( - viewZ ) * rfCell.z + rfCell.w, 0.0, ${SLICES - 1}.0 ) );
+		return rfCols[ c.x ].xy & rfRows[ c.y ].xy & rfSlices[ s ].xy;
+	}
+	// the index of the lowest set bit of a word that has one (a lone bit is exact as a float: read its exponent)
+	#define RF_LOWEST( bits ) ( int( floatBitsToUint( float( bits & ( ~ bits + 1u ) ) ) >> 23 ) - 127 )
 #endif
 `;
   return true;
 }
 function createLightBlock(renderer, scene, pointPool, spotPool) {
-  const gl = renderer.getContext(), data = new Float32Array(pointPool.length * POINT_FLOATS + spotPool.length * SPOT_FLOATS);
+  const gl = renderer.getContext();
+  const lightFloats = pointPool.length * POINT_FLOATS + spotPool.length * SPOT_FLOATS;
+  const colAt = lightFloats, rowAt = colAt + COLS * 4, sliceAt = rowAt + ROWS * 4, cellAt = sliceAt + SLICES * 4;
+  const data = new Float32Array(cellAt + 4), bits = new Uint32Array(data.buffer), size = new THREE.Vector2();
   const pos = new THREE.Vector3(), dir = new THREE.Vector3(), RING = 8;   // (a few buffers in turn: the GPU may still be reading the last pass's)
-  let buffers = [], next = 0;
+  let buffers = [], next = 0, proj = null, perspective = true;
   renderer.domElement.addEventListener('webglcontextrestored', () => { buffers = []; });
-  scene.onBeforeRender = (_renderer, _scene, camera) => {
+
+  // Set `bit` of word `word` in every column (or row) the sphere can cover: those whose two boundary planes it is not
+  // wholly outside of. v and z are the centre's x (or y) and z in view space; scale and shift come from the projection.
+  function span(at, count, scale, shift, v, z, r, word, bit) {
+    let e = shift - 1, from = (scale * v + e * z) / Math.hypot(scale, e);
+    for (let i = 0; i < count; i++) {
+      e = shift - 1 + 2 * (i + 1) / count;
+      const to = (scale * v + e * z) / Math.hypot(scale, e);
+      if (from >= -r && to <= r) bits[at + i * 4 + word] |= bit;
+      from = to;
+    }
+  }
+  const sliceOf = (depth) => (depth > SLICE_NEAR ? Math.min(SLICES - 1, Math.floor(Math.log2(depth) * SLICE_SCALE + SLICE_BIAS)) : 0);
+  // How far a light of brightest channel `peak` reaches: its cut-off distance (0: none), or sooner, where it falls
+  // below the floor under which the shader leaves it out (patchLightFalloff; it falls off at least as 1 / d^2).
+  const reachOf = (distance, peak) => Math.min(distance > 0 ? distance : Infinity, lightFloor > 0 ? Math.sqrt(peak / lightFloor) : Infinity);
+  // Enter a sphere in view space that holds everything a light reaches in the grid.
+  function enter(word, i, x, y, z, r) {
+    if (!perspective) r = Infinity;   // (no such camera draws the game; it would take every light)
+    else if (z - r >= 0) return;      // wholly behind the eye
+    const bit = 1 << i;
+    for (let s = sliceOf(-z - r), last = sliceOf(-z + r); s <= last; s++) bits[sliceAt + s * 4 + word] |= bit;
+    span(colAt, COLS, proj[0], proj[8], x, z, r, word, bit);
+    span(rowAt, ROWS, proj[5], proj[9], y, z, r, word, bit);
+  }
+
+  scene.onBeforeRender = (_renderer, _scene, camera, target) => {
     const view = camera.matrixWorldInverse;
+    proj = camera.projectionMatrix.elements; perspective = proj[11] === -1;
+    bits.fill(0, colAt, cellAt);
+    if (target) size.set(target.viewport.z, target.viewport.w); else renderer.getDrawingBufferSize(size);
+    data[cellAt] = COLS / size.x; data[cellAt + 1] = ROWS / size.y; data[cellAt + 2] = SLICE_SCALE; data[cellAt + 3] = SLICE_BIAS;
     let o = 0;
-    for (const l of pointPool) {
+    for (let i = 0; i < pointPool.length; i++) {
+      const l = pointPool[i];
       pos.setFromMatrixPosition(l.matrixWorld).applyMatrix4(view);
       data[o] = pos.x; data[o + 1] = pos.y; data[o + 2] = pos.z;
       data[o + 4] = l.color.r * l.intensity; data[o + 5] = l.color.g * l.intensity; data[o + 6] = l.color.b * l.intensity;
       data[o + 7] = l.distance; data[o + 8] = l.decay;
+      const peak = Math.max(data[o + 4], data[o + 5], data[o + 6]);
+      if (peak > 0) enter(0, i, pos.x, pos.y, pos.z, reachOf(l.distance, peak));
       o += POINT_FLOATS;
     }
     // (three puts the spots that cast shadows first; the pool is already in that order)
-    for (const l of spotPool) {
+    for (let i = 0; i < spotPool.length; i++) {
+      const l = spotPool[i];
       pos.setFromMatrixPosition(l.matrixWorld); dir.setFromMatrixPosition(l.target.matrixWorld);
       dir.subVectors(pos, dir).transformDirection(view); pos.applyMatrix4(view);
+      const cos = Math.cos(l.angle);
       data[o] = pos.x; data[o + 1] = pos.y; data[o + 2] = pos.z;
       data[o + 4] = dir.x; data[o + 5] = dir.y; data[o + 6] = dir.z;
       data[o + 8] = l.color.r * l.intensity; data[o + 9] = l.color.g * l.intensity; data[o + 10] = l.color.b * l.intensity;
-      data[o + 11] = l.distance; data[o + 12] = l.decay; data[o + 13] = Math.cos(l.angle); data[o + 14] = Math.cos(l.angle * (1 - l.penumbra));
+      data[o + 11] = l.distance; data[o + 12] = l.decay; data[o + 13] = cos; data[o + 14] = Math.cos(l.angle * (1 - l.penumbra));
+      // The sphere round the lit cone, which is much smaller than the sphere of the light's reach: `along` metres down
+      // the beam (dir points back up it), of radius `r`.
+      const peak = Math.max(data[o + 8], data[o + 9], data[o + 10]);
+      if (peak > 0) {
+        const reach = reachOf(l.distance, peak), narrow = cos >= Math.SQRT1_2;
+        const along = narrow ? reach / (2 * cos) : reach * cos, r = narrow ? along : reach * Math.sin(l.angle);
+        enter(1, i, pos.x - dir.x * along, pos.y - dir.y * along, pos.z - dir.z * along, r);
+      }
       o += SPOT_FLOATS;
     }
     next = (next + 1) % RING;
@@ -210,6 +283,7 @@ function createLightBlock(renderer, scene, pointPool, spotPool) {
 export function createLights(G, scene, { points = 24, spots = 8, fog, shadowSpots = 0, shadowSize = 1024, casterLayer = 30 }) {
   const registered = [];
   const pointPool = [], spotPool = [];
+  points = Math.min(points, 32); spots = Math.min(spots, 32);   // (the light grid holds a light as one bit of a word)
   const group = new THREE.Group(); group.name = 'light_pool';
   for (let i = 0; i < points; i++) { const l = new THREE.PointLight(0xffffff, 0, 30, 2); l.position.set(0, -500, 0); group.add(l); pointPool.push(l); }
   for (let i = 0; i < spots; i++) {
@@ -372,10 +446,8 @@ export function createLights(G, scene, { points = 24, spots = 8, fog, shadowSpot
   const mk = (G.params.mirrorlights || '6,4').split(',').map(Number), mirrorAll = G.params.mirrorlights === 'all';
   function mirrorMode(on) {
     if (mirrorAll) return;
-    // Skip the already dark tail of each pool. Keep the shader layout and all shadow slots
-    // identical in both passes so a new material can use the same compiled program.
-    mirrorLimits.x = on ? Math.max(0, (mk[1] ?? 4) | 0) + 1 : 0;
-    mirrorLimits.y = on ? Math.max(0, mk[0] | 0) + 1 : 0;
+    // The tail of each pool goes dark, which leaves it out of the light grid for this pass. The shader layout and
+    // all shadow slots are identical in both passes, so a new material can use the same compiled program.
     for (let i = mk[0] | 0; i < spotPool.length; i++) { const l = spotPool[i]; if (on) { l.userData.keep = l.intensity; l.intensity = 0; } else l.intensity = l.userData.keep; }
     for (let i = (mk[1] ?? 4) | 0; i < pointPool.length; i++) { const l = pointPool[i]; if (on) { l.userData.keep = l.intensity; l.intensity = 0; } else l.intensity = l.userData.keep; }
   }
