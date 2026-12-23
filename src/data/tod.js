@@ -150,11 +150,16 @@ export const TOD_LEVEL = {
     },
     night: {
       // Leave a little blue in the sky behind the rooflines; street lamps still carry the exposure.
-      sky: { gain: .095, env: .73, sat: .85, horizon: 1.75 },
+      // All design choices, tuned by eye: the street lamps and shopfront lights are raised so they throw warm
+      // pools, a modest cool fill (sun and sky) keeps faces and cars readable, and the ground is only damp, so
+      // lamp light shows on it and is not all mirrored away.
+      sky: { gain: .095, env: 1.0, sat: .85, horizon: 1.75 },
+      sun: { intensity: .7 },
       fog: { density: .00140 },
-      post: { exposure: 1.09, bloom: .39, bloomThresh: 1.48, vignette: .26, black: .00045, contrast: 1.10, sat: 1.16, white: 1.06, shoulder: .54, tone: [.88,1.01,1.155,1.02,1,.94] },
+      post: { exposure: 1.12, bloom: .39, bloomThresh: 1.48, vignette: .26, black: .00045, contrast: 1.07, sat: 1.16, white: 1.06, shoulder: .54, tone: [.88,1.01,1.155,1.02,1,.94] },
       rainLook: { exposure: 1.04, bloom: 1.30, fog: 1.68, skyMix: .78, skyGain: .49 },
-      wetness: .76,
+      lights: { street: 3.2, buildings: 1.7, props: 1, vehicle: 1, billboards: 1 },
+      wetness: .55,
     },
   },
 };
