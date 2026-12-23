@@ -11,6 +11,7 @@ import { makePeds } from './peds.js';
 import { makeTraffic } from './traffic.js';
 import { makeMission } from './mission.js';
 import { makePause } from './pause.js';
+import { makeClockFace } from './clock-face.js';
 import { hit } from './bindings.js';
 import { makePlaceholderVehicles, makePlaceholderCharacters } from './placeholders.js';
 import { mission as freeRoam } from '../data/missions/free_roam.js';
@@ -118,6 +119,7 @@ export async function create(G) {
     if (attractT >= sh.dur) { attractT = 0; attractI = (attractI + 1) % ATTRACT.length; }
   }
   let hudHidden = false;
+  const clockFace = makeClockFace(G);
 
   const eyeTmp = [];
   const api = {
@@ -156,7 +158,7 @@ export async function create(G) {
         G.camera.getWorldDirection(_mapDir); if (Math.hypot(_mapDir.x, _mapDir.z) > 0.05) _mapYaw = Math.atan2(-_mapDir.x, -_mapDir.z);
         hud.radar(player.pos.x, player.pos.z, _mapYaw, blips);
       }
-      hud.update(dt);
+      hud.update(dt); clockFace();
     },
     // What the automated playthrough reads. Positions come straight from the scene objects.
     debugState() {

@@ -98,7 +98,7 @@ async function main() {
   window.__G = G;
   // vertical (portrait) mode: the camera's lens and the layout follow a window taller than wide (src/core/vertical.js)
   G.vertical = makeVertical(G);
-  G.tod = makeTod(G);   // time of day: ?tod=midday|sunset|dusk, key T (src/data/tod.js)
+  G.tod = makeTod(G);   // time of day: a running clock, or ?tod=midday|sunset|night pinned; key T (src/core/tod.js)
   { const s0 = level.shots.street_wide; G.camera.position.set(...s0.cam); G.camera.lookAt(...s0.target); }
 
   // -- update list ---------------------------------------------------------------------------
@@ -134,6 +134,7 @@ async function main() {
     catch (e) { console.error('[boot] render pipeline failed, using baseline: ' + (e && e.stack || e)); }
   }
   if (!G.render) G.render = await (await import('./core/baseline_render.js')).create(G, canvas);
+  await G.tod.startClock();   // the hour moves in ordinary play (src/core/tod.js)
   // How many pixels are drawn. In auto a governor (src/render/governor.js) moves along these levels to hold 60 fps:
   // [output pixels per CSS pixel, the temporal upscaler's internal share of that]. A dense display starts at 1.5: the
   // full 2x is four times the window's pixels, more than a laptop holds at 60 fps here. `?pr=1.5` pins the output,
@@ -268,6 +269,7 @@ async function main() {
     G.time.presentationDt = presentationDt;
     const dt = realDt * G.timeScale;
     G.time.realDt = realDt; G.time.dt = dt; G.time.t += dt; G.time.frame++;
+    G.tod.tick(dt);
     G.collision.tick?.();   // (moving solids are re-filed in the collision grid once a frame)
     G.input.beginFrame(realDt);
     if (G.input.pressed(keyOf('tod'))) G.tod.next();
@@ -298,7 +300,7 @@ async function main() {
   window.__stats = () => ({
     ...(G.render.stats ? G.render.stats() : {}), pipeline: G.render.kind || 'full', mats: G.mats.isStub ? 'stub' : 'real',
     fps: fpsAvg ? +(1 / fpsAvg).toFixed(1) : 0, frames: window.__frames, mods: Object.keys(G.mods),
-    state: G.game && G.game.debugState ? G.game.debugState() : null, errors: window.__errors.length, tod: G.tod.name,
+    state: G.game && G.game.debugState ? G.game.debugState() : null, errors: window.__errors.length, tod: G.tod.name, clock: G.tod.clock?.text ?? null,
   });
 
   window.__tod = (name) => G.tod.set(name);

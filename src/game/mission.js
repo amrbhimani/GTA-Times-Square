@@ -36,7 +36,7 @@ export function makeMission(G, world, data, makeRuntime) {
     restart(intoMission = m.failedIn === 'mission') {
       const u = new URL(location.href); u.searchParams.set('autostart', '1');
       if (intoMission) u.searchParams.set('mission', data.id); else u.searchParams.delete('mission');
-      if (G.tod) u.searchParams.set('tod', G.tod.name);
+      if (G.tod?.clock) { u.searchParams.set('hour', G.tod.clock.hour.toFixed(2)); u.searchParams.delete('tod'); } else if (G.tod) u.searchParams.set('tod', G.tod.name);
       location.href = u.toString();
     },
   };

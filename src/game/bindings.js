@@ -25,7 +25,7 @@ export const BINDINGS = [
   { id: 'cycle', group: 'Weapons', keys: ['Wheel'], pad: ['Left', 'Right'], label: 'Next or previous weapon', where: 'wheel.js' },
   { id: 'look', group: 'Camera', keys: ['MouseMove'], pad: ['RStick'], label: 'Look; in a car, look round', where: 'player.js' },
   { id: 'view', group: 'Camera', keys: ['KeyV'], pad: ['R3'], label: 'First or third person', where: 'player.js' },
-  { id: 'tod', group: 'Time of day and display', keys: ['KeyT'], label: 'Next time of day', where: 'main.js' },
+  { id: 'tod', group: 'Time of day and display', keys: ['KeyT'], label: 'Skip to the next part of the day', where: 'main.js' },
   { id: 'resolution', group: 'Time of day and display', keys: ['KeyP'], label: 'Picture resolution: auto, 1x, 1.5x, 2x', where: 'main.js' },
   { id: 'fps', group: 'Time of day and display', keys: ['KeyG'], label: 'Frame rate counter on or off', where: 'pause.js' },
   { id: 'hud', group: 'Time of day and display', keys: ['KeyH'], pad: ['Back'], label: 'Hide or show the display', where: 'index.js' },
