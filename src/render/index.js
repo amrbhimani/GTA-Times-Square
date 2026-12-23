@@ -373,38 +373,42 @@ export async function create(G, canvas) {
 
   // ---- moving casters and the slow cascades --------------------------------------------------------
   // The sun's shadow is the darker of every cascade that covers a point (shadows.js): the tight ones, redrawn every
-  // frame, and the wide ones, redrawn every 2nd, 4th and 8th frame, which also hold every caster. A car driving under
+  // frame, and the wide ones, redrawn every 4th and 8th frame, which also hold every caster. A car driving under
   // the chase camera was therefore drawn three times: where it is, where it was up to 4 frames ago and up to 8 frames
   // ago, and its shadow grew a dark tail behind it that jumped forward each time a wide cascade was redrawn (the
-  // flicker at midday, when the shadow is short and the tail is most of it). Now moving casters that sit well
-  // inside the tight cascades (vehicles that are not parked, every character) are left out of the wide cascades: those
-  // are drawn first, in a pass of their own, and the tight ones and the lamp shadows follow in the frame as before.
-  // ?movershadow=0 for the old behaviour.
-  const movers = [], moverCast = [], _mp = new THREE.Vector3();
-  function wideShadowsWithoutMovers() {
-    const C = cascades, L = C.lights; if (!C.tightN || !C.inTight) return;
+  // flicker at midday, when the shadow is short and the tail is most of it). So moving casters that sit well inside
+  // the tight cascades (vehicles that are not parked, every character) are left out of the wide ones: while a frame
+  // that redraws a wide map is drawn, their meshes move from layer 0 to a layer the wide shadow cameras do not look
+  // at, and the picture, the mirror and the tight cascades do. (A render of its own for the wide maps, with the
+  // movers' castShadow off, cost 9 to 10 ms of GPU on each of those frames.) ?movershadow=0 for the old behaviour.
+  const MOVER_LAYER = 7, MOVER_UNMIRRORED_LAYER = 8;   // (the second for meshes the mirror did not draw before)
+  const MOVER_BITS = 1 << MOVER_LAYER | 1 << MOVER_UNMIRRORED_LAYER;
+  camera.layers.mask |= MOVER_BITS; planar.camera.layers.enable(MOVER_LAYER);
+  const movers = [], moved = [], masks = [], _mp = new THREE.Vector3();
+  function keepMoversOutOfWideShadows() {
+    const C = cascades, L = C.lights; if (!C.tightN) return;
     let wideDue = false; for (let i = C.tightN; i < L.length; i++) if (L[i].shadow.needsUpdate) wideDue = true;
     if (!wideDue) return;
+    const wide = camera.layers.mask & ~MOVER_BITS;
+    for (let i = C.tightN; i < L.length; i++) L[i].shadow.camera.layers.mask = wide;
     movers.length = 0;
     const vl = G.vehicles?.list, cl = G.characters?.list;
     if (vl) for (const v of vl) if (!v.parked && v.group && v.group.visible) movers.push(v.group);
     if (cl) for (const c of cl) if (c.group && c.group.visible) movers.push(c.group);
-    moverCast.length = 0;
     for (const g of movers) {
       if (g.userData.runoffPass && g.userData.runoffPass.shadow === false) continue;
       if (!C.inTight(g.getWorldPosition(_mp), 3.5)) continue;
-      g.traverse((o) => { if (o.isMesh && o.castShadow) { o.castShadow = false; moverCast.push(o); } });
+      g.traverse((o) => {
+        const m = o.layers.mask;
+        if (!o.isMesh || !o.castShadow || !(m & wide)) return;
+        moved.push(o); masks.push(m);
+        o.layers.mask = (m & 1 << DETAIL_LAYER) | 1 << (m & 1 ? MOVER_LAYER : MOVER_UNMIRRORED_LAYER);
+      });
     }
-    if (!moverCast.length) return;
-    // the wide cascades alone (the tight ones and the lamp shadows wait for the frame's own first render)
-    const held = []; for (let i = 0; i < C.tightN; i++) if (L[i].shadow.needsUpdate) { L[i].shadow.needsUpdate = false; held.push(L[i]); }
-    const spots = lights.spotPool.filter((l) => l.castShadow && l.shadow.needsUpdate); for (const l of spots) l.shadow.needsUpdate = false;
-    const rt = renderer.getRenderTarget();
-    profCam.layers.mask = camera.layers.mask; renderer.setRenderTarget(profRT); renderer.render(scene, profCam);
-    renderer.setRenderTarget(rt);
-    for (const o of moverCast) o.castShadow = true;
-    for (const l of held) l.shadow.needsUpdate = true; for (const l of spots) l.shadow.needsUpdate = true;
-    renderer.shadowMap.needsUpdate = true;
+  }
+  function restoreMovers() {
+    for (let i = 0; i < moved.length; i++) moved[i].layers.mask = masks[i];
+    moved.length = masks.length = 0;
   }
 
   // The transforms of what is shown. Two thirds of the graph is hidden at any time (parked cars drawn by their
@@ -580,7 +584,7 @@ export async function create(G, canvas) {
         scene.matrixWorldAutoUpdate = false;
       }
       renderer.shadowMap.needsUpdate = !api.noShadowRedraw;   // (noShadowRedraw: a measuring aid, see tools/perf.mjs)
-      if (!api.noShadowRedraw && P.movershadow !== '0') wideShadowsWithoutMovers();
+      if (!api.noShadowRedraw && P.movershadow !== '0') keepMoversOutOfWideShadows();
       let tp = 0;
       if (profOn) {
         stage.casc = cascades.lights.map((l) => (l.shadow.needsUpdate ? 1 : 0)).join(''); stage.spots = lights.spotPool.filter((l) => l.castShadow && l.shadow.needsUpdate).length;
@@ -604,7 +608,15 @@ export async function create(G, canvas) {
         const k = (G.time.frame % 16) + 1, jx = halton(k, 2) - 0.5, jy = halton(k, 3) - 0.5;
         pm[8] -= jsign * 2 * jx / Wi; pm[9] -= jsign * 2 * jy / Hi; post.jitter.set(jx, jy);
       } else post.jitter.set(0, 0);
-      if (view !== 'shadow' && planar.enabled && (mirrorEvery === 1 || mirrorDue || G.time.frame % mirrorEvery === 1)) { planar.render(scene, camera); mirrorDue = false; }
+      if (view !== 'shadow' && planar.enabled && (mirrorEvery === 1 || mirrorDue || G.time.frame % mirrorEvery === 1)) {
+        // The wide shadow maps wait for the picture's own render: the mirror hides kerbs and street furniture while
+        // it draws, and a map drawn then would be without their shadows until it was next redrawn.
+        const wide = cascades.lights.slice(cascades.tightN).filter((l) => l.shadow.needsUpdate);
+        for (const l of wide) l.shadow.needsUpdate = false;
+        planar.render(scene, camera); mirrorDue = false;
+        for (const l of wide) l.shadow.needsUpdate = true;
+        if (wide.length) renderer.shadowMap.needsUpdate = !api.noShadowRedraw;
+      }
       if (profOn) tp = profMark('mirror', tp, planar.target);
 
       if (G.time.frame % 30 === 12 || !transient.roots.length && G.time.frame % 5 === 0) findTransient();
@@ -613,6 +625,7 @@ export async function create(G, canvas) {
       renderer.setRenderTarget(sceneRT);
       renderer.clear();
       renderer.render(scene, camera);
+      restoreMovers();
       if (view === 'shadow') { scene.environmentIntensity = prevEnv; scene.overrideMaterial = prevOverride; sky.dome.visible = true; }
       pm[8] = pm8; pm[9] = pm9;
       transient.drawn = false;
