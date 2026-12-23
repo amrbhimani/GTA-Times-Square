@@ -8,6 +8,15 @@ const add = ([a,b],[c,d]) => [a+c,b+d];
 const left = ([x,z]) => [-z,x];
 export const junctionKey=(x,z)=>Math.round(x)+','+Math.round(z);
 
+export const isLimited=name=>/PKWY|FDR DRIVE|RAMP|HHR/.test(name);
+// The lanes of a surveyed road, as offsets to the right of its drawn direction: the markings are painted between
+// them and the traffic drives along them.
+export function laneOffsets({width,dir,name}) {
+  const n = Math.max(dir==='TW' ? 2 : 1,Math.round((width-(width>=8 && !isLimited(name) ? 3.6 : 0))/3.3));
+  const w = Math.min(3.3,width/n);
+  return Array.from({length:n},(_,j)=>(j-(n-1)/2)*w);
+}
+
 function chain(street,elems,ramps,H,step) {
   const stations = [], breaks = [];
   let total = 0;
@@ -63,14 +72,12 @@ export function surveyStreets(map,H,own,lotsAt) {
   const streets = [];
   map.roads.forEach(({p,width,name,dir},id)=>{
     const motor = width>3;
-    const limited = /PKWY|FDR DRIVE|RAMP|HHR/.test(name);
+    const limited = isLimited(name);
     for (let i=2;i<p.length;i+=2) {
       const [x,z,bx,bz] = p.slice(i-2,i+2), len = Math.hypot(bx-x,bz-z);
       if (len<.1 || map.core((x+bx)/2,(z+bz)/2)) continue;
       const forward = [(bx-x)/len,(bz-z)/len], lateral = left(forward), half = width/2;
-      const lanesN = Math.max(dir==='TW' ? 2 : 1,Math.round((width-(width>=8 && !limited ? 3.6 : 0))/3.3));
-      const laneW = Math.min(3.3,width/lanesN);
-      const lanes = Array.from({length:lanesN},(_,j)=>(j-(lanesN-1)/2)*laneW);
+      const lanes = laneOffsets({width,dir,name});
       const point = (t,o) => [x + forward[0]*t+lateral[0]*o,z+forward[1]*t+lateral[1]*o];
       const s = { id:'r'+id+'_'+i,name:name.trim().replace(/\s+/g,' '),axis:'x',c:0,from:0,to:len,half,forward,lateral,point,
         oneway:dir==='TW' ? 0 : dir==='TF' ? -1 : 1,lanes,parking:width>=8 && !limited ? [-half+1,half-1] : [],

@@ -6,6 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { expand, inside } from '../../src/data/manhattan.js';
 import { level, surfaceAt, groundY } from '../../src/data/city.js';
 import { islandLanes } from '../../src/game/island-lanes.js';
+import { laneOffsets } from '../../src/world/island/survey-streets.js';
 import { buildNav } from '../../src/game/nav.js';
 import { makePolice } from '../../src/game/police.js';
 import { makeCamCollide, CAM_R } from '../../src/game/camcol.js';
@@ -42,10 +43,13 @@ test('traffic follows connected streets and respects survey direction',()=>{
   const network=islandLanes(city.level.island);
   let joined=0;
   for(const [road,lanes] of network) {
-    assert.equal(lanes.length,(road.p.length/2-1)*(road.dir==='TW'?2:1),road.name);
+    // one lane for each painted lane (a two-way road's middle one is not driven)
+    const painted=laneOffsets(road), driven=road.dir==='TW' ? painted.filter(o=>o).length : painted.length;
+    assert.equal(lanes.length,(road.p.length/2-1)*driven,road.name);
     for(const lane of lanes) if (lane.next) {
       joined++;
-      assert.ok(Math.hypot(lane.x+lane.ux*lane.length-lane.next.x,lane.z+lane.uz*lane.length-lane.next.z)<3.2);
+      // no further apart than the two lanes' places across the road can put them
+      assert.ok(Math.hypot(lane.x+lane.ux*lane.length-lane.next.x,lane.z+lane.uz*lane.length-lane.next.z)<Math.abs(lane.off)+Math.abs(lane.next.off)+.1,road.name);
     }
   }
   assert.ok(joined>9000);

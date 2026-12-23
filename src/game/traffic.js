@@ -22,6 +22,7 @@ const COLORS = [3, 0, 7, 1, 5, 9, 2, 10, 4, 6, 8, 11];
 const STOP_BACK = 5.35 + 0.7;      // the stop bar is 5.35 m behind the cross street's kerb line; stop 0.7 m short of it
 const R_RIGHT = 5.5, R_LEFT = 8.5; // turn radii
 const NEAR2 = 15 * 15;             // beyond this the simpler car model is drawn
+const ISLAND_CARS = 56;            // design choice: cars kept round the player out on the surveyed island (?traffic=N overrides)
 const stopSpeed = (d) => (d <= 0.15 ? 0 : Math.min(Math.sqrt(4.4 * d), d * 1.4 + 0.3));
 
 export function makeTraffic(G, world) {
@@ -405,14 +406,16 @@ export function makeTraffic(G, world) {
   const ROAM = !!LT.roam, FAR_GONE = 330;
   function trySpawnNear() {
     const pl = world.player.pos;
+    // (hardly a car about: the player has just been put somewhere new, so they may appear anywhere)
+    const bare = recs.filter((t) => Math.hypot(t.v.pos.x - pl.x, t.v.pos.z - pl.z) < 200).length < ISLAND_CARS / 4;
     if (island && !island.core(pl.x,pl.z)) {
-      for(let i=0;i<24;i++) {
-        const road=rng.pick(island.nearby(pl.x+rng.range(-210,210),pl.z+rng.range(-210,210)));
+      for(let i=0;i<60;i++) {
+        const road=rng.pick(island.nearby(pl.x+rng.range(-170,170),pl.z+rng.range(-170,170)));
         const ln=rng.pick(network.get(road) || []);
-        if (!ln?.next || ln.length<35) continue;
-        const s=rng.range(12,ln.length-12), x=ln.x+ln.ux*s,z=ln.z+ln.uz*s;
+        if (!ln?.next || ln.length<18) continue;
+        const s=rng.range(6,ln.length-6), x=ln.x+ln.ux*s,z=ln.z+ln.uz*s;
         const d=Math.hypot(x-pl.x,z-pl.z);
-        if(d<85 || d>235 || seenFar(x,z) || movers.some(o=>Math.hypot(o.pos.x-x,o.pos.z-z)<20)) continue;
+        if(d<40 || d>170 || (!bare && d<125 && seenFar(x,z)) || movers.some(o=>Math.hypot(o.pos.x-x,o.pos.z-z)<14)) continue;
         if(G.collision.resolveCircle({x,z},2,{y:G.groundY(x,z),height:2}).hit) continue;
         add(ln,s,7); info.spawned++; return true;
       }
@@ -475,14 +478,20 @@ export function makeTraffic(G, world) {
         if (!w.rest && w.t > 1.5 && sp < 0.15 && yr < 0.15) { w.v.parked = true; w.rest = true; }   // at rest: no longer simulated
         if (w.t > 12 && (w.t * 2 | 0) !== ((w.t - dt) * 2 | 0) && Math.hypot(w.v.pos.x - pl.pos.x, w.v.pos.z - pl.pos.z) > 50 && !seen(w.v.pos.x, w.v.pos.z)) { G.vehicles.remove(w.v); wrecks.splice(i, 1); }
       }
+      const outside = island && !island.core(pl.pos.x, pl.pos.z);
       if (ROAM && (G.time.frame % 30) === 11) {
+        let gone = 0;
         for (let i = recs.length - 1; i >= 0; i--) {
           const v = recs[i].v; if (recs[i].turn) continue;
-          if (Math.hypot(v.pos.x - pl.pos.x, v.pos.z - pl.pos.z) > FAR_GONE && !seenFar(v.pos.x, v.pos.z)) { removeAt(i); info.left++; break; }
+          if (Math.hypot(v.pos.x - pl.pos.x, v.pos.z - pl.pos.z) > (outside ? 200 : FAR_GONE) && !seenFar(v.pos.x, v.pos.z)) { removeAt(i); info.left++; if (++gone >= 3) break; }
         }
       }
       spawnT -= dt;
-      if (spawnT <= 0) { spawnT = 0.7; if (recs.length < want) { try { if (!(ROAM && rng.chance(0.75) && trySpawnNear())) trySpawn(); } catch (e) { info.warn = String(e && e.stack || e); console.warn('[traffic] ' + (e && e.message || e)); } } }
+      if (spawnT <= 0) {
+        // (out on the island they join round the player only, and faster: the road closures are Midtown's)
+        spawnT = outside ? 0.2 : 0.7;
+        if (recs.length < (outside ? (G.params.traffic === undefined ? ISLAND_CARS : want) : want)) { try { if (outside) trySpawnNear(); else if (!(ROAM && rng.chance(0.75) && trySpawnNear())) trySpawn(); } catch (e) { info.warn = String(e && e.stack || e); console.warn('[traffic] ' + (e && e.message || e)); } }
+      }
     },
     info,
   };

@@ -11,6 +11,12 @@ import { buildFootways, makeTrips, turnDistance } from './walking/city.js';
 import { makeWalking } from './walking/index.js';
 import { angleDelta } from '../core/util.js';
 
+// Out on the surveyed island (design choices): how many people are kept within KEEP metres of the camera. They are the
+// level's own crowd, borrowed while the player is away from it and put back when he returns, so nobody new is built.
+const ISLAND_CROWD = 170, KEEP = 130;
+// Beyond this somebody may appear in view: a small far figure, and otherwise a long street stays empty while he stands.
+const IN_VIEW = 80;
+
 export function makePeds(G, world, createWalkWorker) {
   const peds = [];
   const rng = world.rng.fork('peds');
@@ -212,35 +218,61 @@ export function makePeds(G, world, createWalkWorker) {
   // Walk a straight portion of a surveyed block, offset to either pavement.
   function islandWalk(cam) {
     const map=level.island;
-    const roads=map.nearby(cam.x+rng.range(-170,170),cam.z+rng.range(-170,170));
+    const roads=map.nearby(cam.x+rng.range(-KEEP,KEEP),cam.z+rng.range(-KEEP,KEEP));
     if (!roads.length) return;
     const {p,width}=rng.pick(roads), i=2*rng.int(1,p.length/2-1);
     const dx=p[i]-p[i-2], dz=p[i+1]-p[i-1], length=Math.hypot(dx,dz);
-    if (length<38) return;
+    if (length<20) return;
     const horizontal=Math.abs(dx)>Math.abs(dz), along=horizontal?dx:dz;
     const s0=p[i-(horizontal?2:1)], k=(horizontal?dz:dx)/along;
     const offset=(rng()<.5?1:-1)*(width <= 3 ? .4 : width/2+1.6)*Math.hypot(1,k);
     return {axis:horizontal?'x':'z',lat:p[i-(horizontal?1:2)]+offset,
-      s0,k,min:Math.min(s0,s0+along)+9,max:Math.max(s0,s0+along)-9,w:.45,cross:[]};
+      s0,k,min:Math.min(s0,s0+along)+4,max:Math.max(s0,s0+along)-4,w:.45,cross:[]};
   }
-  function relocate(ped) {
-    const cam = G.camera.position;
+  function place(ped, x, z, heading) {
+    ped.char.pos.set(x, groundY(x, z), z); ped.char.heading = heading; ped.lead = null; ped.speed = ped.state === 'stand' ? 0 : ped.walk;
+    ped.trip = null; ped.route = null; ped.nextRoute = 0;
+  }
+  function relocate(ped, bare) {
+    const cam = G.camera.position, outside = level.island && !level.island.core(cam.x, cam.z);
     for (let tries = 0; tries < 10; tries++) {
-      const outside=level.island && !level.island.core(cam.x,cam.z);
       const L = outside ? islandWalk(cam) : rng.pick(poolLines);
       if (!L) continue;
       const along = L.axis === 'x' ? cam.x : cam.z, across = L.axis === 'x' ? cam.z : cam.x;
       if (!outside && Math.abs(L.lat - across) > 200) continue;
       const s = outside ? rng.range(L.min,L.max) : along + (rng() < 0.5 ? -1 : 1) * (60 + rng() * 150); if (s < L.min || s > L.max) continue;
       const o = (rng() * 2 - 1) * L.w, x = L.axis === 'x' ? s : latAt(L, s) + o, z = L.axis === 'x' ? latAt(L, s) + o : s, d = Math.hypot(x - cam.x, z - cam.z);
-      if (d < 70 || d > 230 || inSight(x, z)) continue;
+      if (d < (outside ? 45 : 70) || d > (outside ? KEEP : 230) || (!bare && !(outside && d > IN_VIEW) && inSight(x, z))) continue;
       if (outside && G.collision.resolveCircle({x,z},.5,{y:groundY(x,z),height:1.8}).hit) continue;
-      const c = ped.char; c.pos.set(x, groundY(x, z), z); ped.line = L; ped.off = o; ped.dir = rng() < 0.5 ? 1 : -1; ped.state = 'walk'; ped.lead = null; ped.speed = ped.walk;
-      ped.trip = null; ped.route = null; ped.nextRoute = 0;
-      c.heading = L.axis === 'x' ? ped.dir * Math.PI / 2 : ped.dir > 0 ? 0 : Math.PI;
+      // one of the level's own people: remember where they belong
+      if (!ped.pool && !ped.home) ped.home = { x: ped.char.pos.x, z: ped.char.pos.z, heading: ped.char.heading, line: ped.line, dir: ped.dir, off: ped.off, state: ped.state, pose: ped.char.pose };
+      ped.line = L; ped.off = o; ped.dir = rng() < 0.5 ? 1 : -1; ped.state = 'walk'; ped.char.pose = null;
+      place(ped, x, z, L.axis === 'x' ? ped.dir * Math.PI / 2 : ped.dir > 0 ? 0 : Math.PI);
       return true;
     }
     return false;
+  }
+  function sendHome(ped) {
+    const { x, z, heading, pose, ...was } = ped.home;
+    if (inSight(x, z)) return false;
+    Object.assign(ped, was); ped.char.pose = pose; ped.home = null;
+    place(ped, x, z, heading);
+    if (ped.state === 'stand') ped.char.setMotion({ speed: 0, strafe: 0, aiming: false, pitch: 0 });
+    return true;
+  }
+  // A few people each time, the far ones, out of sight.
+  function recirculate(first) {
+    const cam = G.camera.position, outside = level.island && !level.island.core(cam.x, cam.z);
+    const d2 = (p) => (p.char.pos.x - cam.x) ** 2 + (p.char.pos.z - cam.z) ** 2;
+    let near = 0, moved = 0;
+    if (outside) for (const p of peds) if (p.alive && d2(p) < KEEP * KEEP) near++;
+    // (nobody about at all: the player has just been put somewhere new, so they may appear anywhere)
+    const bare = outside && near < ISLAND_CROWD / 4;
+    for (let k = first; k < peds.length && moved < 6; k += 4) {
+      const p = peds[k]; if (!p.alive || p.driver || p.fixed || p.state === 'flee') continue;
+      if (outside) { if (near < ISLAND_CROWD && d2(p) > KEEP * KEEP && !inSight(p.char.pos.x, p.char.pos.z) && relocate(p, bare)) { near++; moved++; } }
+      else if (d2(p) > 260 * 260 && (p.pool || p.home) && !inSight(p.char.pos.x, p.char.pos.z) && (p.home ? sendHome(p) : relocate(p))) moved++;
+    }
   }
   return {
     peds, cameos, walking,
@@ -253,14 +285,7 @@ export function makePeds(G, world, createWalkWorker) {
     update(dt) {
       frame++;
       if (frame % 30 === 7 && rainy() !== wasWet) umbrellasUp(!wasWet);
-      if (poolLines.length && frame % 6 === 3) {   // a few of the pool each time: the far ones, out of sight
-        const cam = G.camera.position; let moved = 0;
-        for (let k = (frame / 6 | 0) % 4; k < peds.length && moved < 3; k += 4) {
-          const p = peds[k]; if (!p.pool || !p.alive || p.state === 'flee') continue;
-          const q = p.char.pos; if ((q.x - cam.x) ** 2 + (q.z - cam.z) ** 2 < 260 * 260) continue;
-          if (!inSight(q.x, q.z)) { relocate(p); moved++; }
-        }
-      }
+      if (poolLines.length && frame % 6 === 3) recirculate((frame / 6 | 0) % 4);
       trips?.plan();
       walking?.update();
       const dt0 = dt, list = G.vehicles.list, pl = world.player, cam = G.camera.position;
