@@ -14,6 +14,24 @@ import { buildWear, makeWaterFilm } from './wear.js';
 import { buildSigns } from './signs.js';
 import { followSun, offMirror } from '../sunshadow.js';
 
+// design choices for the dry street (glossWhenWet)
+const DRY_ROUGHNESS = '0.92', DRY_GLANCE = '0.2';
+
+// Tar seals, patch repairs and fallen leaves shine only when the street is wet. Dry they are matte and keep
+// little of the glancing mirror; a fixed gloss drew every crack and patch edge as a line of sky. Follows the
+// live wetness, over the same span as the road shader's resurfaced junction (materials/shader.js).
+function glossWhenWet(G, material) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWetness = G.mats.uniforms.uWetness;
+    shader.fragmentShader = 'uniform float uWetness;\n' + shader.fragmentShader.replace('#include <lights_physical_fragment>', `float wetShine = smoothstep( 0.35, 0.75, uWetness );
+roughnessFactor = mix( ${DRY_ROUGHNESS}, roughnessFactor, wetShine );
+#include <lights_physical_fragment>
+material.specularF90 *= mix( ${DRY_GLANCE}, 1.0, wetShine );`);
+  };
+  material.customProgramCacheKey = () => 'street-gloss-when-wet';
+  return material;
+}
+
 function build(G, options = {}) {
   const group = new THREE.Group(); group.name = 'street';
   const L = options.layout ?? G.layout ?? buildLayout(G.level);
@@ -46,10 +64,11 @@ function build(G, options = {}) {
   const decal = (m, f = -2, u = -4) => { m.polygonOffset = true; m.polygonOffsetFactor = f; m.polygonOffsetUnits = u; m.userData = { noCast: true }; return m; };
   if (!options.custom) {
   custom.set('@iron', decal(new THREE.MeshStandardMaterial({ map: iron.map, normalMap: iron.normalMap, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.42, metalness: 0.55, envMapIntensity: 0.7 }), -3, -8));
-  custom.set('@tar', decal(new THREE.MeshStandardMaterial({ color: 0x070708, roughness: 0.2, metalness: 0, envMapIntensity: 0.8 }), -2, -6));
-  custom.set('@patch', decal(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.34, metalness: 0, envMapIntensity: 0.6 }), -1, -3));
+  // (the colour of the seals the road shader bakes into the asphalt)
+  custom.set('@tar', glossWhenWet(G, decal(new THREE.MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.2, metalness: 0, envMapIntensity: 0.8 }), -2, -6)));
+  custom.set('@patch', glossWhenWet(G, decal(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.34, metalness: 0, envMapIntensity: 0.6 }), -1, -3)));
   custom.get('@patch').userData.renderOrder = -10;
-  custom.set('@leaves', decal(new THREE.MeshStandardMaterial({ map: makeLeafAtlas().map, alphaTest: 0.5, roughness: 0.38, metalness: 0, envMapIntensity: 0.6 }), -3, -8));
+  custom.set('@leaves', glossWhenWet(G, decal(new THREE.MeshStandardMaterial({ map: makeLeafAtlas().map, alphaTest: 0.5, roughness: 0.38, metalness: 0, envMapIntensity: 0.6 }), -3, -8)));
   const wet = makeWaterFilm(G);
   wet.userData = { noCast: true, noShadow: true, renderOrder: -9 };
   custom.set('@wet', wet);
