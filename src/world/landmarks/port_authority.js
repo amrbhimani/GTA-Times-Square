@@ -92,6 +92,42 @@ function windowSkin(style) {
   return tex;
 }
 
+// The McGraw-Hill tower's skin, drawn here: blue-green glazed terracotta spandrels under strips of dark
+// steel windows. One tile is TOWER_BAYS bays by TOWER_STOREYS storeys, so lit windows do not repeat bay by bay.
+// Sizes and colours are design choices (the storey: about the tower's 148 m over its 35 storeys).
+const TOWER_BAY = 4.7, TOWER_STOREY = 4.2, TOWER_BAYS = 4, TOWER_STOREYS = 8;
+function towerSkin() {
+  const rng = makeRng(330), bw = 128, fh = 112;   // pixels per bay and per storey (about 27 a metre)
+  const lit = new Set();
+  while (lit.size < 5) lit.add(Math.floor(rng() * TOWER_BAYS * 4 * TOWER_STOREYS));
+  // the same drawing twice: the facade, and what of it shows by its own light at night
+  const paint = (glow) => canvasTexture(bw * TOWER_BAYS, fh * TOWER_STOREYS, (c, w) => {
+    for (let y = 0; y < TOWER_STOREYS; y++) {
+      const v = y * fh;
+      c.fillStyle = glow ? '#0d1a19' : '#4f8b86';        // spandrel
+      c.fillRect(0, v, w, fh);
+      c.fillStyle = glow ? '#09100f' : '#3d6f6c';        // block joints
+      for (let j = 14; j < 44; j += 14) c.fillRect(0, v + j, w, 2);
+      c.fillStyle = glow ? '#11211f' : '#6aa59e';        // sill
+      c.fillRect(0, v + 44, w, 5);
+      for (let x = 0; x < TOWER_BAYS; x++) {
+        const u = x * bw;
+        for (let k = 0; k < 4; k++) {                     // four lights a bay, between the piers
+          const on = lit.has((y * TOWER_BAYS + x) * 4 + k);
+          c.fillStyle = on ? (glow ? '#d9a560' : '#8d7a58') : glow ? '#000000' : rng() > 0.7 ? '#2b424a' : '#1e3038';
+          c.fillRect(u + 10 + k * 27.5, v + 49, 25, fh - 49);
+        }
+        c.fillStyle = glow ? '#050a0a' : '#26332f';       // window head and transom
+        c.fillRect(u + 10, v + 49, bw - 18, 4);
+        c.fillRect(u + 10, v + 72, bw - 18, 2);
+      }
+    }
+  });
+  const map = paint(false), glow = paint(true);
+  for (const t of [map, glow]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return { map, glow };
+}
+
 function materials(G) {
   const mats = new Map();
   for (const [name, color] of Object.entries(skins))
@@ -110,14 +146,16 @@ function materials(G) {
     mats.set(name, mat);
     return mat;
   };
-  for (const name of ['eighth', 'forty-second', 'awning', 'bakery-glass', 'concourse', 'tower-bay']) {
+  for (const name of ['eighth', 'forty-second', 'awning', 'bakery-glass', 'concourse']) {
     const tex = G.assets.texture(textureRoot + name + '.webp', {
       srgb: true,
-      wrap: name === 'tower-bay' || name === 'concourse',
+      wrap: name === 'concourse',
       aniso: 8,
     });
-    add(name, tex, name === 'bakery-glass' ? 0.85 : name === 'tower-bay' ? 0.15 : 0.4);
+    add(name, tex, name === 'bakery-glass' ? 0.85 : 0.4);
   }
+  const tower = towerSkin();
+  add('tower-bay', tower.map, 0.15).emissiveMap = tower.glow;
   for (const style of ['terminal', 'hotel', 'office', 'warm']) add('windows-' + style, windowSkin(style), 0.22);
   for (const [key, label, bg, fg] of [
     ['terminal-sign', 'Port Authority Bus Terminal', '#263338', '#efeee5'],
@@ -169,6 +207,7 @@ function materials(G) {
       m.emissiveIntensity = night ? 1.04 : name === 'sunset' ? 0.72 : 0.66;
     }
     mats.get('bakery-glass').emissiveIntensity = night ? 1.45 : 1.1;
+    mats.get('tower-bay').emissiveIntensity = night ? 1 : name === 'sunset' ? 0.45 : 0.15;
   }, 'Port Authority floodlights');
   return mats;
 }
@@ -191,7 +230,9 @@ function cladding(batch, lot, y0, y1, skin, bay = 2.1, floor = 3.65) {
   for (const side of sides) {
     const f = faceFrame(batch, lot, side);
     const repeats =
-      skin === 'tower-bay' ? [f.len / 4.7, (y1 - y0) / 5.35] : [f.len / (8 * bay), (y1 - y0) / (4 * floor)];
+      skin === 'tower-bay'
+        ? [f.len / (TOWER_BAYS * TOWER_BAY), (y1 - y0) / (TOWER_STOREYS * TOWER_STOREY)]
+        : [f.len / (8 * bay), (y1 - y0) / (4 * floor)];
     f.faceD(skin, 0, 0, f.len, y0, y1, 1, [0, 0, ...repeats]);
   }
   worldFrame(batch).faceY('roof', y1, lot.minX, lot.maxX, lot.minZ, lot.maxZ, 1);
