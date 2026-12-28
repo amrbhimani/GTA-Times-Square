@@ -29,7 +29,7 @@ for (const fps of [30, 60, 120]) {
         const line = hip.lerp(foot, .5);
         assert.ok(Math.abs(knee.x - line.x) < .016 && knee.z > line.z, 'knee tracks the hip and toe');
         assert.ok(foot.x * (side === 'L' ? 1 : -1) > .10 && Math.abs(sole(ch, side)) < .002);
-        assert.ok(elbow.z < shoulder.z && wrist.z > elbow.z && wrist.z - shoulder.z < .08);
+        assert.ok(Math.abs(elbow.z - shoulder.z) < .035 && wrist.z > elbow.z && wrist.z - shoulder.z < .11);   // (the recorded man's arms hang a little ahead of his shoulders)
         assert.ok(wrist.y > .83 && wrist.y < .95);
       }
     }

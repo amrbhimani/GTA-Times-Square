@@ -10,12 +10,13 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { Quaternion, Vector3 } from 'three';
-import { P, readJSON } from './lib/paths.mjs';
-import { idle, verticalJump } from './lib/balance.mjs';
-import { setPosture, calibrateJump } from './lib/posture.mjs';
+import { P, isStyle, readJSON, trialFiles } from './lib/paths.mjs';
+import { verticalJump } from './lib/balance.mjs';
+import { setPosture, calibrateJump, LEAD } from './lib/posture.mjs';
 import { BONES, NB } from './lib/rig.mjs';
-import { bakeLoop } from './lib/loop.mjs';
+import { bakeLoop, fpsOf } from './lib/loop.mjs';
 import { bakeMove, bakeJump, footCal, standing, FPS } from './lib/travel.mjs';
+import { bakeStand, carryLoop, evenSteps, strideTo } from './lib/stride.mjs';
 import { kinematics, heelStrikes, measure, REFERENCE } from './lib/gait.mjs';
 
 const { values: opt } = parseArgs({ options: { check: { type: 'boolean', default: false } } });
@@ -23,6 +24,8 @@ const recipe = readJSON(P.recipe), legacy = readJSON(P.legacy);
 const lock = readJSON(P.lock);
 const LEGACY_BONES = legacy.bones.join();
 if (LEGACY_BONES !== BONES.join()) throw new Error(`legacy/clips.json bones (${LEGACY_BONES}) differ from the rig's (${BONES.join()})`);
+
+const STAND_FPS = 30;   // a man standing moves slowly enough for half the loops' rate
 
 const b64 = (typed) => Buffer.from(typed.buffer, typed.byteOffset, typed.byteLength).toString('base64');
 const r = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
@@ -52,7 +55,7 @@ function posedLegacy(name, clip) {
   const q = view(clip.q, Int16Array), p = view(clip.p, Int16Array), frames = [];
   for (let k = 0; k < clip.n; k++) frames.push({ q: Array.from({ length: NB }, (_, b) => new Quaternion().fromArray(q, (k * NB + b) * 4).normalize()), hips: new Vector3().fromArray(p, k * 3).multiplyScalar(0.001) });
   const c = { name, kind: clip.kind, n: clip.n, dur: clip.dur, frames, contacts: [...view(clip.c, Uint8Array)], speed: 0 };
-  setPosture(c, { cyclic: false, fps: (clip.n - 1) / clip.dur, turning: true });
+  setPosture(c, { cyclic: false, fps: (clip.n - 1) / clip.dur, turning: true, like: LEAD });
   return { ...clip, ...encodePose(c, clip.src) };
 }
 
@@ -61,8 +64,7 @@ for (const e of recipe.clips) {
   if (clips[e.name]) throw new Error(`recipe.json lists ${e.name} twice`);
   if (e.authored) {
     const src = 'Authored on the lead rig (tools/mocap/lib/balance.mjs)';
-    if (e.name === 'idle') clips[e.name] = encodePose(idle(FPS), src);
-    else if (e.name === 'jump_stand') clips[e.name] = encodeJump(verticalJump(), src);
+    if (e.name === 'jump_stand') clips[e.name] = encodeJump(verticalJump(), src);
     else throw new Error('Unknown authored track ' + e.name);
     const clip = clips[e.name];
     if (clip.kind === 'jump') {
@@ -77,16 +79,19 @@ for (const e of recipe.clips) {
     continue;
   }
   for (const trial of [e.trial, e.feet && e.feet.trial].filter(Boolean)) {
-    for (const f of [`${trial.split('_')[0]}/${trial.split('_')[0]}.asf`, `${trial.split('_')[0]}/${trial}.amc`]) {
+    for (const f of trialFiles(trial)) {
       if (!lock.files[f]) throw new Error(`${e.name}: ${f} is not pinned in lock.json; add ${trial} to sources.json and run pnpm mocap:fetch -- --update`);
     }
   }
-  const src = `CMU ${e.trial} frames ${e.from}-${e.to} at 120 Hz${e.mirror ? ', mirrored' : ''}`;
-  if (e.kind === 'move') { const c = bakeMove(e); setPosture(c, { cyclic: false, fps: FPS }); clips[e.name] = encodeMove(c, src); moves.push({ src, ...c }); continue; }
-  if (e.kind === 'jump') { const c = bakeJump(e); calibrateJump(c, standing(e.feet), FPS); clips[e.name] = encodeJump(c, src); jumps.push({ src, ...c }); continue; }
+  const src = `${isStyle(e.trial) ? '100STYLE' : 'CMU'} ${e.trial} frames ${e.from}-${e.to} at ${fpsOf(e.trial)} Hz${e.mirror ? ', mirrored' : ''}${e.pace ? `, strode out to ${e.pace.speed} m/s` : ''}`;
+  if (e.kind === 'stand') { clips[e.name] = encodePose(bakeStand(e, STAND_FPS), src); continue; }
+  if (e.kind === 'move') { const c = bakeMove(e); setPosture(c, { cyclic: false, fps: FPS, like: LEAD }); clips[e.name] = encodeMove(c, src); moves.push({ src, ...c }); continue; }
+  if (e.kind === 'jump') { const c = bakeJump(e); calibrateJump(c, standing(e.feet), FPS, LEAD); clips[e.name] = encodeJump(c, src); jumps.push({ src, ...c }); continue; }
   if (e.kind !== 'loop') throw new Error(`${e.name}: kind ${e.kind} is not baked (loop, move, jump); take it from legacy/clips.json`);
   const c = bakeLoop(e, e.feet ? footCal(e.feet) : null);
-  setPosture(c, { cyclic: true, fps: FPS });
+  if (e.even !== undefined) evenSteps(c, e.even);
+  if (isStyle(e.trial)) carryLoop(c); else setPosture(c, { cyclic: true, fps: FPS, like: LEAD });
+  if (e.pace) strideTo(c, e.pace);
   clips[e.name] = encodeLoop(c, src);
   const K = kinematics(c.frames.concat(c.frames));
   const hs = [0, 1].map((s) => heelStrikes(K, s, c.n / 2).find((i) => i < c.n));
@@ -94,7 +99,7 @@ for (const e of recipe.clips) {
 }
 for (const name of Object.keys(legacy.clips)) if (!clips[name]) throw new Error(`legacy/clips.json has ${name}, which recipe.json does not list`);
 
-const out = JSON.stringify({ source: 'Original rig animation and CMU Graphics Lab Motion Capture Database, http://mocap.cs.cmu.edu/ (retargeted by tools/mocap/bake.mjs)', fps: legacy.fps, bones: BONES, clips });
+const out = JSON.stringify({ source: '100STYLE dataset (Mason, Starke and Komura, CC BY 4.0, https://www.ianxmason.com/100style/), CMU Graphics Lab Motion Capture Database, http://mocap.cs.cmu.edu/, and original rig animation (retargeted by tools/mocap/bake.mjs)', fps: legacy.fps, bones: BONES, clips });
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 12);
 
 console.log('baked loops (gait measures; reference: ' + Object.entries(REFERENCE).map(([k, [a, b]]) => `${k} ${a}-${b}`).join(', ') + ')');

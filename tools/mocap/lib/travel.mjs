@@ -15,9 +15,9 @@
 import * as THREE from 'three';
 import { IDX, poseFK } from './rig.mjs';
 import { alignments, sampleGlobals, toLocals, legScale } from './retarget.mjs';
-import { loadTrial, cleanRange, levelFeet, applyFeet, soleHeight, toesOnGround, mirror, CMU_FPS, SAMPLE_EVERY, HIP_ABOVE_JOINTS, SOLE_DOWN, SOLE_SPEED, HEEL_BALL } from './loop.mjs';
+import { loadTrial, cleanRange, levelFeet, applyFeet, soleHeight, toesOnGround, mirror, FPS, fpsOf, HIP_ABOVE_JOINTS, SOLE_DOWN, SOLE_SPEED, HEEL_BALL } from './loop.mjs';
 
-export const FPS = CMU_FPS / SAMPLE_EVERY;
+export { FPS };
 export const GRAVITY = 9.81;
 const ROOT_SMOOTH = 0.12;      // s, standard deviation of the Gaussian that takes the within-step surge out of the root's path
 const CONTACT_GAP = 0.1;       // s: a shorter gap in a contact (the sole test of lib/loop.mjs soleContacts) is filled, as there
@@ -47,10 +47,10 @@ function sample(trial, from, to, yaw) {
   if (!(from >= 0 && to > from && to < am.length)) throw new Error(`frames ${from}-${to} are outside ${trial} (0-${am.length - 1})`);
   const bridged = cleanRange(trial, from, to, `${trial} ${from}-${to}`);
   const O = alignments(asf), s = legScale(asf), cache = new Map(), Y = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, -yaw);
-  const n = Math.floor((to - from) / SAMPLE_EVERY) + 1, frames = [];
+  const every = fpsOf(trial) / FPS, n = Math.floor((to - from) / every) + 1, frames = [];
   const A = sampleGlobals(asf, am, from, O, cache);
   for (let k = 0; k < n; k++) {
-    const F = sampleGlobals(asf, am, from + k * SAMPLE_EVERY, O, cache);
+    const F = sampleGlobals(asf, am, from + k * every, O, cache);
     const G = F.G.map((g) => Y.clone().multiply(g));
     const hm = F.hipMid.clone().sub(A.hipMid).applyQuaternion(Y).multiplyScalar(s);
     hm.y = F.hipMid.y * s;

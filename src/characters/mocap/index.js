@@ -1,4 +1,4 @@
-// Motion-capture clips for the lead (CMU Graphics Lab Motion Capture Database, retargeted to the game's skeleton by
+// Motion-capture clips for the lead (100STYLE and the CMU Graphics Lab Motion Capture Database, retargeted to the game's skeleton by
 // tools/mocap/bake.mjs). Decoded once at load; sampled into flat pose buffers (a quaternion per bone + the hips'
 // position, in the skeleton's own model space) that are blended and written to the bones by ./lead.js.
 import DATA from './clips.json' with { type: 'json' };

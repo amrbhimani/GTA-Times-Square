@@ -1,16 +1,18 @@
-// A locomotion loop from one gait cycle of a CMU trial: frames [from, to) at 120 Hz, where frame `to` is the same
+// A locomotion loop from one gait cycle of a trial: frames [from, to) at the recording's own rate (fpsOf), where frame `to` is the same
 // point of the next cycle. Output: the clip in the game's sampling (n frames over the cycle, 60 per second), turned so
 // it travels along +Z, the hips' travel at the cycle's mean speed taken out (the game moves the body), the small
 // mismatch between the cycle's two ends spread evenly over it so it loops without a jump, foot contacts, and its
 // phase set so frame 0 is the left foot's touch-down (the game's gait phase: 0 = left contact, see char_mocap.gd).
 import * as THREE from 'three';
 import { parseASF, parseAMC, repairFeet } from './acclaim.mjs';
-import { cached, trialFiles } from './paths.mjs';
+import { parseBVH, STYLE_FPS } from './bvh.mjs';
+import { cached, isStyle, trialFiles } from './paths.mjs';
 import { NB, IDX, MIRROR, REST, poseFK } from './rig.mjs';
 import { alignments, sampleGlobals, toLocals, legScale } from './retarget.mjs';
 
 export const CMU_FPS = 120;
-export const SAMPLE_EVERY = 2;      // CMU frames per clip frame: 60 Hz, as the original bake sampled its loops
+export const FPS = 60;              // clip frames per second, as the original bake sampled its loops
+export const fpsOf = (trial) => (isStyle(trial) ? STYLE_FPS : CMU_FPS);
 export const HIP_ABOVE_JOINTS = REST[IDX.hips].y - REST[IDX.thighL].y;   // the rig's hips bone sits 5 cm above its hip joints
 // Contact: a foot is planted while its ankle moves slower than CONTACT_SPEED over the ground (the clip's travel added
 // back) and is within CONTACT_HEIGHT of its lowest height in the cycle. DESIGN: chosen so the walking clips' contacts
@@ -26,6 +28,10 @@ const CONTACT_GAP = 0.1;     // s
 const trials = new Map();
 // -> { asf, am (the feet's solver failures bridged, lib/acclaim.mjs repairFeet), repaired, bad }
 export function loadTrial(trial) {
+  if (!trials.has(trial) && isStyle(trial)) {
+    const [rel] = trialFiles(trial), { skel, frames } = parseBVH(cached(rel), rel);
+    trials.set(trial, { asf: skel, am: frames, repaired: [], bad: [] });
+  }
   if (!trials.has(trial)) {
     const [asfRel, amcRel] = trialFiles(trial);
     const asf = parseASF(cached(asfRel), asfRel), am = parseAMC(cached(amcRel), asf, amcRel);
@@ -53,7 +59,7 @@ export function bakeLoop(entry, cal = null) {
   if (!(from >= 0 && to > from && to < am.length)) throw new Error(`${entry.name}: frames ${from}-${to} outside ${trial} (0-${am.length - 1})`);
   const bridged = cleanRange(trial, from, to, entry.name);
   const O = alignments(asf), s = legScale(asf), cache = new Map();
-  const period = to - from, n = Math.round(period / SAMPLE_EVERY), dur = period / CMU_FPS;
+  const period = to - from, fps = fpsOf(trial), n = Math.round(period * FPS / fps), dur = period / fps;
   const A = sampleGlobals(asf, am, from, O, cache), B = sampleGlobals(asf, am, to, O, cache);
   const travel = B.hipMid.clone().sub(A.hipMid).setY(0);
   const yaw = Math.atan2(travel.x, travel.z), Y = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, -yaw);

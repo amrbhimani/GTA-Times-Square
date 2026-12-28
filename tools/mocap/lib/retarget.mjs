@@ -1,4 +1,5 @@
-// Retargeting a CMU skeleton's motion to the game's rig (lib/rig.mjs) by global orientation: each rig bone takes the
+// Retargeting a captured skeleton's motion (CMU: lib/acclaim.mjs; 100STYLE: lib/bvh.mjs, which brings its own bone map and
+// alignment) to the game's rig (lib/rig.mjs) by global orientation: each rig bone takes the
 // world rotation of the CMU bone it maps to, times a fixed rest alignment (the shortest rotation that turns the rig
 // bone's rest direction, REST_DIR, into the CMU bone's rest direction; the CMU rest pose and the rig's share axes: +X left, +Y up,
 // +Z forward). Local rotations follow as parent^-1 * global. Lengths are scaled by the ratio of the rig's leg (hip
@@ -31,6 +32,7 @@ function rigRestDir(i) {
 }
 
 export function legScale(asf) {
+  if (asf.leg) return (LOCAL[IDX.shinL].length() + LOCAL[IDX.footL].length()) / asf.leg;
   const b = asf.bones, cmu = (b.lfemur.length + b.ltibia.length + b.rfemur.length + b.rtibia.length) / 2 * asf.metres;
   const rig = (LOCAL[IDX.shinL].length() + LOCAL[IDX.footL].length());
   return rig / cmu;
@@ -38,6 +40,7 @@ export function legScale(asf) {
 
 // alignment per rig bone: O such that O * rigRestDir = CMU rest dir
 export function alignments(asf) {
+  if (asf.align) return asf.align;
   return BONES.map((b, i) => {
     const cb = asf.bones[MAP[b]];
     if (!cb) throw new Error(`CMU skeleton has no bone ${MAP[b]} (for rig bone ${b})`);
@@ -48,8 +51,8 @@ export function alignments(asf) {
 
 // One CMU frame -> rig globals (character space of the capture: CMU world axes) and the CMU joint positions we need.
 export function frameGlobals(asf, frame, O) {
-  const g = fk(asf, frame);
-  const G = BONES.map((b, i) => g[MAP[b]].q.clone().multiply(O[i]));
+  const g = asf.fk ? asf.fk(frame) : fk(asf, frame), map = asf.map || MAP;
+  const G = BONES.map((b, i) => g[map[b]].q.clone().multiply(O[i]));
   const hipMid = g.lhipjoint.end.clone().add(g.rhipjoint.end).multiplyScalar(0.5);
   return { G, root: g.root.end.clone(), hipMid, g };
 }

@@ -16,10 +16,14 @@ export const P = {
 export const readJSON = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 export const stableJSON = (o) => JSON.stringify(o, null, 2) + '\n';
 
-// "16_21" -> the subject's skeleton and the trial's motion, relative to the cache / the CMU base URL
+// a 100STYLE recording, "<Style>_<movement>" (Neutral_FW), rather than a CMU trial
+export const isStyle = (trial) => /^[A-Z][A-Za-z]+_(FW|FR|ID|BW|BR|SW|SR|TR\d)$/.test(trial);
+
+// "16_21" -> the subject's skeleton and the trial's motion, relative to the cache / the CMU base URL; "Neutral_FW" -> its BVH
 export function trialFiles(trial) {
+  if (isStyle(trial)) return [`100style/${trial}.bvh`];
   const m = /^(\d+)_(\d+)$/.exec(trial);
-  if (!m) throw new Error(`bad CMU trial id "${trial}" (expected <subject>_<trial>, e.g. 16_21)`);
+  if (!m) throw new Error(`bad CMU trial id "${trial}" (expected <subject>_<trial>, e.g. 16_21, or a 100STYLE recording, e.g. Neutral_FW)`);
   return [`${m[1]}/${m[1]}.asf`, `${m[1]}/${trial}.amc`];
 }
 

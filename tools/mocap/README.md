@@ -1,10 +1,10 @@
 # Motion-capture pipeline
 
-`tools/mocap` turns recordings from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) into the
-lead's animation clips. Licence and acknowledgement: CREDITS.md, "Motion capture".
+`tools/mocap` turns recordings from [100STYLE](https://www.ianxmason.com/100style/) (standing and walking) and the
+[CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) (everything else) into the lead's animation clips. Licence and acknowledgement: CREDITS.md, "Motion capture".
 
 ```
-fetch ──► tools/mocap/cache/                 CMU ASF/AMC files (git-ignored), pinned by lock.json
+fetch ──► tools/mocap/cache/                 CMU ASF/AMC and 100STYLE BVH files (git-ignored), pinned by lock.json
 bake  ──► src/characters/mocap/clips.json    the clips the browser game decodes (src/characters/mocap/index.js)
           pnpm godot:export -- --only=mocap ──► godot/data/characters/mocap.json (godot/PORT.md, "Characters")
 survey                                       gait measures of every walking cycle in sources.json, for choosing clips
@@ -26,11 +26,13 @@ After a bake, run `pnpm godot:export -- --only=mocap` so the Godot port gets the
 - `sources.json` lists each CMU trial used, with the database's own description, and the base URL.
 - `lock.json` holds the SHA-256 and size of each fetched file.
 - `recipe.json` lists each clip in output order. Motion capture entries name the trial and range at 120 Hz.
-- `lib/balance.mjs` builds the authored idle and standing jump directly on the playable skeleton.
+- `lib/balance.mjs` builds the authored standing jump directly on the playable skeleton.
   The leg solver uses the rest lengths and projects the knee toward the toes. It rejects unreachable ankle targets.
-  The idle samples eight seconds of breathing and weight transfer at 30 Hz. Jump keys use 60 Hz.
+  Jump keys use 60 Hz.
 - `legacy/clips.json` supplies the four turns on the spot.
 - `lib/acclaim.mjs` parses ASF/AMC files and does forward kinematics as the CMU documentation describes.
+- `lib/bvh.mjs` does the same for 100STYLE's BVH files.
+- `lib/stride.mjs` stands and walks the 100STYLE actor, lengthens his stride and evens the sprint's steps.
 - `lib/retarget.mjs` maps each rig bone to a CMU bone and sets its global rotation from that bone's. Lengths are scaled
   by the ratio of leg lengths.
 - `lib/loop.mjs` bakes a loop: one gait cycle, travelling along +Z, with the mean travel removed and the seam spread over
@@ -164,6 +166,28 @@ legs. The loops are CMU's again. Measured in the browser game's own animation co
 | Shoulder turn, peak to peak | 14.0 | 7.3 | 83.3 | 13.9 | 60.4 | 13.8 |
 
 `tools/test/posture.test.mjs` holds the clips to this.
+
+## Standing and walking from 100STYLE (26 Dec 2026)
+
+`idle`, `walk_slow` and `walk` are one actor's (Neutral_ID frames 920-1610, Neutral_FW 571-651), chosen from every
+straight cycle of Neutral_FW by its seam (9 degrees) and steadiness. He is calibrated by the T-pose he stands in, so his
+joint angles are used as recorded, less the fixed angles in `lib/stride.mjs` CARRY; the starts, stops, turns and jumps take
+his posture (`posture.mjs` LEAD). The crowd keeps the old one (CROWD).
+
+He walked in a room of about 4 x 5 m, at 0.9 m/s. `walk` is that cycle taken to 1.5 m/s: 1.29 times the stride, the rest
+in quicker steps. The set's runs reach 1.9 m/s (Neutral) and 3.0 (Rushed, Angry), so none can be the jog (3.45) or the
+sprint (6.0): those are still CMU 09_02 and 127_08. The sprint's two steps are now one step and its mirror image.
+
+| Walk at 1.5 m/s | Before (CMU 39_14) | Now | Reference |
+|---|---|---|---|
+| Knee at heel strike | 6.0 | 6.0 | 0-5 |
+| Mid-stance knee | 13.8 | 14.3 | 0-15 |
+| Thigh arc | 50.3 | 45.3 | 40-45 |
+| Arm arc | 35.7 | 30.7 | 30-40 |
+| Hips rise | 6.5 cm | 3.9 cm | 4-5 |
+
+`lead.js` no longer adds motion of its own (springs on the spine for speed, footfalls and turns, forearm lag, a larger arm
+swing in the sprint). The bank and look into a turn in `anim.js` stay.
 
 ## Standing and jumping
 

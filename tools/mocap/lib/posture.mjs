@@ -42,6 +42,15 @@ const ARMS = [
 // DESIGN: the most each part turns or shifts either way of its mean, peak to peak: pelvis list, pelvis turn and chest
 // turn in degrees, the hips' sideways path in metres. A capture within them is kept whole, one beyond is scaled down.
 const SWAY = { pelvisList: 5, pelvisTurn: 8, chestList: 5, chestTurn: 14, hips: 0.026 };
+const LEAD_SWAY = [{ speed: 1.5, ...SWAY }, { speed: 3.45, ...SWAY, chestTurn: 22 }];   // (running, a man's chest turns against his hips)
+// The lead's own carriage: standing and walking he is the 100STYLE actor (lib/stride.mjs), so the starts, stops, turns and
+// jumps that join those clips take the actor's measured steady angles (pnpm mocap:bake's clips); running, the values above.
+export const CROWD = { posture: POSTURE, arms: ARMS, sway: [{ speed: 0, ...SWAY }, { speed: 1, ...SWAY }] };
+export const LEAD = {
+  posture: [{ speed: 0, pitch: [-3, 1, 2.5, 4.5, 11.5, 3.5] }, { speed: 1.5, pitch: [0.7, 3.5, 4.5, 5.5, 12.5, 4] }, ...POSTURE.slice(2)],
+  arms: [{ speed: 0, out: 3, ahead: 4, elbow: 12.5, arc: 14, flex: 8 }, { speed: 1.5, out: 5.5, ahead: 3, elbow: 15, arc: 31, flex: 16 }, ...ARMS.slice(2)],
+  sway: LEAD_SWAY,
+};
 // DESIGN: how far each planted ankle is from the line he walks along, by speed (m)
 const STANCE = [{ speed: 0, half: 0.1 }, { speed: 1.5, half: 0.055 }, { speed: 3.45, half: 0.045 }, { speed: 4.9, half: 0.045 }];
 const ARC_SCALE = [0.6, 2.2];   // the least and most a captured arm swing is scaled by
@@ -57,7 +66,7 @@ const TOE_SMOOTH = 0.035;       // s, standard deviation
 const WRIST_KEEP = 0.5;
 const HAND = { L: about(Y, -0.12).multiply(about(Z, -0.03)), R: about(Y, 0.12).multiply(about(Z, 0.03)) };
 
-const SIDES = [
+export const SIDES = [
   { s: 1, clav: IDX.clavL, up: IDX.upperarmL, fore: IDX.forearmL, hand: IDX.handL, rest: HAND.L, thigh: IDX.thighL, shin: IDX.shinL, foot: IDX.footL, toe: IDX.toeL },
   { s: -1, clav: IDX.clavR, up: IDX.upperarmR, fore: IDX.forearmR, hand: IDX.handR, rest: HAND.R, thigh: IDX.thighR, shin: IDX.shinR, foot: IDX.footR, toe: IDX.toeR },
 ];
@@ -70,7 +79,7 @@ export function atSpeed(table, speed) {
 }
 
 // The mean of quaternions, signs aligned with the first.
-function meanQ(list, weight) {
+export function meanQ(list, weight) {
   const out = new Quaternion(0, 0, 0, 0), ref = list[0];
   list.forEach((q, i) => { const w = weight(i) * (q.dot(ref) < 0 ? -1 : 1); out.set(out.x + w * q.x, out.y + w * q.y, out.z + w * q.z, out.w + w * q.w); });
   return out.normalize();
@@ -94,14 +103,14 @@ function easeToes(placed, cyclic, fps) {
   placed.forEach((x, k) => { x.toe = x.foot.clone().multiply(blur(flex, k, TOE_SMOOTH * fps, cyclic)); });
 }
 // a rotation as its vector (axis x angle) and back
-function toVec(q) { const s = q.w < 0 ? -1 : 1, l = Math.hypot(q.x, q.y, q.z); if (l < 1e-9) return new Vector3(); const a = 2 * Math.atan2(l, s * q.w); return new Vector3(q.x, q.y, q.z).multiplyScalar(s * a / l); }
-function fromVec(v) { const a = v.length(); return a < 1e-9 ? new Quaternion() : about(v.clone().divideScalar(a), a); }
+export function toVec(q) { const s = q.w < 0 ? -1 : 1, l = Math.hypot(q.x, q.y, q.z); if (l < 1e-9) return new Vector3(); const a = 2 * Math.atan2(l, s * q.w); return new Vector3(q.x, q.y, q.z).multiplyScalar(s * a / l); }
+export function fromVec(v) { const a = v.length(); return a < 1e-9 ? new Quaternion() : about(v.clone().divideScalar(a), a); }
 const span = (a) => Math.max(...a) - Math.min(...a);
-const within = (values, most) => Math.min(1, most / Math.max(span(values), 1e-6));
+export const within = (values, most) => Math.min(1, most / Math.max(span(values), 1e-6));
 
 // c: { frames: [{ q, hips }], contacts, speed: number or per frame }. cyclic: a loop. turning: a clip that turns on the
-// spot, whose bones' steady yaw is its content. Changes the frames in place and returns what it measured, for the report.
-export function setPosture(c, { cyclic, fps, turning = false }) {
+// spot, whose bones' steady yaw is its content. like: whose carriage (CROWD, LEAD). Changes the frames in place and returns what it measured, for the report.
+export function setPosture(c, { cyclic, fps, turning = false, like = CROWD }) {
   const { frames, contacts } = c, n = frames.length;
   const speed = Array.isArray(c.speed) ? c.speed : new Array(n).fill(c.speed || 0);
   const P = frames.map((f) => poseFK(f.q, f.hips));
@@ -109,17 +118,17 @@ export function setPosture(c, { cyclic, fps, turning = false }) {
   const accel = speed.map((_, k) => { if (cyclic) return 0; const w = Math.round(0.12 * fps), i = Math.max(0, k - w), j = Math.min(n - 1, k + w); return (speed[j] - speed[i]) * fps / (j - i); });
 
   // the trunk
-  const trunk = {}, scale = {};
+  const trunk = {}, scale = {}, most = atSpeed(like.sway, speed.reduce((a, b) => a + b, 0) / n);
   for (const name of TRUNK) {
     const M = steady(G[IDX[name]], cyclic, fps);
     trunk[name] = G[IDX[name]].map((g, k) => ({ mean: M[k], v: toVec(g.clone().multiply(M[k].clone().invert())) }));
   }
   const track = (name, axis) => trunk[name].map((x) => x.v[axis]);
-  scale.hips = { y: turning ? 1 : within(track('hips', 'y'), SWAY.pelvisTurn * DEG), z: within(track('hips', 'z'), SWAY.pelvisList * DEG) };
-  scale.spine3 = { y: turning ? 1 : within(track('spine3', 'y'), SWAY.chestTurn * DEG), z: within(track('spine3', 'z'), SWAY.chestList * DEG) };
+  scale.hips = { y: turning ? 1 : within(track('hips', 'y'), most.pelvisTurn * DEG), z: within(track('hips', 'z'), most.pelvisList * DEG) };
+  scale.spine3 = { y: turning ? 1 : within(track('spine3', 'y'), most.chestTurn * DEG), z: within(track('spine3', 'z'), most.chestList * DEG) };
   for (const [name, t] of [['spine1', 1 / 3], ['spine2', 2 / 3], ['neck', 1], ['head', 1]]) scale[name] = Object.fromEntries(['y', 'z'].map((a) => [a, scale.hips[a] + (scale.spine3[a] - scale.hips[a]) * t]));
   const world = frames.map((_, k) => {
-    const row = atSpeed(POSTURE, speed[k]).pitch, brace = Math.atan2(BRACE * accel[k], 9.81);
+    const row = atSpeed(like.posture, speed[k]).pitch, brace = Math.atan2(BRACE * accel[k], 9.81);
     return Object.fromEntries(TRUNK.map((name, i) => {
       const { mean, v } = trunk[name][k], S = scale[name];
       const yaw = turning ? Math.atan2(2 * (mean.w * mean.y + mean.x * mean.z), 1 - 2 * (mean.y * mean.y + mean.x * mean.x)) : 0;
@@ -128,10 +137,10 @@ export function setPosture(c, { cyclic, fps, turning = false }) {
     }));
   });
 
-  // the hips' path: the point between the hip joints keeps its travel; its sideways sway is held to SWAY.hips
+  // the hips' path: the point between the hip joints keeps its travel; its sideways sway is held to SWAY's
   const joints = P.map(midHip);
   const midX = joints.map((_, k) => { const w = window(cyclic, fps)(k); let s = 0, t = 0; joints.forEach((j, i) => { const g = w(i); s += g * j.x; t += g; }); return s / t; });
-  const swayK = within(joints.map((j, k) => j.x - midX[k]), SWAY.hips);
+  const swayK = within(joints.map((j, k) => j.x - midX[k]), most.hips);
   joints.forEach((j, k) => { j.x = (cyclic ? 0 : midX[k]) + (j.x - midX[k]) * swayK; });
   if (cyclic) for (const p of P) p.shiftX = -midX[0];
 
@@ -162,9 +171,9 @@ export function setPosture(c, { cyclic, fps, turning = false }) {
     const bend = P.map((p) => p.Pos[S.fore].clone().sub(p.Pos[S.up]).angleTo(p.Pos[S.hand].clone().sub(p.Pos[S.fore])));
     const bendMean = bend.map((_, k) => { const w = window(cyclic, fps)(k); let s = 0, t = 0; bend.forEach((x, i) => { const g = w(i); s += g * x; t += g; }); return s / t; });
     const swing = G[S.up].map((g, k) => toVec(g.clone().multiply(U[k].clone().invert())));
-    const arc = swingScale(swing.map((v) => v.x), 'arc', ARC_SCALE, speed, cyclic, fps), flex = swingScale(bend, 'flex', [0, 1], speed, cyclic, fps);
+    const arc = swingScale(swing.map((v) => v.x), like.arms, 'arc', ARC_SCALE, speed, cyclic, fps), flex = swingScale(bend, like.arms, 'flex', [0, 1], speed, cyclic, fps);
     return frames.map((f, k) => {
-      const A = atSpeed(ARMS, speed[k]), v = swing[k];
+      const A = atSpeed(like.arms, speed[k]), v = swing[k];
       const hang = about(X, -A.ahead * DEG).multiply(about(Z, S.s * A.out * DEG)).multiply(about(Y, -S.s * 0.1));
       const up = fromVec(new Vector3(v.x * arc[k], v.y * 0.5, v.z * 0.5)).multiply(hang);
       const clav = fromVec(toVec(f.q[S.clav].clone().multiply(C[k].clone().invert())).multiplyScalar(SHOULDER.keep)).multiply(about(Y, -S.s * SHOULDER.ahead)).multiply(about(Z, -S.s * SHOULDER.drop));
@@ -187,21 +196,22 @@ export function setPosture(c, { cyclic, fps, turning = false }) {
   return { rise: Math.max(...rise), sway: swayK, scale };
 }
 
-const midHip = (p) => p.Pos[IDX.thighL].clone().add(p.Pos[IDX.thighR]).multiplyScalar(0.5);
+export const midHip = (p) => p.Pos[IDX.thighL].clone().add(p.Pos[IDX.thighR]).multiplyScalar(0.5);
 const ABOVE = LOCAL[IDX.thighL].clone().setX(0).negate();   // from between the hip joints to the hips bone
 const THIGH = LOCAL[IDX.shinL].length(), SHIN = LOCAL[IDX.footL].length();
 const REACH = Math.sqrt(THIGH ** 2 + SHIN ** 2 + 2 * THIGH * SHIN * Math.cos(LEG_BEND));
 
 // The legs from the re-posed pelvis to the feet's targets. joints: the point between the hip joints per frame; pelvis: its
-// orientation; feet: per side and frame { foot, toe, ankle }. The hips are raised as far as the straighter leg allows.
+// orientation; feet: per side and frame { foot, toe, ankle }. The hips are raised as far as the straighter leg allows, by
+// `raise` metres at most (0: only lowered, where a leg would not reach).
 // Returns the rise per frame and place(frame, k), which writes the hips and the legs.
-function legsTo(joints, pelvis, feet, { cyclic, fps }) {
+export function legsTo(joints, pelvis, feet, { cyclic, fps, raise = RAISE_MAX }) {
   const room = joints.map((j, k) => Math.min(...SIDES.map((S, side) => {
     const h = LOCAL[S.thigh].clone().setY(0).setZ(0).applyQuaternion(pelvis[k]).add(j), t = feet[side][k].ankle;
     const d2 = REACH * REACH - (h.x - t.x) ** 2 - (h.z - t.z) ** 2;
     return d2 > 0 ? t.y + Math.sqrt(d2) - h.y : -1;
   })));
-  const rise = liftCurve(room, cyclic, fps);
+  const rise = liftCurve(room, cyclic, fps, raise);
   const place = (f, k) => {
     const P = pelvis[k];
     f.hips = joints[k].clone().setY(joints[k].y + rise[k]).add(ABOVE.clone().applyQuaternion(P));
@@ -216,7 +226,7 @@ function legsTo(joints, pelvis, feet, { cyclic, fps }) {
   };
   return { rise, place };
 }
-function sameSigns(frames) {
+export function sameSigns(frames) {
   for (let b = 0; b < NB; b++) for (let k = 1; k < frames.length; k++) { const q = frames[k].q[b]; if (q.dot(frames[k - 1].q[b]) < 0) q.set(-q.x, -q.y, -q.z, -q.w); }
 }
 
@@ -224,11 +234,11 @@ function sameSigns(frames) {
 // bone keeps the capture's motion whole, and only the difference between the subject standing still (`stand`, frames of
 // him standing) and POSTURE's own stand is taken out. The arms keep the directions of the captured ones, each elbow
 // folding like a hinge; the feet keep their path.
-export function calibrateJump(c, stand, fps) {
+export function calibrateJump(c, stand, fps, like = CROWD) {
   const { frames, contacts } = c, P = frames.map((f) => poseFK(f.q, f.hips)), S0 = stand.map((f) => poseFK(f.q, f.hips));
   const headingOf = (g) => { const f = Z.clone().applyQuaternion(g); return Math.atan2(f.x, f.z); };
   const facing = about(Y, -headingOf(meanQ(S0.map((p) => p.G[IDX.hips]), () => 1)));
-  const pitch = atSpeed(POSTURE, 0).pitch;
+  const pitch = atSpeed(like.posture, 0).pitch;
   const fix = Object.fromEntries(TRUNK.map((name, i) => [name, facing.clone().multiply(meanQ(S0.map((p) => p.G[IDX[name]]), () => 1)).invert().multiply(about(X, pitch[i] * DEG))]));
   // (his side lean and twist cut to JUMP_BANK, the arms turned with the chest)
   const captured = P.map((p) => Object.fromEntries(TRUNK.map((name) => [name, p.G[IDX[name]].clone().multiply(fix[name])])));
@@ -266,12 +276,12 @@ export function calibrateJump(c, stand, fps) {
   return { rise: Math.max(...rise) };
 }
 
-// What a captured angle's swing is multiplied by, per frame, to reach the range ARMS gives for the speed (its column
+// What a captured angle's swing is multiplied by, per frame, to reach the range `arms` gives for the speed (its column
 // `key`), within `limits`. The captured range
 // is the cycle's, or over half a stride either side in a start or a stop.
-function swingScale(angle, key, limits, speed, cyclic, fps) {
+function swingScale(angle, arms, key, limits, speed, cyclic, fps) {
   const n = angle.length, w = Math.round(0.55 * fps);
-  const raw = angle.map((_, k) => clamp(atSpeed(ARMS, speed[k])[key] * DEG / Math.max(span(cyclic ? angle : angle.slice(Math.max(0, k - w), k + w + 1)), 4 * DEG), ...limits));
+  const raw = angle.map((_, k) => clamp(atSpeed(arms, speed[k])[key] * DEG / Math.max(span(cyclic ? angle : angle.slice(Math.max(0, k - w), k + w + 1)), 4 * DEG), ...limits));
   if (cyclic) return raw;
   return raw.map((_, k) => { const g = window(false, fps)(k); let s = 0, t = 0; raw.forEach((x, j) => { s += g(j) * x; t += g(j); }); return s / t; });
 }
@@ -300,9 +310,9 @@ function stanceShift(placed, contacts, side, s, speed, cyclic) {
 
 // The hips' rise per frame: as much as there is room for, up to RAISE_MAX, and changing smoothly (a loop by one amount
 // with only the short dips where a leg is at full stretch).
-function liftCurve(room, cyclic, fps) {
+function liftCurve(room, cyclic, fps, raise) {
   const n = room.length, w = Math.round(0.1 * fps), at = (k) => room[cyclic ? ((k % n) + n) % n : clamp(k, 0, n - 1)];
-  const low = room.map((_, k) => { let m = RAISE_MAX; for (let j = -w; j <= w; j++) m = Math.min(m, at(k + j)); return m; });   // (a running minimum, then smoothed within the same reach: never above the room)
+  const low = room.map((_, k) => { let m = raise; for (let j = -w; j <= w; j++) m = Math.min(m, at(k + j)); return m; });   // (a running minimum, then smoothed within the same reach: never above the room)
   const lowAt = (k) => low[cyclic ? ((k % n) + n) % n : clamp(k, 0, n - 1)];
   return low.map((_, k) => { let s = 0, t = 0; for (let j = -w; j <= w; j++) { const g = Math.cos(Math.PI * j / (2 * w + 2)) ** 2; s += g * lowAt(k + j); t += g; } return s / t; });
 }

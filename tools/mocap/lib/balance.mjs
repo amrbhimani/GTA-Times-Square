@@ -69,15 +69,6 @@ function pose({shift=0,breath=0,drop=0,lean=.04,arm=.094,elbow=.19,open=.05,pitc
   return {q,hips};
 }
 
-export function idle(fps) {
-  const dur=8, n=dur*fps/2;
-  const frames=Array.from({length:n},(_,i)=>{
-    const t=i*2*Math.PI/n, shift=Math.sin(t+.32*Math.sin(2*t));
-    return pose({shift,open:.082,elbow:.22,breath:Math.sin(2*t+.3),drop:.002*Math.cos(t)**2,lean:.042+.012*Math.cos(t)});
-  });
-  return {kind:'idle',frames,n,dur,contacts:Array(n).fill(3)};
-}
-
 // Countermovement, heel lift, knee flexion in flight, then forefoot contact
 // and a short eccentric landing. The controller integrates the ballistic arc.
 const keys = [

@@ -36,9 +36,6 @@ function newState(s, g) {
     idleT: s.seed * 2.3, still: 0, tr: null, legYaw: 0, back: 0, standYaw: g ? g.rotation.y : 0, yawOff: 0,
     jumpW: 0, jumpPh: null, jumpClip: null, jumpX: 0, jumpMirror: false, cw: [1, 1],
     feet: [0, 1].map(() => ({ pin: 0, lock: false, wx: 0, wz: 0, ox: 0, oz: 0, step: -1, sx: 0, sz: 0, tx: 0, tz: 0 })), lead: 0,
-    // Secondary weight/inertia springs (GTA V flexibility layer)
-    prevV: 0, accS: 0, accV: 0, prevG: g ? g.rotation.y : 0, turnS: 0, turnV: 0,
-    prevCw: [1, 1], impS: 0, impV: 0, impSide: 1, armPrev: [0, 0], armLag: [0, 0],
   };
 }
 // clip frame where a transition should begin: the speed and the gait phase closest to now
@@ -184,16 +181,6 @@ export function leadPose(ch, s, b, ctx) {
   for (let k = 0; k < NB; k++) b[BONES[k]].quaternion.fromArray(pL.q, k * 4);
   b.hips.position.fromArray(pL.p);
   steadyTorso(b, holdW * (1 - M.jumpW), (ctx.guardW || 0) * (1 - M.jumpW));
-  const sprint = Math.max(0, v - fastest.speed) * (1 - holdW) * (1 - M.jumpW);
-  if (sprint > 0) {
-    const sFac = clamp(sprint, 0, 1.3);
-    for (const [arm, fore] of [[b.upperarmL, b.forearmL], [b.upperarmR, b.forearmR]]) {
-      const swing = clamp(arm.quaternion.x * .42, -.19, .19);
-      arm.rotateX(swing * sFac * .45);
-      fore.rotateX(-clamp(Math.abs(swing) * .65, 0, .12) * sFac);
-    }
-  }
-  bodyDynamics(M, b, dt, v, g, s, holdW, wIdle);
   gaze(M, b, dt, wIdle, v, holdW);
   const yb = M.yawOff + M.legYaw;
   if (Math.abs(yb) > 1e-4) {
@@ -243,91 +230,6 @@ function steadyTorso(b, hold, guard) {
     _ax.copy(_x).applyQuaternion(_q2.copy(_qc).invert());
     joint.premultiply(_q.setFromAxisAngle(_ax, (goal - Math.atan2(_fw.z, _fw.y)) * weight));
     _qc.multiply(joint);
-  }
-}
-
-// Critically-damped spring step (frame-rate independent across 30/60/120 Hz)
-function stepSpring(x, v, target, wn, zeta, dt) {
-  const h = Math.min(dt, 0.05);
-  const f = 1 + 2 * h * zeta * wn, oo = h * wn * wn, hoo = h * oo, det = f + hoo;
-  const nx = (f * x + h * v + hoo * target) / det;
-  const nv = (v + oo * (target - x)) / det;
-  return [nx, nv];
-}
-const _z = new THREE.Vector3(0, 0, 1);
-// GTA V-style weight, inertia, and secondary flexibility:
-//  1) Acceleration / braking spine lag across spine1..3 + neck counterbalance
-//  2) Footstep touchdown impact wave (pelvis give, subtle lumbar dip, clavicle drop, head bob)
-//  3) Head-leads-shoulders-leads-hips steering + centripetal turn banking
-//  4) Forearm & wrist pendulum follow-through
-function bodyDynamics(M, b, dt, v, g, s, holdW, wIdle) {
-  if (dt < 1e-4) return;
-  const free = (1 - holdW) * (1 - M.jumpW);
-  const dtSafe = Math.max(dt, 1 / 240);
-
-  // 1. Longitudinal acceleration / braking inertia
-  const rawAcc = clamp((v - (M.prevV ?? v)) / dtSafe, -7, 7);
-  M.prevV = v;
-  [M.accS, M.accV] = stepSpring(M.accS || 0, M.accV || 0, rawAcc * free, 10, 0.85, dt);
-  const accPitch = clamp(M.accS * 0.0065, -0.032, 0.032);
-
-  // 2. Footstep impact wave on heel strike (cw rising across 0.5 while moving)
-  const cw = M.cw || [1, 1], pcw = M.prevCw || [1, 1];
-  if (v > 0.35 && free > 0.2) {
-    for (let side = 0; side < 2; side++) {
-      if (cw[side] >= 0.5 && pcw[side] < 0.5) {
-        const kick = clamp(0.32 + v / 6.0, 0.32, 1.15);
-        M.impV = (M.impV || 0) + kick * 12.0;
-        M.impSide = side === 0 ? 1 : -1; // +1 left plant, -1 right plant
-      }
-    }
-  }
-  pcw[0] = cw[0]; pcw[1] = cw[1]; M.prevCw = pcw;
-  [M.impS, M.impV] = stepSpring(M.impS || 0, M.impV || 0, 0, 20, 0.72, dt);
-  const imp = clamp(M.impS, -0.35, 1.1) * free * (1 - wIdle);
-
-  // 3. Steering yaw anticipation & turn banking (head -> shoulders -> torso)
-  const gy = g ? g.rotation.y : 0;
-  const rawTurn = g ? clamp(wrap(gy - (M.prevG ?? gy)) / dtSafe, -3.5, 3.5) : clamp(s.turn || 0, -3.5, 3.5);
-  M.prevG = gy;
-  [M.turnS, M.turnV] = stepSpring(M.turnS || 0, M.turnV || 0, rawTurn * free, 9.5, 0.88, dt);
-  const tYaw = clamp(M.turnS, -2.5, 2.5);
-  const bank = clamp(tYaw * clamp(v, 0, 6) * 0.024, -0.14, 0.14);
-
-  if (free > 0.01) {
-    // Pelvis subtle impact compression
-    b.hips.position.y -= 0.0065 * imp;
-    // Spine flex (accel/brake + impact give + turn twist + centripetal bank)
-    const sp1X = accPitch * 0.35 + 0.014 * imp;
-    const sp2X = accPitch * 0.40 + 0.012 * imp;
-    const sp3X = accPitch * 0.25 + 0.008 * imp;
-    const spZ = -bank + (M.impSide || 1) * 0.016 * imp;
-    b.spine1.quaternion.multiply(_q.setFromAxisAngle(_x, sp1X)).multiply(_q2.setFromAxisAngle(_z, spZ * 0.38)).multiply(_q.setFromAxisAngle(_y, tYaw * 0.028));
-    b.spine2.quaternion.multiply(_q.setFromAxisAngle(_x, sp2X)).multiply(_q2.setFromAxisAngle(_z, spZ * 0.36)).multiply(_q.setFromAxisAngle(_y, tYaw * 0.042));
-    b.spine3.quaternion.multiply(_q.setFromAxisAngle(_x, sp3X)).multiply(_q2.setFromAxisAngle(_z, spZ * 0.26)).multiply(_q.setFromAxisAngle(_y, tYaw * 0.055));
-    // Clavicle drop on footstep landing + slight opposing roll during turns
-    const clDrop = 0.032 * imp;
-    b.clavL.quaternion.multiply(_q.setFromAxisAngle(_z, -clDrop - bank * 0.12));
-    b.clavR.quaternion.multiply(_q.setFromAxisAngle(_z, clDrop - bank * 0.12));
-    // Head-leads-shoulders steering anticipation + level horizon counter-bank + step bob
-    b.neck.quaternion.multiply(_q.setFromAxisAngle(_y, tYaw * 0.075)).multiply(_q2.setFromAxisAngle(_z, bank * 0.45)).multiply(_q.setFromAxisAngle(_x, -accPitch * 0.35 + 0.018 * imp));
-    b.head.quaternion.multiply(_q.setFromAxisAngle(_y, tYaw * 0.11)).multiply(_q2.setFromAxisAngle(_z, bank * 0.35));
-
-    // 4. Forearm & wrist pendulum follow-through from upper-arm swing velocity
-    const aPrev = M.armPrev || (M.armPrev = [0, 0]), aLag = M.armLag || (M.armLag = [0, 0]);
-    const arms = [[b.upperarmL, b.forearmL, b.handL], [b.upperarmR, b.forearmR, b.handR]];
-    const kLag = 1 - Math.exp(-dt * 12);
-    for (let i = 0; i < 2; i++) {
-      const [ua, fa, ha] = arms[i];
-      // Approximate upperarm forward/back pitch via local quaternion x*w
-      const pitch = 2 * Math.atan2(ua.quaternion.x, Math.max(1e-4, Math.abs(ua.quaternion.w)));
-      const vel = clamp((pitch - aPrev[i]) / dtSafe, -6, 6);
-      aPrev[i] = pitch;
-      aLag[i] += (vel - aLag[i]) * kLag;
-      const lag = clamp(aLag[i] * 0.015, -0.075, 0.075) * free * (1 - wIdle);
-      fa.quaternion.multiply(_q.setFromAxisAngle(_x, -lag));
-      ha.quaternion.multiply(_q.setFromAxisAngle(_x, -lag * 1.45));
-    }
   }
 }
 

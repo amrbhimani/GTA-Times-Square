@@ -12,7 +12,7 @@
 import { angleDelta, clamp, damp, lerp } from '../core/util.js';
 import { CLIPS, START_FLOOR, startFrame, curveAt } from '../characters/mocap/index.js';
 
-// walk: the walk clip's own 1.48 m/s (CMU 39_14). jog: the jog clip's own (CMU 09_02). sprint: DESIGN, 1.23 x the run
+// walk: the walk clip's own (100STYLE Neutral_FW, taken to this pace by tools/mocap/lib/stride.mjs). jog: the jog clip's own (CMU 09_02). sprint: DESIGN, 1.23 x the run
 // clip's 4.87 m/s (CMU 127_08, the fastest steady run in the capture volume); above the clip's own speed lead.js shortens
 // its ground contacts, and much further than this the stride outruns the legs (it was 6.4 on a 4.08 m/s clip).
 export const PACE = { walk: 1.5, jog: 3.45, sprint: 6.0, aim: 1.3 };

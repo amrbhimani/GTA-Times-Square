@@ -3,6 +3,16 @@
   "note": "CMU Graphics Lab Motion Capture Database trials used by tools/mocap, each with the database's own description (http://mocap.cs.cmu.edu/search.php?subjectnumber=N, read 2 Dec 2026). Files are fetched from base + '<subject>/<file>': the subject's skeleton <subject>.asf and the trial's <trial>.amc. lock.json pins their SHA-256. recipe.json says which trial each game clip comes from; pnpm mocap:survey measures the walks.",
   "base": "http://mocap.cs.cmu.edu/subjects/",
   "fps": 120,
+  "style100": {
+    "note": "100STYLE dataset by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0: one actor in an Xsens suit at 60 fps. Files are fetched one by one from the links on the dataset's page (https://www.ianxmason.com/100style/, read 26 Dec 2026); the whole set is https://zenodo.org/records/8127870 (1.5 GB), whose index gives the same sizes and CRCs.",
+    "base": "https://drive.google.com/uc?export=download&id=",
+    "trials": {
+      "Neutral_FW": { "id": "1-TqZdIJvpr-QVvAmYJREUZkuAgpAQSfd", "what": "forwards walking" },
+      "Neutral_FR": { "id": "1vkA3jzorKZ-8UsLGFxKur8imqhyFfnXR", "what": "forwards running" },
+      "Neutral_ID": { "id": "1Vnz5wnFmOztNzaSBHjSt9v6y0pl0FK8X", "what": "idling" },
+      "Neutral_TR1": { "id": "1AnK7HGtuQR4aSVkyWKnZObgapd41KE1N", "what": "transitions between movements" }
+    }
+  },
   "trials": {
     "02_01": "walk",
     "02_02": "walk",
