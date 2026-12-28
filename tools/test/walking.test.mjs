@@ -68,9 +68,10 @@ test('a diagonal Broadway plaza on the survey grade has a route around a pole', 
   }
 });
 
-function simulation(worker) {
+// (brains '0': these tests are about the walking. What people make of a gunshot is brain.test.mjs and the last test here)
+function simulation(worker, brains = '0') {
   const G = flat();
-  Object.assign(G, { params:{walknav:'1'}, events:makeEvents(), scene:new THREE.Scene(), vehicles:{list:[]},
+  Object.assign(G, { params:{walknav:'1',brains}, events:makeEvents(), scene:new THREE.Scene(), vehicles:{list:[]},
     street:{signals:[{x:10,z:-6,walkEW:0}]} });
   Object.assign(G.level, { spawn:{player:point(50)}, store:{door:point(80)}, streets:[
     {axis:'x', c:-6, half:3, sidewalk:5, from:-300,to:300},
@@ -78,11 +79,13 @@ function simulation(worker) {
     peds:{lines:[{axis:'x',lat:0,at:-6,min:-20,max:30,w:0}],walkers:[[0,-5,1]],standers:[]} });
   G.surfaceAt = (x,z) => Math.abs(x-10)<=2 || Math.abs(z+6)<=3 ? 'road' : 'sidewalk';
   G.characters = makePlaceholderCharacters(G);
-  const world = {rng:makeRng(1),player:{mode:'foot',pos:point(50)},register(){}};
+  const world = {rng:makeRng(1),player:{mode:'foot',pos:point(50),speed:0,yaw:0,alive:true,damage(n){ this.hurt=(this.hurt||0)+n; }},register(){},
+    hud:{lines:[],say(who,line){ this.lines.push(line); }},mission:{phase:'roam',live:true},
+    wanted:{level:0,lastKnown:{},atLeast(n){ this.level=Math.max(this.level,n); }}};
   const api = makePeds(G,world,()=>worker);
   const ped = api.peds[0];
   function step() { G.time.t += 1/30; G.collision.tick(); api.update(1/30); }
-  return {G,api,ped,step};
+  return {G,api,ped,step,world};
 }
 
 test('actual walker clears a parked car, waits for WALK, then crosses', async t => {
@@ -183,7 +186,7 @@ test('Midtown footways link Broadway, the northern streets, terminal and Hudson 
 test('a group turns onto a new pavement together, obeys the next crossing and drops the trip on panic', () => {
   const G=flat();
   const signal={x:0,z:60,walkNS:0};
-  Object.assign(G,{params:{walknav:'1'}, events:makeEvents(), scene:new THREE.Scene(), vehicles:{list:[]}, street:{signals:[signal]}});
+  Object.assign(G,{params:{walknav:'1',brains:'0'}, events:makeEvents(), scene:new THREE.Scene(), vehicles:{list:[]}, street:{signals:[signal]}});
   G.camera.position.x=150; // low-cost distant movement, no Recast worker required
   G.level = {...G.level,spawn:{player:point(90)}, store:{door:point(100)}, intersections:[signal],
     streets:[{axis:'z',c:0,half:3,sidewalk:4,from:-100,to:100},
@@ -327,4 +330,40 @@ test('a distant walker completes a trip from the Hudson to Seventh Avenue withou
   assert.equal(api.walking.stats.arrivals,1);
   assert.ok(Math.hypot(goal.x-pos.x,goal.z-pos.z)<2);
   assert.equal(api.walking.stats.requests,0);
+});
+
+test('somebody with a brain runs from a shot, away from it, and is back on their way when it has been quiet', () => {
+  const {G,ped,step} = simulation({postMessage(){}},'1');
+  step(); Object.assign(ped.mind.traits,{bold:.6,curious:.2,civic:.1,patient:.5});
+  const at=ped.char.pos.x+4, before=ped.char.pos.x;
+  G.events.emit('shot',{pos:point(at),by:'player'});
+  for(let i=0;i<20;i++)step();
+  assert.equal(ped.state,'flee');
+  for(let i=0;i<60;i++)step();
+  assert.ok(ped.char.pos.x<before-4,'ran to '+ped.char.pos.x);
+  for(let i=0;i<30*50;i++)step();
+  assert.equal(ped.state,'walk'); assert.equal(ped.mind.goal,'go'); assert.ok(ped.line);
+});
+
+test('a bold and angry person hits back, once within reach, and gives up when the player is gone', () => {
+  const {G,ped,step,world} = simulation({postMessage(){}},'1'), pl=world.player;
+  step(); Object.assign(ped.mind.traits,{bold:.95,temper:.95});
+  Object.assign(pl.pos,point(ped.char.pos.x+2,ped.char.pos.z));
+  ped.damage(10,pl);
+  let fought=false; for(let i=0;i<150;i++){step(); fought||=ped.mind.goal==='fight';}
+  assert.ok(fought); assert.ok(pl.hurt>0,'the player was hit'); assert.ok(world.hud.lines.length>0);
+  Object.assign(pl.pos,point(500,500));
+  for(let i=0;i<30*30;i++)step();
+  assert.equal(ped.mind.goal,'go'); assert.equal(ped.state,'walk');
+});
+
+test('a witness who rings the police is heard: the player is wanted', () => {
+  const {ped,step,world,api} = simulation({postMessage(){}},'1');
+  step(); Object.assign(ped.mind.traits,{civic:1,curious:.1,bold:.6}); ped.char.carrySide=0;
+  const p=ped.char.pos, dir=ped.char.heading; Object.assign(world.player.pos,point(p.x+Math.sin(dir)*13,p.z+Math.cos(dir)*13));
+  api.brains.happen('blow',world.player.pos,{crime:true});
+  for(let i=0;i<60;i++)step();
+  assert.equal(ped.mind.goal,'report'); assert.equal(world.wanted.level,0,'not before the call is through');
+  for(let i=0;i<150;i++)step();
+  assert.equal(world.wanted.level,1);
 });

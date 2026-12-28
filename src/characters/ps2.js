@@ -13,12 +13,13 @@ import { fingerQuats, fingerBoneName } from './fingers.js';
 const BASE = (import.meta.env && import.meta.env.BASE_URL) || '/';
 const URL0 = BASE + 'assets/characters/';
 
+// keep: a filter on the names in the manifest
 // -> Map key -> { geometry, texture, tris } (and 'kofi_jacket', 'kofi_fp' extras when present)
-export async function loadPs2(keys) {
+export async function loadPs2(keep = () => true) {
   let man = {};
   try { man = await (await fetch(URL0 + 'manifest.json')).json(); } catch (e) { return new Map(); }
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), out = new Map();
-  await Promise.all(Object.keys(man).filter((k) => !keys || keys.includes(k)).map(async (k) => {
+  await Promise.all(Object.keys(man).filter(keep).map(async (k) => {
     try { const g = await loader.loadAsync(URL0 + k + '.glb'); for (const [name, m] of meshesOf(g)) out.set(name === k || name === 'body' ? k : name, m); } catch (e) { console.warn('characters: could not load', k, e.message); }
   }));
   return out;

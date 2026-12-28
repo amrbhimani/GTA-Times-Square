@@ -43,7 +43,7 @@ function avoid(G, nearby) {
   for (const p of nearby) {
     p.veer = 0;
     p.paceLimit = Infinity;
-    if (p.state === 'stand') continue;
+    if (p.state === 'stand' || p.state === 'act') continue;
     const a = p.char.pos, fx = Math.sin(p.char.heading), fz = Math.cos(p.char.heading);
     const ix = Math.floor(a.x/size), iz = Math.floor(a.z/size);
     for (let x = ix-1; x <= ix+1; x++) for (let z = iz-1; z <= iz+1; z++) {
@@ -144,7 +144,7 @@ export function makeWalking(G, peds, latAt, createWorker = () =>
     for (let i = 0; i < nearby.length; i++) {
       cursor %= nearby.length;
       const ped = nearby[cursor++];
-      if (!ped.alive || !ped.line || ped.state === 'stand' || ped.speed < .1 || now < ped.nextRoute) continue;
+      if (!ped.alive || !ped.line || ped.state === 'stand' || ped.state === 'act' || ped.speed < .1 || now < ped.nextRoute) continue;
       if (distance2(G.camera.position, ped.char.pos) >= RANGE*RANGE) continue;
       if (ped.route && ped.route.until > now && ped.route.index < ped.route.points.length) continue;
       ped.nextRoute = now + .75;

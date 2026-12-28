@@ -19,15 +19,18 @@ import { retroMaterial } from './retro/mat.js';
 import { retroArm } from './retro/fparms.js';
 import { RB } from './retro/build.js';
 import { Atlas } from './retro/atlas.js';
+import { loadCast, applyRest } from './cast.js';
+import { animateNpc, makeStyle } from './npc_anim.js';
 import { loadPs2, bakeFingers, ps2Arm } from './ps2.js';
 import { loadLead, makeLead, leadArm, leadTris } from './lead_model.js';
 
 // Pedestrians have two levels of detail (?pedlod=0: everybody on the full mesh, the way before run 2):
-//   within FAR_IN m   the painted skinned mesh (700 to 1,200 triangles), casting a shadow to MID_SHADOW m and
+//   within NEAR_OUT m the body of 8,000 triangles; from there to FAR_IN m the one of 2,300 (cast.js), casting a shadow to MID_SHADOW m and
 //                     reflected in the wet road to MID_MIRROR m, re-posed less often with distance
 //   to FAR_OUT m      an instance of the far crowd (crowd.js): a baked pose in flat colours, no skeleton in the scene
 // and nobody outside the camera's view is posed or drawn at all.
-const FAR_IN = 46, FAR_BACK = 41, FAR_OUT = 250, MID_SHADOW = 22, MID_MIRROR = 26, FILL = 2.1, FAR_SHADOW_DIST = 44, BLOB_DIST = 34, BLOB_W = 1.0, BLOB_D = 0.78, MIRROR_LAYER = 3;
+const NEAR_IN = 12, NEAR_OUT = 14, FAR_IN = 46, FAR_BACK = 41, FAR_OUT = 250, MID_SHADOW = 22, MID_MIRROR = 26, FILL = 2.1, FAR_SHADOW_DIST = 44, BLOB_DIST = 34, BLOB_W = 1.0, BLOB_D = 0.78, MIRROR_LAYER = 3;
+const PHONE_IN_HAND = [0.03, -0.09, 0.02], PHONE_TURN = [0, 1.4, 1.5];   // a phone in the right palm (a design fit, seen in the pictures)
 const hash1 = (n) => { const x = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x); };
 const IDENT = new THREE.Matrix4();
 
@@ -43,7 +46,10 @@ export async function create(G) {
   const mats = { gunPoly: M({ color: 0x18191b, roughness: 0.7, metalness: 0.1 }, 'ch_gun_frame'), gunSteel: M({ color: 0x232528, roughness: 0.45, metalness: 0.7 }, 'ch_gun_slide') };
   const farMat = retroMaterial(null, { name: 'ch_retro_far' }); mats.far = farMat;
   // the characters built in Blender (tools/blender/), unless ?chars=retro asks for the code-built ones of wave 2
-  const ps2 = G.params && G.params.chars === 'retro' ? new Map() : await loadPs2();
+  // The pedestrians and the officers are the MakeHuman people of cast.js; ?chars=ps2 or retro brings back the ones before them.
+  const chars = G.params?.chars, cast = chars === 'ps2' || chars === 'retro' ? null : await loadCast();
+  const ps2 = chars === 'retro' ? new Map() : await loadPs2(cast ? (k) => !/^(ped|cop)/.test(k) : undefined);
+  if (cast && G.renderer?.initTexture) for (const b of Object.values(cast.bodies)) { G.renderer.initTexture(b.mat.map); G.renderer.initTexture(b.mat.normalMap); }   // (now, not on first sight)
   const PS2KEY = { player: 'kofi' };
   // the lead (lead_model.js), unless ?leads=ps2 (or ?chars=retro) asks for the retro one. Without his model the game still
   // runs, with the retro lead, and says why.
@@ -95,11 +101,11 @@ export async function create(G) {
   function spawn(kind = 'ped', o = {}) {
     const isPed = !RETRO[kind] && kind !== 'cop';
     const variant = isPed ? (((o.variant ?? rng.int(0, PED_BASE - 1)) % RPEDS.length) + RPEDS.length) % RPEDS.length : (o.variant ?? 0);
-    const so = specOf(isPed ? 'ped' : kind, variant), spec = so.spec, mdl = model(so.key, spec, so.q, so.tex);
+    const so = specOf(isPed ? 'ped' : kind, variant), spec = so.spec, body = !cast ? null : isPed ? cast.get(variant) : kind === 'cop' ? cast.get(((variant % COPS.length) + COPS.length) % COPS.length, true) : null, mdl = body ? { geometry: body.mid, mat: body.mat, tris: body.tris.near } : model(so.key, spec, so.q, so.tex);
     const group = new THREE.Group(); group.name = 'character_' + kind;
     const lodPed = isPed && LOD, sn = serial++, sY = spec.build.height * (lodPed ? 0.965 + 0.07 * hash1(sn) : 1), sXZ = sY * (lodPed ? 0.95 + 0.1 * hash1(sn + 0.5) : 1);
     const mdlG = new THREE.Group(); mdlG.scale.set(sXZ, sY, sXZ); group.add(mdlG);
-    const rig = makeRig(); mdlG.add(rig.root);
+    const rig = makeRig(!body); mdlG.add(rig.root); if (body) applyRest(rig, body.rest);
     const HR = heroOf(kind);
     let mesh = null;
     if (!HR) { mesh = new THREE.SkinnedMesh(mdl.geometry, mdl.mat); mesh.name = 'body'; mesh.bind(rig.skeleton, IDENT); mesh.castShadow = true; mesh.receiveShadow = true; mdlG.add(mesh); }
@@ -113,7 +119,7 @@ export async function create(G) {
     const c = {
       kind, variant, group, pos: group.position, heading: o.heading ?? 0, height: 1.8 * sY, lodPed, scaleY: sY, scaleXZ: sXZ, pose: null, _far: false, radius: 0.35,
       state: 'normal', oneHanded: !!(spec.carry && spec.carry.side === 'L'), bones: rig.bones, boneList: rig.list, anim: makeAnimState(list.length * 1.618 + (isPed ? variant : 0)), slide: null, held: null, hold: HOLDS.fists, weaponId: 'fists', heldShown: true,
-      near: mesh, far: mesh, mesh, blob, tris: { near: mdl.tris, far: mdl.tris }, skeleton: rig.skeleton, hasNear: true, spec, retro: true,
+      near: mesh, far: mesh, farGeometry: mdl.geometry, mesh, blob, tris: { near: mdl.tris, far: body ? body.tris.mid : mdl.tris }, skeleton: rig.skeleton, hasNear: true, spec, retro: true,
       umbrella: spec.carry && spec.carry.type === 'umbrella_open' ? (spec.carry.side === 'R' ? -1 : 1) : 0, jacket: false,
       setMotion(m) { const a = c.anim; if (m.speed !== undefined) a.speed = m.speed; if (m.strafe !== undefined) a.strafe = m.strafe; if (m.aiming !== undefined) a.aiming = !!m.aiming; if (m.pitch !== undefined) a.pitch = m.pitch; if (m.crouch !== undefined) a.crouch = m.crouch === true ? 1 : Number(m.crouch) || 0; },
       play(name, from) {
@@ -157,8 +163,9 @@ export async function create(G) {
       // a pedestrian becomes another variant (the same person without the umbrella, when the rain has stopped)
       setVariant(v) {
         v = ((v % RPEDS.length) + RPEDS.length) % RPEDS.length; if (!isPed || v === c.variant) return;
-        const sp = RPEDS[v], m2 = model('ped' + v, sp, 'ped', 128), k = sp.build.height / c.spec.build.height;
-        c.variant = v; c.spec = sp; mesh.geometry = m2.geometry; mesh.material = m2.mat; c.tris.near = c.tris.far = m2.tris;
+        const sp = RPEDS[v], k = sp.build.height / c.spec.build.height; c.variant = v; c.spec = sp;
+        if (c.cast) { const b2 = cast.get(v); if (b2.rest !== c.cast.rest) applyRest(rig, b2.rest); wear(c, b2); }
+        else { const m2 = model('ped' + v, sp, 'ped', 128); mesh.geometry = c.farGeometry = m2.geometry; mesh.material = m2.mat; c.tris.near = c.tris.far = m2.tris; }
         c.umbrella = sp.carry && sp.carry.type === 'umbrella_open' ? (sp.carry.side === 'R' ? -1 : 1) : 0; c.oneHanded = !!(sp.carry && sp.carry.side === 'L');
         mdlG.scale.multiplyScalar(k); c.scaleY *= k; c.scaleXZ *= k; c.height = 1.8 * c.scaleY; c._fg = -1;
       },
@@ -190,7 +197,7 @@ export async function create(G) {
       get hasGun() { return !!c.hold.firearm; },
       set hasGun(v) { if (!!v !== !!c.hold.firearm) c.setWeapon(v ? 'pistol' : 'fists'); },
     };
-    c._acc = 0;
+    c._acc = 0; if (body) wear(c, body);
     if (HR) { c.hero = makeLead(HR, rig, group, sY); c.mesh = c.near = c.far = c.hero.meshes.lead_body; c.tris = { near: c.hero.tris(), mid: c.hero.tris(), far: c.hero.tris() }; c.retro = false;
       // build every shader he will need now, not mid-game on first sight
       if (G.renderer?.compile) { const vis = []; mdlG.traverse((o) => { vis.push([o, o.visible]); o.visible = true; }); try { G.renderer.compile(group, G.camera, G.scene); } catch (e) { /* not fatal */ } for (const [o, v] of vis) o.visible = v; } }
@@ -204,8 +211,20 @@ export async function create(G) {
     G.scene.add(group);
     list.push(c);
     G.collision?.addTarget?.({ tag: 'character', ref: c, shape: () => (c._removed || c.state === 'hidden' || c.state === 'dead' ? null : { x: c.pos.x, z: c.pos.z, r: c.radius, y0: c.pos.y, y1: c.pos.y + c.height }) });
-    animate(c, 0.0001);
+    (c.cast ? animateNpc : animate)(c, 0.0001);
     return c;
+  }
+  // which of the body's two meshes is drawn
+  function detail(c, dist) {
+    c.camDist = dist; const close = dist < (c._closeUp ? NEAR_OUT : NEAR_IN);
+    if (close !== !!c._closeUp) { c._closeUp = close; c.mesh.geometry = close ? c.cast.near : c.cast.mid; }
+  }
+  // a pedestrian puts on a body (cast.js): its mesh, how that person moves, and the hand that carries something
+  function wear(c, body) {
+    const w = body.who, carry = c.spec.carry; let k = 0;
+    c.cast = body; c.farGeometry = body.mid; c.mesh.material = body.mat; c.mesh.geometry = c._closeUp ? body.near : body.mid; c.tris.near = body.tris.near; c.tris.far = body.tris.mid;
+    c.style = makeStyle(() => hash1(w.i * 7.31 + 0.77 * ++k), { old: w.old, female: w.fem, bulky: w.bulky });
+    c.carrySide = carry && carry.type !== 'umbrella_open' ? (carry.side === 'R' ? -1 : 1) : 0;
   }
   function remove(c) { const i = list.indexOf(c); if (i >= 0) list.splice(i, 1); c._removed = true; G.scene.remove(c.group); }
 
@@ -242,7 +261,11 @@ export async function create(G) {
         if (c.group.visible !== vis) { c.group.visible = vis; if (vis) c.group.rotation.y = c.heading; }
         if (!vis) { c._acc = Math.min(0.1, c._acc + dt); continue; }
         every = dist > 30 ? 3 : dist > 16 ? 2 : 1;
-        if (c.anim.speed === 0 && c.anim.spdS < 0.05 && c.anim.hitT > 1 && !dead) every = dist < 8 ? 2 : 4;
+        if (c.anim.speed === 0 && c.anim.spdS < 0.05 && c.anim.hitT > 1 && !dead) every = c.act ? (dist < 12 ? 1 : 2) : dist < 8 ? 2 : 4;
+        if (c.cast) {
+          detail(c, dist);
+          const call = c.act === 'phone' && dist < 30; if (call && !c.phone) { c.phone = makePhone(); c.phone.scale.setScalar(0.92); c.phone.position.set(...PHONE_IN_HAND); c.phone.rotation.set(...PHONE_TURN); c.bones.handR.add(c.phone); } if (c.phone) c.phone.visible = call;
+        }
         c.mesh.castShadow = dist < MID_SHADOW;
         // beyond MID_MIRROR m a pedestrian is on a layer only the main camera draws: the road's mirror leaves them out
         const mir = dist < MID_MIRROR; if (c._mir !== mir) { c.mesh.layers.set(mir ? 0 : MIRROR_LAYER); c._mir = mir; }
@@ -251,6 +274,7 @@ export async function create(G) {
       } else {
         if (!c.group.visible) continue;
         dist = cam.distanceTo(c.pos); every = dist > 75 ? 3 : dist > 38 ? 2 : 1;
+        if (c.cast) detail(c, dist);
         const sh = dist < FAR_SHADOW_DIST;
         if (c.hero) { if (c._sh !== sh) { c.hero.setShadow(sh); c._sh = sh; } } else c.mesh.castShadow = sh;
       }
@@ -260,7 +284,7 @@ export async function create(G) {
       c._acc += dt;
       if (every > 1 && (frameNo + i) % every) continue;
       const p0 = c.anim.phase, adt = c._acc; c._acc = 0;
-      animate(c, adt);
+      (c.cast ? animateNpc : animate)(c, adt);
       if (c.hero) c.hero.update(adt, cam, dist);
       if (c.prop2 === 'gpu_boxes' && c.props.gpu_boxes?.visible && c.state === 'normal') carryPose(c);
       if (c.held) c.held.visible = c.heldShown && !c.drawHide && c.anim.seatW < 0.5 && !c.stowed;
@@ -328,11 +352,11 @@ export async function create(G) {
     weaponModel: (id) => makeWeaponModel(id, mats),
     createFirstPersonRig: () => makeFirstPersonRig(G, mats, RETRO.player, { arm: (side, dir, pose, jacket) => fpArm(side, dir, pose || (side < 0 ? 'grip' : 'support'), jacket), jacket: () => !!api.leadJacket }),
     legacyJacket: () => jacketGeo(RETRO.player),
-    kinds: ['player', 'robber', 'cop', 'ped'], pedVariants: PED_BASE, pedUmbrellas: PED_UMBRELLAS, pedDry: PED_DRY, pedSpecs: RPEDS, mats,
+    kinds: ['player', 'robber', 'cop', 'ped'], pedVariants: PED_BASE, pedUmbrellas: PED_UMBRELLAS, pedDry: PED_DRY, pedSpecs: RPEDS, mats, cast,
     lod: LOD, crowd: null, retro: true, leadJacket: false, ps2: [...ps2.keys()], heroes: lead ? ['lead'] : [],
     // triangles of one character of each kind (for the tools)
     heroJacketTris: () => 0,   // (the lead's jacket is part of his model)
-    trisOf: (kind, variant = 0) => { if (heroOf(kind)) return leadTris(heroOf(kind)); const so = specOf(RETRO[kind] || kind === 'cop' ? kind : 'ped', variant); return model(so.key, so.spec, so.q, so.tex).tris; },
+    trisOf: (kind, variant = 0) => { if (heroOf(kind)) return leadTris(heroOf(kind)); if (cast && kind !== 'cop' && !RETRO[kind]) return cast.get(variant).tris.near; const so = specOf(RETRO[kind] || kind === 'cop' ? kind : 'ped', variant); return model(so.key, so.spec, so.q, so.tex).tris; },
   };
   return api;
 }

@@ -77,6 +77,16 @@ The playable lead (`public/assets/characters/hero/lead.glb`) and his animation c
 - **Beard:** "Beard" (Beard_Short) by WojackOWL, from the [MakeHuman Community](http://www.makehumancommunity.org/node/3658), licensed under CC BY (the asset states no version). Roughness changed.
 - **Animations:** [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) and [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2) by Quaternius, Standard editions. CC0 1.0. The mannequin and the fantasy, farming and zombie clips are removed.
 
+## The street crowd
+
+The pedestrians and police officers (`public/assets/characters/cast/*.glb`) are built by `tools/cast` from the files pinned in `tools/lead/lock.json`. Licences come from each asset's own file header.
+
+- **Bodies, skins, eyes, eyebrows, hair, shoes, the fedora and most clothes:** MakeHuman base mesh and targets through MPFB 2.0.18, and the MakeHuman system assets named in `tools/cast/recipe.json`. CC0 1.0. The MakeHuman logo printed on some shirts is painted out.
+- **Trousers** (`mindfront_female_trousers_1`, `mindfront_male_trousers_1`): by Mindfront, from the MakeHuman Community asset pack pants02, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Fitted, recoloured, textures re-baked.
+- **Trousers and jeans** (`elvs_male_trouser`, `elvs_jeans_straight_leg`, `elvs_jeans_bootcut`): by Elvaerwyn, from the same pack, licensed under CC BY (the asset states no version). Fitted, recoloured, textures re-baked.
+- **Motorcycle jacket:** "Motorcycle Jacket" by punkduck, from the [MakeHuman Community](http://www.makehumancommunity.org/node/835), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Fitted, textures re-baked.
+- **Beanie, cap and hard hat:** made by `tools/cast/build_cast.py`.
+
 The original asset inventory lists the source and licence for each item. The Port Authority photograph and campaign art have separate credits above.
 
 **Asset inventory**
@@ -140,5 +150,28 @@ Poly Haven: https://polyhaven.com/license · ambientCG: https://docs.ambientcg.c
 | turn_r180 | 69_14 frames 905-1160 at 120 Hz |
 | turn_r90 | 69_14 frames 440-600 at 120 Hz, mirrored |
 | turn_l180 | 69_14 frames 905-1160 at 120 Hz, mirrored |
+
+**The street crowd's clips** (`src/characters/mocap/npc_clips.json`, baked by `tools/mocap/npc.mjs`) come from the same database and from Quaternius's two CC0 packs:
+
+| Game clip | Source |
+|---|---|
+| npc_walk_a | 35_28 frames 212-348 at 120 Hz |
+| npc_walk_b | 07_01 frames 54-185 at 120 Hz |
+| npc_walk_c | 16_15 frames 132-270 at 120 Hz |
+| npc_walk_d | 16_32 frames 303-428 at 120 Hz |
+| npc_walk_e | 02_01 frames 133-264 at 120 Hz |
+| npc_walk_f | 39_01 frames 140-264 at 120 Hz |
+| npc_walk_g | 69_01 frames 182-336 at 120 Hz |
+| npc_walk_h | 08_08 frames 113-220 at 120 Hz |
+| npc_stand_a | 139_02 frames 60-900 at 120 Hz |
+| npc_stand_b | 139_02 frames 60-900 at 120 Hz, mirrored |
+| npc_talk | Universal Animation Library, Idle_Talking_Loop |
+| npc_phone | Universal Animation Library 2, Idle_TalkingPhone_Loop |
+| npc_fold | Universal Animation Library 2, Idle_FoldArms_Loop |
+| npc_no | Universal Animation Library 2, Idle_No_Loop |
+| npc_yes | Universal Animation Library 2, Yes |
+| npc_cower | Universal Animation Library, Crouch_Idle_Loop |
+| npc_sit_talk | Universal Animation Library, Sitting_Talking_Loop |
+| npc_push | Universal Animation Library, Push_Loop |
 
 The browser map also uses NYC Open Data [Borough Boundaries](https://data.cityofnewyork.us/d/gthc-hcne) and [2020 Neighborhood Tabulation Areas](https://data.cityofnewyork.us/d/9nt8-h7nd), alongside Building Footprints, CSCL and planimetric parks. The browser island import records its queries in `tools/citydata/manhattan.py` and SHA-256 digests in `tools/citydata/manhattan.lock.json`.

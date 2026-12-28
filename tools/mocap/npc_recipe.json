@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "note": "The crowd's clips (src/characters/mocap/npc_clips.json, made by tools/mocap/npc.mjs). walk: one gait cycle of a CMU trial, one per way of walking, so a street is not one man copied (measured with pnpm mocap:survey). stand: CMU recordings of people waiting. act: Quaternius Universal Animation Library clips (CC0) for what CMU's pinned trials do not hold: talking, a phone call, folded arms, cowering, sitting. part 'upper' = only the trunk and arms are used, over the standing or walking legs.",
+ "walks": [
+  { "name": "npc_walk_a", "trial": "35_28", "from": 212, "to": 348 },
+  { "name": "npc_walk_b", "trial": "07_01", "from": 54, "to": 185 },
+  { "name": "npc_walk_c", "trial": "16_15", "from": 132, "to": 270 },
+  { "name": "npc_walk_d", "trial": "16_32", "from": 303, "to": 428 },
+  { "name": "npc_walk_e", "trial": "02_01", "from": 133, "to": 264 },
+  { "name": "npc_walk_f", "trial": "39_01", "from": 140, "to": 264 },
+  { "name": "npc_walk_g", "trial": "69_01", "from": 182, "to": 336 },
+  { "name": "npc_walk_h", "trial": "08_08", "from": 113, "to": 220 }
+ ],
+ "stands": [
+  { "name": "npc_stand_a", "trial": "139_02", "from": 60, "to": 900, "apart": 0.3 },
+  { "name": "npc_stand_b", "trial": "139_02", "from": 60, "to": 900, "apart": 0.2, "mirror": true }
+ ],
+ "acts": [
+  { "name": "npc_talk", "pack": "ual1", "clip": "Idle_Talking_Loop", "part": "upper" },
+  { "name": "npc_phone", "pack": "ual2", "clip": "Idle_TalkingPhone_Loop", "part": "upper" },
+  { "name": "npc_fold", "pack": "ual2", "clip": "Idle_FoldArms_Loop", "part": "upper" },
+  { "name": "npc_no", "pack": "ual2", "clip": "Idle_No_Loop", "part": "upper" },
+  { "name": "npc_yes", "pack": "ual2", "clip": "Yes", "part": "upper" },
+  { "name": "npc_cower", "pack": "ual1", "clip": "Crouch_Idle_Loop", "part": "full" },
+  { "name": "npc_sit_talk", "pack": "ual1", "clip": "Sitting_Talking_Loop", "part": "upper" },
+  { "name": "npc_push", "pack": "ual1", "clip": "Push_Loop", "part": "upper" }
+ ]
+}

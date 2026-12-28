@@ -5,15 +5,20 @@ import DATA from './clips.json' with { type: 'json' };
 
 const dec = (b64, T) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); };
 export const BONES = DATA.bones, NB = BONES.length;
-export const CLIPS = {};
-for (const [name, c] of Object.entries(DATA.clips)) {
-  const qi = dec(c.q, Int16Array), q = new Float32Array(qi.length); for (let i = 0; i < qi.length; i++) q[i] = qi[i] / 32767;
-  const pi = dec(c.p, Int16Array), p = new Float32Array(pi.length); for (let i = 0; i < pi.length; i++) p[i] = pi[i] / 1000;
-  const o = { name, kind: c.kind, n: c.n, dur: c.dur, q, p, c: dec(c.c, Uint8Array), speed: c.speed || 0, stride: (c.speed || 0) * c.dur, rStrike: c.rStrike, src: c.src };
-  if (c.root) { const ri = dec(c.root, Int16Array), r = new Float32Array(ri.length); for (let i = 0; i < ri.length; i += 3) { r[i] = ri[i] / 1000; r[i + 1] = ri[i + 1] / 1000; r[i + 2] = ri[i + 2] / 10000; } o.root = r; o.phase = c.phase; o.speedCurve = c.speedCurve; o.turn = c.turn; }
-  if (c.kind === 'jump') { o.take = c.take; o.land = c.land; o.tuck = c.tuck; }   // frames he leaves the ground and lands at; per frame, how far his soles are above the root in the air
-  CLIPS[name] = o;
+// the clips of a bake (clips.json here, npc_clips.json for the crowd) -> name -> decoded tracks
+export function decodeClips(data) {
+  const out = {};
+  for (const [name, c] of Object.entries(data.clips)) {
+    const qi = dec(c.q, Int16Array), q = new Float32Array(qi.length); for (let i = 0; i < qi.length; i++) q[i] = qi[i] / 32767;
+    const pi = dec(c.p, Int16Array), p = new Float32Array(pi.length); for (let i = 0; i < pi.length; i++) p[i] = pi[i] / 1000;
+    const o = { name, kind: c.kind, n: c.n, dur: c.dur, q, p, c: dec(c.c, Uint8Array), speed: c.speed || 0, stride: (c.speed || 0) * c.dur, rStrike: c.rStrike, src: c.src };
+    if (c.root) { const ri = dec(c.root, Int16Array), r = new Float32Array(ri.length); for (let i = 0; i < ri.length; i += 3) { r[i] = ri[i] / 1000; r[i + 1] = ri[i + 1] / 1000; r[i + 2] = ri[i + 2] / 10000; } o.root = r; o.phase = c.phase; o.speedCurve = c.speedCurve; o.turn = c.turn; }
+    if (c.kind === 'jump') { o.take = c.take; o.land = c.land; o.tuck = c.tuck; }   // frames he leaves the ground and lands at; per frame, how far his soles are above the root in the air
+    out[name] = o;
+  }
+  return out;
 }
+export const CLIPS = decodeClips(DATA);
 // locomotion loops in order of speed (model-space m/s)
 export const LOOPS = ['walk_slow', 'walk', 'jog', 'run'].map((k) => CLIPS[k]).filter(Boolean).sort((a, b) => a.speed - b.speed);
 

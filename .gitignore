@@ -18,6 +18,8 @@ godot/assets/
 # lead pipeline (tools/lead): pinned downloads and their unpacked copies (lock.json), and build outputs
 /tools/lead/cache/
 /tools/lead/build/
+# the street crowd (tools/cast): what Blender writes before it is checked
+/tools/cast/build/
 
 # Godot benchmark/screenshot captures and Kofi v2 build outputs (regenerable, large)
 godot/shots/

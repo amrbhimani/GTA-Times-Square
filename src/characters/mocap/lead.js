@@ -360,7 +360,7 @@ export function plantFoot(s, side, x, z, h, sc = 1) {
 // Holds planted feet in the world (called after the hips have been finally placed). H: { fk, ik2 } from anim.js.
 export function leadFeet(ch, s, b, g, dt, legIK, H) {
   const M = s.mo; if (!M) return;
-  const sc = ch.spec && ch.spec.build ? ch.spec.build.height : 1, on = legIK > 0.02 && g && !(ch.jump && ch.jump.phase === 'air') && dt > 2e-4 && !s.tread;   // (in the air the jump clip has the legs)
+  const sc = ch.scaleY ?? 1, on = legIK > 0.02 && g && !(ch.jump && ch.jump.phase === 'air') && dt > 2e-4 && !s.tread;   // (in the air the jump clip has the legs)
   // how much the feet are held at all: eased in and out (a fall, a car seat, a jump take the legs over gradually)
   const hold = on ? Math.min(1, legIK * 1.5) : 0;
   if (on && ch.jump && ch.jump.phase === 'land') M.ikW = hold;   // touchdown: the feet take the ground where they meet it, at once (eased in, they slid 2 to 4 cm)
@@ -383,7 +383,8 @@ export function leadFeet(ch, s, b, g, dt, legIK, H) {
     }
     H.fk(side ? b.toeR : b.toeL, _t, _qt);   // the clip's ankle, foot and toes, in character space
     // the sole: heel, ball and toe tip; whichever is lowest is the point the foot stands on (it pivots heel, then ball, then tip)
-    _s[0].set(0, -0.085, -0.07).applyQuaternion(_qf).add(_a); _s[1].set(0, -0.03, 0).applyQuaternion(_qt).add(_t); _s[2].set(0, -0.03, 0.075).applyQuaternion(_qt).add(_t);
+    const hy = -foot.userData.at.y, ty = -(side ? b.toeR : b.toeL).userData.at.y;   // the joints' heights over the sole (rig.js: 8.5 and 3 cm; a body of cast.js has its own)
+    _s[0].set(0, hy, -0.07).applyQuaternion(_qf).add(_a); _s[1].set(0, ty, 0).applyQuaternion(_qt).add(_t); _s[2].set(0, ty, 0.075).applyQuaternion(_qt).add(_t);
     let k = 0; for (let j = 1; j < 3; j++) if (_s[j].y < _s[k].y) k = j;
     const P = _s[k], pwx = g.position.x + (P.x * cy + P.z * sy) * sc, pwz = g.position.z + (-P.x * sy + P.z * cy) * sc;
     // down when the clips say so and the sole is at the ground (a foot the blend still holds in the air waits), or

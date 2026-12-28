@@ -256,6 +256,7 @@ export function makeHud(G) {
       el.sayWho.textContent = speaker || ''; el.sayWho.style.display = speaker ? 'inline-block' : 'none'; el.sayLn.textContent = text;
       el.say.style.opacity = 1; sayUntil = G.time.t + s; return s;
     },
+    speaking: () => sayUntil > 0,
     crosshair(v) { el.cross.style.opacity = v ? 0.9 : 0; },
     // vertical mode: the crosshair goes where the aim ray meets the picture (x, y as shares of the window); null puts it back
     crosshairAt(x, y) { if (x == null) { el.cross.style.left = el.cross.style.top = ''; return; } el.cross.style.left = (x * 100).toFixed(3) + '%'; el.cross.style.top = (y * 100).toFixed(3) + '%'; },

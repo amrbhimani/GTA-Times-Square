@@ -5,7 +5,8 @@
 // triangles. No skeleton, no bones in the scene graph, no animation code runs for these people; they are drawn in
 // the main picture only (not in the wet-road mirror, not in the shadow maps).
 import * as THREE from 'three';
-import { animate, makeAnimState } from './anim.js';
+import { animate as animateRetro, makeAnimState } from './anim.js';
+import { animateNpc } from './npc_anim.js';
 
 export const WALK_FRAMES = 8, FRAME_STAND = WALK_FRAMES, FRAME_SIT = WALK_FRAMES + 1;
 const CELL_XZ = 0.075, CELL_Y = 0.165, MAX_INST = 640, MAX_VERT = 300000, MAX_INDEX = 1500000;
@@ -13,7 +14,7 @@ const _m = new THREE.Matrix4(), _v = new THREE.Vector3();
 
 // the mesh as the skeleton holds it now, simplified: -> BufferGeometry { position, normal, color }, indexed
 function bake(src, skeleton) {
-  const P = src.attributes.position, C = src.attributes.color, SI = src.attributes.skinIndex, SW = src.attributes.skinWeight, idx = src.index.array, n = P.count, bm = skeleton.boneMatrices;
+  const P = src.attributes.position, C = src.attributes.farColor || src.attributes.color, SI = src.attributes.skinIndex, SW = src.attributes.skinWeight, idx = src.index.array, n = P.count, bm = skeleton.boneMatrices;
   const cl = new Int32Array(n), cells = new Map(), acc = [];   // acc: x, y, z, r, g, b, count per cluster
   for (let i = 0; i < n; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i); let px = 0, py = 0, pz = 0;
@@ -58,7 +59,7 @@ export function makeFarCrowd(G, material, mq) {
     if (full) return;
     const g = mq.group, model = g.children[0], keep = model.scale.clone();
     mq.setVariant(v); model.scale.setScalar(1); g.position.set(0, 0, 0); g.rotation.y = 0; mq.heading = 0; mq.pose = null; mq.state = 'normal';
-    const s = mq.anim = makeAnimState(v * 1.618), ids = [], src = mq.far.geometry;
+    const s = mq.anim = makeAnimState(v * 1.618), ids = [], src = mq.farGeometry, animate = mq.cast ? animateNpc : animateRetro; mq.baking = true;
     const grab = (f) => { g.updateMatrixWorld(true); mq.skeleton.update(); const geo = bake(src, mq.skeleton); try { ids[f] = mesh.addGeometry(geo); tris += geo.index.count / 3; nGeo++; } catch (e) { full = true; } geo.dispose(); };
     s.speed = 0; for (let i = 0; i < 4; i++) animate(mq, 0.4); grab(FRAME_STAND);
     mq.pose = 'sit'; for (let i = 0; i < 3; i++) animate(mq, 0.4); grab(FRAME_SIT); mq.pose = null;

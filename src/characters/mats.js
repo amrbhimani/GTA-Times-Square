@@ -25,12 +25,13 @@ function normalFromHeight(N, hf, strength) {
   return t;
 }
 // damp sheen: surfaces that face the sky are darker and glossier, because it has just rained
-export function wetPatch(m, amount, rough, dark) {
+// (breakup: false for a normal map that is an atlas, where a texel's neighbours are somebody's shoe)
+export function wetPatch(m, amount, rough, dark, breakup = true) {
   m.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       { vec3 chWn = inverseTransformDirection( normalize( vNormal ), viewMatrix );
         float chWet = smoothstep( 0.05, 0.85, chWn.y ) * ${amount.toFixed(3)};
-        #ifdef USE_NORMALMAP
+        #if defined( USE_NORMALMAP ) && ${breakup ? 1 : 0}
           // the sheen is never even: worn, creased and soaked patches break it up at the scale of a hand
           vec4 chBr = texture2D( normalMap, vNormalMapUv * 0.23 + 0.37 );
           roughnessFactor *= 0.72 + 0.62 * smoothstep( 0.3, 0.7, chBr.r * 0.6 + chBr.g * 0.4 );
@@ -64,7 +65,7 @@ export function wetPatch(m, amount, rough, dark) {
           reflectedLight.directSpecular *= chK2; reflectedLight.indirectSpecular *= chK2;
         } }`);
   };
-  m.customProgramCacheKey = () => 'chwet4_' + amount + '_' + rough + '_' + dark;
+  m.customProgramCacheKey = () => 'chwet4_' + amount + '_' + rough + '_' + dark + (breakup ? '' : '_atlas');
   return m;
 }
 // uChFill: the fill colour (scene units of reflected light for a white surface); characters/index.js sets it every frame

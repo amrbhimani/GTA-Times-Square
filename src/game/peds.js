@@ -1,6 +1,7 @@
 // Pedestrians: people walking the sidewalks of Meridian Ave and 4th St in both directions, waiting at the
 // kerb for the walk signal and crossing with it, standing in the bus shelter, in doorways, under awnings
-// and at shop windows. They run from gunfire and can be hit.
+// and at shop windows. They can be hit, and what each of them makes of
+// what happens round them is in brain/ (?brains=0: they only run from gunfire).
 // A level may lay out its own crowd (level.peds, see times_square.js): lines to walk, single walkers, groups of two
 // to four who keep together, and people standing about: looking up at the screens, taking photographs, sitting on
 // the benches, queueing. People far from the camera are stepped every second or fourth frame (with the time that
@@ -10,6 +11,7 @@
 import { buildFootways, makeTrips, turnDistance } from './walking/city.js';
 import { makeWalking } from './walking/index.js';
 import { angleDelta } from '../core/util.js';
+import { makeBrains } from './brain/index.js';
 
 // Out on the surveyed island (design choices): how many people are kept within KEEP metres of the camera. They are the
 // level's own crowd, borrowed while the player is away from it and put back when he returns, so nobody new is built.
@@ -66,7 +68,8 @@ export function makePeds(G, world, createWalkWorker) {
   };
   const openingClear = (x, z) => Math.hypot(x - start.x, z - start.z) > 6.5 && Math.hypot(x - door.x, z - door.z) > 6.5;
 
-  function kill(ped, from) { ped.alive = false; ped.state = 'dead'; ped.char.play('die'); ped.char.setState('dead'); if (!level.brand || from !== world.player) G.audio?.play('scream', { pos: ped.char.pos, gain: 0.6 }); }
+  const brains = G.params.brains === '0' ? null : makeBrains(G, world, peds, { flee, rejoin });
+  function kill(ped, from) { ped.alive = false; ped.state = 'dead'; ped.char.play('die'); ped.char.setState('dead'); brains?.died(ped, from); if (!level.brand || from !== world.player) G.audio?.play('scream', { pos: ped.char.pos, gain: 0.6 }); }
   let serial = 0;
   function spawn(x, z, heading, more) {
     if (!more?.force && (peds.length >= count || !openingClear(x, z))) return null;
@@ -75,8 +78,8 @@ export function makePeds(G, world, createWalkWorker) {
     const vWet = umbrellas.length && i % 3 === 1 ? umbrellas[(i / 3 | 0) % umbrellas.length] : (i * 7 + 3) % nVar, vDry = dry ? dry[vWet] ?? vWet : vWet;
     const char = G.characters.spawn('ped', { x: circ.x, z: circ.z, heading, variant: rainy() ? vWet : vDry });
     const ped = { kind: 'ped', char, vWet, vDry, tier: 1, acc: 0, lead: null, lag: 0, state: 'walk', speed: 0, walk: 1.2 + 0.45 * rng(), fleeUntil: 0, alive: true, health: 60, line: null, dir: 1, off: 0, wo: 1.5 * rng(), blocked: 0, ghost: 0, i, ...more,
-      damage(a2, from) { if (!ped.alive) return; ped.health -= a2; if (ped.health <= 0) { kill(ped, from); if (from === world.player || from?.driver === world.player) world.wanted.add(1, 'bystander hit'); } else flee(ped, char.pos.x - Math.sin(char.heading), char.pos.z - Math.cos(char.heading), 14); } };
-    peds.push(ped); world.register(ped);
+      damage(a2, from) { if (!ped.alive) return; ped.health -= a2; if (ped.health <= 0) { kill(ped, from); if (from === world.player || from?.driver === world.player) world.wanted.add(1, 'bystander hit'); } else if (brains) brains.hurt(ped, from); else flee(ped, char.pos.x - Math.sin(char.heading), char.pos.z - Math.cos(char.heading), 14); } };
+    brains?.join(ped); peds.push(ped); world.register(ped);
     return ped;
   }
   // a walker on line L at s metres along it, going in direction dir (+1 east / south, -1 west / north)
@@ -147,16 +150,19 @@ export function makePeds(G, world, createWalkWorker) {
   function flee(ped, fromX, fromZ, seconds) {
     const c = ped.char;
     c.pose = null; ped.lead = null;   // whatever they were doing, and whoever they were with
-    if (!ped.line || ped.state === 'stand') { // someone who was standing joins the nearest sidewalk line and runs along it
-      let best = lines[0], bd = 1e9;
-      for (const L of lines) { const sL = L.axis === 'x' ? c.pos.x : c.pos.z, d = Math.abs((L.axis === 'x' ? c.pos.z : c.pos.x) - latAt(L, sL)) + Math.max(0, L.min - sL, sL - L.max); if (d < bd) { bd = d; best = L; } }
-      ped.line = best; ped.off = Math.max(-best.w, Math.min(best.w, (best.axis === 'x' ? c.pos.z : c.pos.x) - latAt(best, best.axis === 'x' ? c.pos.x : c.pos.z)));
-    }
+    if (!ped.line || ped.state === 'stand' || ped.state === 'act') joinLine(ped);   // someone who was standing joins the nearest sidewalk line and runs along it
     const L = ped.line, s = L.axis === 'x' ? c.pos.x : c.pos.z, from = L.axis === 'x' ? fromX : fromZ;
     if (Math.abs(s - from) > 0.5) ped.dir = s > from ? 1 : -1;
     ped.trip = null; ped.route = null; ped.nextRoute = 0;
     ped.state = 'flee'; ped.fleeUntil = Math.max(ped.fleeUntil, G.time.t + seconds);
   }
+  function joinLine(ped) {
+    const c = ped.char; let best = lines[0], bd = 1e9;
+    for (const L of lines) { const sL = L.axis === 'x' ? c.pos.x : c.pos.z, d = Math.abs((L.axis === 'x' ? c.pos.z : c.pos.x) - latAt(L, sL)) + Math.max(0, L.min - sL, sL - L.max); if (d < bd) { bd = d; best = L; } }
+    ped.line = best; ped.off = Math.max(-best.w, Math.min(best.w, (best.axis === 'x' ? c.pos.z : c.pos.x) - latAt(best, best.axis === 'x' ? c.pos.x : c.pos.z)));
+  }
+  // back on their way along the pavement; moved: they have left the one they were on
+  function rejoin(ped, moved = true) { if (moved || !ped.line) { joinLine(ped); ped.trip = null; } ped.route = null; ped.nextRoute = 0; ped.state = 'walk'; }
   // the rain stops or starts (the time of day is switched): umbrellas go down or up
   let wasWet = rainy();
   const umbrellasUp = (wet) => { wasWet = wet; for (const ped of peds) if (ped.alive) ped.char.setVariant?.(wet ? ped.vWet : ped.vDry); };
@@ -169,7 +175,7 @@ export function makePeds(G, world, createWalkWorker) {
     char.setMotion({ speed: 0, strafe: 0, aiming: false, pitch: 0 }); cameos.push({ id: cm.id, char });
   }
   G.events.on('weapon_hit_person', ({target, weapon}) => {
-    if (!level.brand || (weapon !== 'fists' && weapon !== 'knife')) return;
+    if (brains || !level.brand || (weapon !== 'fists' && weapon !== 'knife')) return;
     const at = target.char.pos;
     for (const ped of peds) {
       if (ped !== target && ped.alive && !ped.driver && Math.hypot(ped.char.pos.x-at.x, ped.char.pos.z-at.z)<9)
@@ -183,7 +189,7 @@ export function makePeds(G, world, createWalkWorker) {
       const d = Math.hypot(ped.char.pos.x - e.pos.x, ped.char.pos.z - e.pos.z);
       if (d < 55) {
         if (!level.brand && ped.state !== 'flee' && d < 30 && screams++ < 6) G.audio?.play('scream', {pos:ped.char.pos, gain:.35});
-        flee(ped, e.pos.x, e.pos.z, 10 + rng() * 6);
+        if (!brains) flee(ped, e.pos.x, e.pos.z, 10 + rng() * 6);
       }
     }
   });
@@ -269,17 +275,17 @@ export function makePeds(G, world, createWalkWorker) {
     // (nobody about at all: the player has just been put somewhere new, so they may appear anywhere)
     const bare = outside && near < ISLAND_CROWD / 4;
     for (let k = first; k < peds.length && moved < 6; k += 4) {
-      const p = peds[k]; if (!p.alive || p.driver || p.fixed || p.state === 'flee') continue;
+      const p = peds[k]; if (!p.alive || p.driver || p.fixed || p.state === 'flee' || p.state === 'act') continue;
       if (outside) { if (near < ISLAND_CROWD && d2(p) > KEEP * KEEP && !inSight(p.char.pos.x, p.char.pos.z) && relocate(p, bare)) { near++; moved++; } }
       else if (d2(p) > 260 * 260 && (p.pool || p.home) && !inSight(p.char.pos.x, p.char.pos.z) && (p.home ? sendHome(p) : relocate(p))) moved++;
     }
   }
   return {
-    peds, cameos, walking,
+    peds, cameos, walking, brains,
     // The driver of a car the player has just taken: put out beside it, screams, and runs for it along the nearest sidewalk.
     driverOut(x, z, heading, fromX, fromZ) {
       const ped = spawn(x, z, heading, { force: true, state: 'stand', driver: true }); if (!ped) return null;
-      G.audio?.play('scream', { pos: ped.char.pos, gain: 0.5 }); flee(ped, fromX, fromZ, 16);
+      G.audio?.play('scream', { pos: ped.char.pos, gain: 0.5 }); if (brains) brains.robbed(ped); else flee(ped, fromX, fromZ, 16);
       return ped;
     },
     update(dt) {
@@ -288,6 +294,7 @@ export function makePeds(G, world, createWalkWorker) {
       if (poolLines.length && frame % 6 === 3) recirculate((frame / 6 | 0) % 4);
       trips?.plan();
       walking?.update();
+      brains?.update();
       const dt0 = dt, list = G.vehicles.list, pl = world.player, cam = G.camera.position;
       emergency.length = fast.length = 0;
       for (const v of list) {
@@ -313,7 +320,7 @@ export function makePeds(G, world, createWalkWorker) {
           const a = c.anim, dx = pl.pos.x - pos.x, dz = pl.pos.z - pos.z, d2 = dx * dx + dz * dz;
           a.lookTarget = 0;
           if (d2 > 49) a.noticed = false;
-          if (!c.pose && ped.state !== 'flee' && d2 > 0.16 && d2 < (onFoot ? 16 : 36)) {
+          if (!c.pose && !c.look && ped.state !== 'flee' && d2 > 0.16 && d2 < (onFoot ? 16 : 36)) {
             const yaw = Math.atan2(dx, dz) - c.heading;
             const angle = Math.atan2(Math.sin(yaw), Math.cos(yaw));
             if (!a.noticed && Math.abs(angle) < 1.45) {
@@ -324,7 +331,9 @@ export function makePeds(G, world, createWalkWorker) {
           }
         }
         if (ped.state === 'flee' && G.time.t > ped.fleeUntil) ped.state = 'walk';
-        if (ped.state !== 'stand') {
+        if (brains?.dodge(ped, dt)) { /* out of the way of a car */ }
+        else if (ped.state === 'act') brains.act(ped, dt);
+        else if (ped.state !== 'stand' && !(ped.state === 'flee' && brains?.run(ped, dt))) {
           trips?.advance(ped);
           const L = ped.line, ax = L.axis === 'x', s = ax ? pos.x : pos.z, running = ped.state === 'flee';
           if (!ped.trip) {
@@ -382,7 +391,7 @@ export function makePeds(G, world, createWalkWorker) {
                 if (ped.blocked > 0.9) { ped.blocked = 0; ped.ghost = G.time.t + 2.5; }
               } else ped.blocked = 0;
             }
-            if (onFoot) { const dx = circ.x - pl.pos.x, dz = circ.z - pl.pos.z, d2 = dx * dx + dz * dz; if (d2 < 0.72 && d2 > 1e-4) { const d = Math.sqrt(d2), p = (0.85 - d) / d; circ.x += dx * p; circ.z += dz * p; } }
+            if (onFoot) { const dx = circ.x - pl.pos.x, dz = circ.z - pl.pos.z, d2 = dx * dx + dz * dz; if (d2 < 0.72 && d2 > 1e-4) { const d = Math.sqrt(d2), p = (0.85 - d) / d; if (pl.speed > 2.2) brains?.bumped(ped); circ.x += dx * p; circ.z += dz * p; } }
             pos.x = circ.x; pos.z = circ.z;
             pos.y += (groundY(pos.x, pos.z) - pos.y) * Math.min(1, dt * 15);
           }
@@ -391,8 +400,9 @@ export function makePeds(G, world, createWalkWorker) {
         // run over?
         for (let i = 0; i < fast.length; i++) {
           const v = fast[i], ddx = pos.x - v.pos.x, ddz = pos.z - v.pos.z;
-          if (ddx * ddx + ddz * ddz > 16) continue;
-          const sh = Math.sin(v.heading), ch = Math.cos(v.heading), fwd = ddx * sh + ddz * ch, side = ddx * ch - ddz * sh;
+          if (ddx * ddx + ddz * ddz > (brains ? 400 : 16)) continue;
+          const sh = Math.sin(v.heading), ch = Math.cos(v.heading), fwd = ddx * sh + ddz * ch, side = ddx * ch - ddz * sh, way = Math.sign(v.speed) || 1;
+          if (brains && fwd * way > 0 && Math.abs(side) < v.dims.width / 2 + 0.9 && fwd * way < v.dims.length / 2 + 1.4 * Math.abs(v.speed)) brains.carComing(ped, v, side, fwd * way / Math.abs(v.speed));
           if (Math.abs(fwd) < v.dims.length / 2 + 0.2 && Math.abs(side) < v.dims.width / 2 + 0.2) { ped.damage(100, v); G.audio?.play('crash_light', { pos }); break; }
         }
       }

@@ -26,7 +26,7 @@ const frac = (x) => x - Math.floor(x);
 const TAU = Math.PI * 2;
 
 // position and orientation of a bone in character space (the space of the model group)
-function fk(bone, pos, quat) {
+export function fk(bone, pos, quat) {
   let n = 0; for (let x = bone; x && x.isBone; x = x.parent) stack[n++] = x;
   pos.set(0, 0, 0); quat.identity();
   for (let i = n - 1; i >= 0; i--) { const x = stack[i]; pos.add(_t.copy(x.position).applyQuaternion(quat)); quat.multiply(x.quaternion); }
@@ -39,7 +39,7 @@ function frame(d, x, out) {
   return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
 }
 // two-bone IK in character space. Leaves the lower bone's character-space orientation in _ql.
-function ik2(upper, lower, end, target, pole, hingeSign, soft = 0.965) {
+export function ik2(upper, lower, end, target, pole, hingeSign, soft = 0.965) {
   fk(upper.parent, _a, _qp);
   _a.add(_t.copy(upper.position).applyQuaternion(_qp));
   const a = lower.position.length(), b = end.position.length();
@@ -511,15 +511,7 @@ export function animate(ch, dt) {
       if (w < 0.999) { _qa.copy(up.quaternion); up.quaternion.copy(_q2).slerp(_qa, w); _qa.copy(fo.quaternion); fo.quaternion.copy(_q3).slerp(_qa, w); _qa.copy(ha.quaternion); ha.quaternion.copy(_qs).slerp(_qa, w); }
     }
   }
-  // ---- open umbrella: it rides on the chest, the hand goes to its handle (fist, thumb up, forearm raised) ----
-  if (ch.umbrella && !dead && seat < 0.5) {
-    const sg = ch.umbrella, up = sg > 0 ? b.upperarmL : b.upperarmR, fo = sg > 0 ? b.forearmL : b.forearmR, ha = sg > 0 ? b.handL : b.handR;
-    fk(b.spine3, _a, _q3);
-    _hp.set(sg * (UMB.x - 0.01), UMB.y - 1.34, UMB.z - 0.08 + 0.018).applyQuaternion(_q3).add(_a);
-    _hq.copy(_q3).multiply(_q1.setFromEuler(_eu.set(-Math.PI / 2, 0, 0)));
-    ik2(up, fo, ha, _hp, _f.set(sg * 0.45, -1, -0.35).normalize(), 1);
-    ha.quaternion.copy(_ql).invert().multiply(_hq);
-  }
+  if (!dead && seat < 0.5) holdUmbrella(ch, b);
   // ---- seated arms on the wheel ----------------------------------------------------------
   if (seat > 0.001 && carW < 0.999) {
     for (let side = 0; side < 2; side++) {
@@ -574,39 +566,8 @@ export function animate(ch, dt) {
       F.L[i].quaternion.copy(F.q.relaxed.L[i]).slerp(F.q.fist.L[i], curl); if (su > 0.001) F.L[i].quaternion.slerp(F.q.support.L[i], su); if (rcL > 0.001) F.L[i].quaternion.slerp(F.q.grip.L[i], rcL); if (fi > 0.001) F.L[i].quaternion.slerp(F.q.fist.L[i], fi); if (wheelFinger > 0.001) F.L[i].quaternion.slerp(F.q.wheel.L[i], wheelFinger);
     }
   }
-  // ---- somebody standing about (ch.pose): looking up at the screens, taking a photograph, sitting on a bench --------
-  // The pose lets go as soon as they move (a gunshot sends them running). ch.seatH: the seat's height above their feet.
-  if (ch.pose && !dead) {
-    const pw = s.poseW = (s.poseW ?? 1) + ((move < 0.15 ? 1 : 0) - (s.poseW ?? 1)) * (1 - Math.exp(-dt * 7)), sd = s.seed;
-    if (pw > 0.01 && ch.pose === 'sit') {
-      b.hips.position.set(lerp(b.hips.position.x, 0, pw), lerp(b.hips.position.y, ((ch.seatH ?? 0.5) + 0.095) / (ch.scaleY || 1), pw), lerp(b.hips.position.z, -0.03, pw));
-      b.hips.quaternion.slerp(_q1.setFromEuler(_eu.set(0.05, 0, 0)), pw);
-      const lean = 0.1 + 0.16 * frac(sd * 3.7);
-      blendE(b.spine1, lean, 0, 0, pw); blendE(b.spine2, lean * 0.8, 0, 0, pw); blendE(b.spine3, lean * 0.5, 0, 0, pw); blendE(b.neck, -0.1, 0, 0, pw); blendE(b.head, -0.12, 0.25 * Math.sin(s.t * 0.13 + sd), 0, pw);
-      for (let side = 0; side < 2; side++) {
-        const sg = side ? -1 : 1, n = side ? 'R' : 'L', k = frac(sd * (side ? 5.3 : 2.9));
-        blendE(b['thigh' + n], -1.4 + 0.06 * k, 0, sg * (0.07 + 0.1 * k), pw, 'ZXY'); blendE(b['shin' + n], 1.32 - 0.3 * k, 0, 0, pw); blendE(b['foot' + n], 0.08 + 0.2 * k, 0, 0, pw); blendE(b['toe' + n], 0, 0, 0, pw);
-        if (!(ch.umbrella === sg)) { blendE(b['upperarm' + n], -0.42 - 0.2 * k, 0, sg * 0.1, pw); blendE(b['forearm' + n], -0.85 - 0.3 * k, 0, -sg * 0.25, pw); blendE(b['hand' + n], -0.2, 0, 0, pw); }
-      }
-    } else if (pw > 0.01) {
-      const ph2 = ch.pose === 'photo', up = (ph2 ? 0.22 : 0.4 + 0.25 * frac(sd * 1.7)) * pw, yw = (ph2 ? 0 : 0.3 * Math.sin(s.t * 0.11 + sd * 5)) * pw;
-      addE(b.spine2, -0.05 * up, 0, 0); addE(b.spine3, -0.14 * up, yw * 0.3, 0); addE(b.neck, -0.42 * up, yw * 0.4, 0); addE(b.head, -0.5 * up, yw * 0.5, 0);
-      if (ph2) for (let side = 0; side < 2; side++) {   // both hands bring the phone up in front of the face
-        const sg = side ? -1 : 1, ua = side ? b.upperarmR : b.upperarmL, fo = side ? b.forearmR : b.forearmL, ha = side ? b.handR : b.handL;
-        if (ch.umbrella === sg) continue;
-        _q2.copy(ua.quaternion); _q3.copy(fo.quaternion); _qs.copy(ha.quaternion);
-        ik2(ua, fo, ha, _hp.set(sg * 0.085, 1.5, 0.33), _f.set(sg * 0.8, -0.6, -0.2).normalize(), 1); setE(ha, 0, sg * 0.5, 0);
-        if (pw < 0.999) { _qa.copy(ua.quaternion); ua.quaternion.copy(_q2).slerp(_qa, pw); _qa.copy(fo.quaternion); fo.quaternion.copy(_q3).slerp(_qa, pw); _qa.copy(ha.quaternion); ha.quaternion.copy(_qs).slerp(_qa, pw); }
-      }
-    }
-  }
-  // ---- flinch ----------------------------------------------------------------------------
-  if (hitH) { // the body gives away from the blow: back from one in front, forward from one behind, bending and twisting away from the side
-    const h = hitH, sdn = hx >= 0 ? 1 : -1;
-    addE(b.spine1, -0.1 * h * hz, 0.08 * h * hx, 0.07 * h * hx); addE(b.spine2, -0.13 * h * hz, 0.12 * h * hx, 0.09 * h * hx); addE(b.spine3, -0.1 * h * hz, 0.14 * h * hx, 0.06 * h * hx);
-    addE(b.neck, 0.1 * h * hz, 0, -0.05 * h * hx); addE(b.head, 0.24 * h * hz, -0.1 * h * hx, -0.08 * h * hx);
-    addE(b.clavL, 0, 0, 0.14 * h); addE(b.clavR, 0, 0, -0.14 * h); addE(sdn > 0 ? b.upperarmL : b.upperarmR, -0.22 * h, 0, 0.18 * h * sdn);
-  }
+  if (ch.pose && !dead) standingPose(ch, s, b, dt, move);
+  if (hitH) flinch(b, hitH, hx, hz);
   // ---- collapse --------------------------------------------------------------------------
   if (dead) {
     const e1 = dk1 * (1 - dk2), e2 = dk2;
@@ -620,6 +581,50 @@ export function animate(ch, dt) {
   }
 }
 
+// ---- open umbrella: it rides on the chest, the hand goes to its handle (fist, thumb up, forearm raised) ----
+export function holdUmbrella(ch, b) {
+  if (!ch.umbrella) return;
+  const sg = ch.umbrella, up = sg > 0 ? b.upperarmL : b.upperarmR, fo = sg > 0 ? b.forearmL : b.forearmR, ha = sg > 0 ? b.handL : b.handR;
+  fk(b.spine3, _a, _q3);
+  const chest = b.spine3.userData.at;   // the umbrella hangs from the chest bone, wherever this body has it
+  _hp.set(sg * (UMB.x - 0.01), UMB.y - chest.y, UMB.z - 0.08 - chest.z).applyQuaternion(_q3).add(_a);
+  _hq.copy(_q3).multiply(_q1.setFromEuler(_eu.set(-Math.PI / 2, 0, 0)));
+  ik2(up, fo, ha, _hp, _f.set(sg * 0.45, -1, -0.35).normalize(), 1);
+  ha.quaternion.copy(_ql).invert().multiply(_hq);
+}
+// ---- somebody standing about (ch.pose): looking up at the screens, taking a photograph, sitting on a bench --------
+// The pose lets go as soon as they move (a gunshot sends them running). ch.seatH: the seat's height above their feet.
+export function standingPose(ch, s, b, dt, move) {
+  const pw = s.poseW = (s.poseW ?? 1) + ((move < 0.15 ? 1 : 0) - (s.poseW ?? 1)) * (1 - Math.exp(-dt * 7)), sd = s.seed;
+  if (pw > 0.01 && ch.pose === 'sit') {
+    b.hips.position.set(lerp(b.hips.position.x, 0, pw), lerp(b.hips.position.y, ((ch.seatH ?? 0.5) + 0.095) / (ch.scaleY || 1), pw), lerp(b.hips.position.z, -0.03, pw));
+    b.hips.quaternion.slerp(_q1.setFromEuler(_eu.set(0.05, 0, 0)), pw);
+    const lean = 0.1 + 0.16 * frac(sd * 3.7);
+    blendE(b.spine1, lean, 0, 0, pw); blendE(b.spine2, lean * 0.8, 0, 0, pw); blendE(b.spine3, lean * 0.5, 0, 0, pw); blendE(b.neck, -0.1, 0, 0, pw); blendE(b.head, -0.12, 0.25 * Math.sin(s.t * 0.13 + sd), 0, pw);
+    for (let side = 0; side < 2; side++) {
+      const sg = side ? -1 : 1, n = side ? 'R' : 'L', k = frac(sd * (side ? 5.3 : 2.9));
+      blendE(b['thigh' + n], -1.4 + 0.06 * k, 0, sg * (0.07 + 0.1 * k), pw, 'ZXY'); blendE(b['shin' + n], 1.32 - 0.3 * k, 0, 0, pw); blendE(b['foot' + n], 0.08 + 0.2 * k, 0, 0, pw); blendE(b['toe' + n], 0, 0, 0, pw);
+      if (!(ch.umbrella === sg)) { blendE(b['upperarm' + n], -0.42 - 0.2 * k, 0, sg * 0.1, pw); blendE(b['forearm' + n], -0.85 - 0.3 * k, 0, -sg * 0.25, pw); blendE(b['hand' + n], -0.2, 0, 0, pw); }
+    }
+  } else if (pw > 0.01) {
+    const ph2 = ch.pose === 'photo', up = (ph2 ? 0.22 : 0.4 + 0.25 * frac(sd * 1.7)) * pw, yw = (ph2 ? 0 : 0.3 * Math.sin(s.t * 0.11 + sd * 5)) * pw;
+    addE(b.spine2, -0.05 * up, 0, 0); addE(b.spine3, -0.14 * up, yw * 0.3, 0); addE(b.neck, -0.42 * up, yw * 0.4, 0); addE(b.head, -0.5 * up, yw * 0.5, 0);
+    if (ph2) for (let side = 0; side < 2; side++) {   // both hands bring the phone up in front of the face
+      const sg = side ? -1 : 1, ua = side ? b.upperarmR : b.upperarmL, fo = side ? b.forearmR : b.forearmL, ha = side ? b.handR : b.handL;
+      if (ch.umbrella === sg) continue;
+      _q2.copy(ua.quaternion); _q3.copy(fo.quaternion); _qs.copy(ha.quaternion);
+      ik2(ua, fo, ha, _hp.set(sg * 0.085, 1.5, 0.33), _f.set(sg * 0.8, -0.6, -0.2).normalize(), 1); setE(ha, 0, sg * 0.5, 0);
+      if (pw < 0.999) { _qa.copy(ua.quaternion); ua.quaternion.copy(_q2).slerp(_qa, pw); _qa.copy(fo.quaternion); fo.quaternion.copy(_q3).slerp(_qa, pw); _qa.copy(ha.quaternion); ha.quaternion.copy(_qs).slerp(_qa, pw); }
+    }
+  }
+}
+// ---- flinch: the body gives away from the blow, back from one in front, forward from one behind, and twists away from the side
+export function flinch(b, h, hx, hz) {
+  const sdn = hx >= 0 ? 1 : -1;
+  addE(b.spine1, -0.1 * h * hz, 0.08 * h * hx, 0.07 * h * hx); addE(b.spine2, -0.13 * h * hz, 0.12 * h * hx, 0.09 * h * hx); addE(b.spine3, -0.1 * h * hz, 0.14 * h * hx, 0.06 * h * hx);
+  addE(b.neck, 0.1 * h * hz, 0, -0.05 * h * hx); addE(b.head, 0.24 * h * hz, -0.1 * h * hx, -0.08 * h * hx);
+  addE(b.clavL, 0, 0, 0.14 * h); addE(b.clavR, 0, 0, -0.14 * h); addE(sdn > 0 ? b.upperarmL : b.upperarmR, -0.22 * h, 0, 0.18 * h * sdn);
+}
 // the hips and trunk while dying, seated (blend seat) or bent forward (ch.bend): laid over whatever the gait posed
 function rootStates(b, s, sd, dk1, dk2, seat, bend, dead, bendSide = 0) {
   if (bendSide) { addE(b.spine1, 0, 0, -bendSide * 0.25); addE(b.spine2, 0, 0, -bendSide * 0.35); addE(b.spine3, 0, 0, -bendSide * 0.35); addE(b.neck, 0, 0, bendSide * 0.3); }   // (leaning to his left, + , or right)

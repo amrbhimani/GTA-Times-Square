@@ -21,6 +21,8 @@
     "mocap:fetch": "node tools/mocap/fetch.mjs",
     "mocap:bake": "node tools/mocap/bake.mjs",
     "mocap:survey": "node tools/mocap/survey.mjs",
+    "mocap:npc": "node tools/mocap/npc.mjs",
+    "cast:build": "node tools/cast/build.mjs",
     "lead:fetch": "node tools/lead/fetch.mjs",
     "lead:build": "node tools/lead/build.mjs",
     "test": "node --test \"tools/citydata/test/*.test.mjs\" \"tools/test/*.test.mjs\"",

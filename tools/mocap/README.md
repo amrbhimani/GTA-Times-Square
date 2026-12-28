@@ -16,6 +16,7 @@ survey                                       gait measures of every walking cycl
 |---|---|
 | `pnpm mocap:fetch [-- --update]` | Downloads the trials in `sources.json` that the cache lacks and checks every file against `lock.json`. A hash that differs is an error. `--update` pins trials that are new to `sources.json`. |
 | `pnpm mocap:bake [-- --check]` | Writes `clips.json` from `recipe.json` and prints each baked loop's gait measures. `--check` exits 1 if `clips.json` is not exactly what the bake makes. |
+| `pnpm mocap:npc [--check]` | Writes the crowd's clips, `src/characters/mocap/npc_clips.json`, from `npc_recipe.json`: eight walks and two ways of standing from CMU trials, and gestures from the Quaternius packs in `public/assets/characters/anim`. `--check` as above. |
 | `pnpm mocap:survey [-- --trials 39_14,35_05] [--top 12]` | Bakes and measures every straight, steady gait cycle of the walks in `sources.json`, ranked by distance from the reference values. |
 
 After a bake, run `pnpm godot:export -- --only=mocap` so the Godot port gets the new clips.
